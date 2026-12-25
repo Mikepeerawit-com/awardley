@@ -63,9 +63,6 @@ let tenderId = "";
 let itemId = "";
 let otherItemId = "";
 
-/** Every currency any test caused a rate to be stored for. `fx_rates` has no org. */
-const currenciesTouched = new Set<string>();
-
 /**
  * What the fixture Tender is stamped with, and what every Quote here is converted into.
  *
@@ -74,6 +71,29 @@ const currenciesTouched = new Set<string>();
  * setting is free to move underneath it, which one test below makes it do.
  */
 const tenderCurrency = "THB";
+
+/**
+ * The foreign currency every converted Quote here is given in, and one no other suite
+ * stores a rate for, deletes, or asserts the absence of.
+ *
+ * `fx_rates` is keyed by currency and day with no org, so every suite running beside this
+ * one shares it. The `no_rate` refusals need there to be no rate *on any day*, which means
+ * deleting the whole currency. In a currency another suite also stores, that delete takes
+ * a row the other suite is about to read, and a row the other suite writes straight after
+ * it turns the refusal into a success. And where another suite asserts that no row was
+ * stored, the delete could hide one that wrongly was. Unshared, none of these can happen.
+ */
+const foreignCurrency = "HUF";
+
+/**
+ * The days this suite's rates are dated, first and last, and no other suite's are.
+ *
+ * Every successful foreign-rate fetch also stores the Baht and euro legs, which other
+ * suites do store. Those are cleaned up by day, never by currency. A test that needs a day
+ * outside these widens them.
+ */
+const ratesFrom = "2026-08-14";
+const ratesTo = "2026-08-19";
 
 async function signedInAs(email: string): Promise<SessionCookieStore> {
   const store = memoryCookieStore();
@@ -191,19 +211,15 @@ function aQuote(overrides: Partial<QuoteFields> = {}): QuoteFields {
 }
 
 /**
- * A stubbed Frankfurter, remembering every currency it will have cached.
+ * A stubbed Frankfurter, pricing this suite's own pair unless told otherwise.
  *
- * Three rows, not one: the boundary fetches the day's euro table rather than a pair, and
- * `freezeRate` keeps every leg it was handed so one Quote in Yuan warms the fallback for
- * the rest. `fx_rates` has no org and is shared by every suite, so what this suite caused
- * to be written is what it has to take back out — the Tender's own currency and the euro
- * included.
+ * Three rows get cached, not one: the boundary fetches the day's euro table rather than a
+ * pair, and `freezeRate` keeps every leg it was handed so one foreign Quote warms the
+ * fallback for the rest. `fx_rates` has no org and is shared by every suite, so what this
+ * suite caused to be written is what `afterEach` has to take back out — the Tender's own
+ * currency and the euro included.
  */
-function rates(rate: number, asOf?: string, currency = "CNY") {
-  for (const touched of [currency, tenderCurrency, "EUR"]) {
-    currenciesTouched.add(touched);
-  }
-
+function rates(rate: number, asOf?: string, currency: string = foreignCurrency) {
   return respondingRates(rate, asOf, currency, tenderCurrency);
 }
 
@@ -333,10 +349,12 @@ afterEach(async () => {
   await service.from("no_supplier_found").delete().eq("tender_item_id", itemId);
   await service.from("suppliers").delete().eq("org_id", orgId);
 
-  if (currenciesTouched.size > 0) {
-    await service.from("fx_rates").delete().in("currency", [...currenciesTouched]);
-    currenciesTouched.clear();
-  }
+  await service.from("fx_rates").delete().eq("currency", foreignCurrency);
+  await service
+    .from("fx_rates")
+    .delete()
+    .gte("as_of", ratesFrom)
+    .lte("as_of", ratesTo);
 });
 
 afterAll(async () => {
@@ -512,7 +530,7 @@ describe("the frozen rate", () => {
     const boundary = rates(4.9138);
 
     const result = await createQuote(
-      aQuote({ currency: "CNY", unitPrice: 100 }),
+      aQuote({ currency: foreignCurrency, unitPrice: 100 }),
       store,
       boundary,
     );
@@ -537,7 +555,7 @@ describe("the frozen rate", () => {
 
     try {
       await createQuote(
-        aQuote({ currency: "CNY", unitPrice: 100 }),
+        aQuote({ currency: foreignCurrency, unitPrice: 100 }),
         store,
         rates(5),
       );
@@ -558,7 +576,7 @@ describe("the frozen rate", () => {
     const boundary = rates(4.9138, "2026-08-14");
 
     await createQuote(
-      aQuote({ currency: "CNY", quotedAt: "2026-08-15" }),
+      aQuote({ currency: foreignCurrency, quotedAt: "2026-08-15" }),
       store,
       boundary,
     );
@@ -566,7 +584,7 @@ describe("the frozen rate", () => {
     expect(boundary.asked).toHaveLength(1);
     expect(boundary.asked[0]).toContain("/2026-08-15");
     // No `base`, which is the euro — one table, every pair, and a row for each leg cached
-    // on the way past. Asking `base=CNY&symbols=THB` would answer one org's question and
+    // on the way past. Asking `base=HUF&symbols=THB` would answer one org's question and
     // leave the fallback holding one row instead of thirty.
     expect(boundary.asked[0]).not.toContain("base=");
 
@@ -597,14 +615,14 @@ describe("the frozen rate", () => {
 
     // Monday's Quote fetches and caches a rate.
     await createQuote(
-      aQuote({ currency: "CNY", quotedAt: "2026-08-17" }),
+      aQuote({ currency: foreignCurrency, quotedAt: "2026-08-17" }),
       store,
       rates(4.9138, "2026-08-17"),
     );
 
     // Tuesday's cannot reach anything at all.
     const result = await createQuote(
-      aQuote({ currency: "CNY", quotedAt: "2026-08-18", unitPrice: 200 }),
+      aQuote({ currency: foreignCurrency, quotedAt: "2026-08-18", unitPrice: 200 }),
       store,
       unreachableRates(),
     );
@@ -625,13 +643,13 @@ describe("the frozen rate", () => {
     const store = await signedInAs(assignee.email);
 
     await createQuote(
-      aQuote({ currency: "CNY", quotedAt: "2026-08-17" }),
+      aQuote({ currency: foreignCurrency, quotedAt: "2026-08-17" }),
       store,
       rates(4.9138, "2026-08-17"),
     );
 
     const result = await createQuote(
-      aQuote({ currency: "CNY", unitPrice: 200 }),
+      aQuote({ currency: foreignCurrency, unitPrice: 200 }),
       store,
       failingRates(503),
     );
@@ -649,10 +667,10 @@ describe("the frozen rate", () => {
     // happen for a currency that has been quoted once before.
     const store = await signedInAs(assignee.email);
 
-    await service.from("fx_rates").delete().eq("currency", "ISK");
+    await service.from("fx_rates").delete().eq("currency", foreignCurrency);
 
     const result = await createQuote(
-      aQuote({ currency: "ISK" }),
+      aQuote({ currency: foreignCurrency }),
       store,
       unreachableRates(),
     );
@@ -668,7 +686,7 @@ describe("the frozen rate", () => {
     const store = await signedInAs(assignee.email);
 
     await createQuote(
-      aQuote({ currency: "CNY", quotedAt: "2026-08-17" }),
+      aQuote({ currency: foreignCurrency, quotedAt: "2026-08-17" }),
       store,
       rates(4.9138, "2026-08-17"),
     );
@@ -676,7 +694,7 @@ describe("the frozen rate", () => {
     const { data } = await service
       .from("fx_rates")
       .select("currency, rate_per_eur")
-      .in("currency", ["CNY", tenderCurrency])
+      .in("currency", [foreignCurrency, tenderCurrency])
       .eq("as_of", "2026-08-17");
 
     // Both legs, from the one fetch. The pair is their quotient and is stored nowhere —
@@ -685,7 +703,7 @@ describe("the frozen rate", () => {
       (data ?? []).map((row) => [row.currency, Number(row.rate_per_eur)]),
     );
 
-    expect(legs.get(tenderCurrency)! / legs.get("CNY")!).toBeCloseTo(4.9138, 8);
+    expect(legs.get(tenderCurrency)! / legs.get(foreignCurrency)!).toBeCloseTo(4.9138, 8);
   });
 
   it("treats a body it does not recognise as a failure, rather than as a rate", async () => {
@@ -693,16 +711,19 @@ describe("the frozen rate", () => {
     // by accident — the frozen rate is what every total on the Tender is built from.
     const store = await signedInAs(assignee.email);
 
-    currenciesTouched.add("CNY");
-    await service.from("fx_rates").delete().eq("currency", "CNY");
+    await service.from("fx_rates").delete().eq("currency", foreignCurrency);
 
     const nonsense = {
       fetch: (async () =>
-        Response.json({ amount: 1, base: "CNY", rates: {} })) as typeof globalThis.fetch,
+        Response.json({
+          amount: 1,
+          base: foreignCurrency,
+          rates: {},
+        })) as typeof globalThis.fetch,
     };
 
     expect(
-      await createQuote(aQuote({ currency: "CNY" }), store, nonsense),
+      await createQuote(aQuote({ currency: foreignCurrency }), store, nonsense),
     ).toEqual({ ok: false, reason: "no_rate" });
   });
 
@@ -724,7 +745,7 @@ describe("the frozen rate", () => {
 
     try {
       const result = await createQuote(
-        aQuote({ currency: "CNY", unitPrice: 100 }),
+        aQuote({ currency: foreignCurrency, unitPrice: 100 }),
         store,
         rates(4.9138, "2026-08-18"),
       );
@@ -1085,7 +1106,7 @@ describe("correcting a Quote", () => {
     const store = await signedInAs(assignee.email);
     const quoteId = await aWrittenQuote(
       store,
-      { currency: "CNY", unitPrice: 100 },
+      { currency: foreignCurrency, unitPrice: 100 },
       rates(5, "2026-08-18"),
     );
 
@@ -1164,7 +1185,7 @@ describe("the frozen rate under a correction", () => {
     const store = await signedInAs(assignee.email);
     const quoteId = await aWrittenQuote(
       store,
-      { currency: "CNY", unitPrice: 100 },
+      { currency: foreignCurrency, unitPrice: 100 },
       rates(4.9138, "2026-08-18"),
     );
 
@@ -1173,7 +1194,7 @@ describe("the frozen rate under a correction", () => {
     // Answering, and with a different rate on purpose: had the edit re-frozen, the mid
     // would now be 9.99 and the stub would have been asked. Both staying put is proof no
     // freeze was attempted rather than proof one happened to agree.
-    const stub = respondingRates(9.99);
+    const stub = rates(9.99);
     const result = await updateQuote(
       { quoteId, ...aCorrection({ unitPrice: 175, supplierName: "Ace Medical" }) },
       store,
@@ -1192,7 +1213,7 @@ describe("the frozen rate under a correction", () => {
     const store = await signedInAs(assignee.email);
     const quoteId = await aWrittenQuote(
       store,
-      { currency: "CNY", unitPrice: 100, quotedAt: "2026-08-18" },
+      { currency: foreignCurrency, unitPrice: 100, quotedAt: "2026-08-18" },
       rates(4.9138, "2026-08-18"),
     );
 
@@ -1222,7 +1243,7 @@ describe("the frozen rate under a correction", () => {
     const store = await signedInAs(assignee.email);
     const quoteId = await aWrittenQuote(
       store,
-      { currency: "CNY", quotedAt: "2026-08-18" },
+      { currency: foreignCurrency, quotedAt: "2026-08-18" },
       rates(4.9138, "2026-08-18"),
     );
 
@@ -1246,7 +1267,7 @@ describe("the frozen rate under a correction", () => {
     const store = await signedInAs(assignee.email);
     const quoteId = await aWrittenQuote(
       store,
-      { currency: "CNY", unitPrice: 100 },
+      { currency: foreignCurrency, unitPrice: 100 },
       rates(4.9138, "2026-08-18"),
     );
 
@@ -1255,7 +1276,7 @@ describe("the frozen rate under a correction", () => {
     // No cached rate to fall back on, and nothing answering: the one case the create
     // path refuses, for the reason it refuses it — `fx_rate_mid` is `not null` and every
     // total is built on it.
-    await service.from("fx_rates").delete().eq("currency", "CNY");
+    await service.from("fx_rates").delete().eq("currency", foreignCurrency);
 
     const result = await updateQuote(
       { quoteId, ...aCorrection({ unitPrice: 999, quotedAt: "2026-08-19" }) },
@@ -1298,7 +1319,7 @@ describe("the frozen rate under a correction", () => {
     const store = await signedInAs(assignee.email);
     const quoteId = await aWrittenQuote(
       store,
-      { currency: "CNY", unitPrice: 100 },
+      { currency: foreignCurrency, unitPrice: 100 },
       rates(4.9138, "2026-08-18"),
     );
 
@@ -1310,7 +1331,7 @@ describe("the frozen rate under a correction", () => {
     );
 
     expect(result.ok).toBe(true);
-    expect((await storedQuote(quoteId))!.currency).toBe("CNY");
+    expect((await storedQuote(quoteId))!.currency).toBe(foreignCurrency);
   });
 });
 

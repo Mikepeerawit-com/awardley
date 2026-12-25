@@ -66,8 +66,8 @@ const quotedAt = "2026-07-15";
  *
  * `fx_rates` is reference data with no org, so it is the one table these suites genuinely
  * share while running in parallel. `quotes.test.ts` proves the `no_rate` refusal by
- * deleting **every row of its own currency, ISK**, and then asking for a rate — so a second
- * suite freezing ISK Quotes beside it drops a cached rate into the window between that
+ * deleting **every row of its own currency, HUF**, and then asking for a rate — so a second
+ * suite freezing HUF Quotes beside it drops a cached rate into the window between that
  * delete and that read, and the refusal under test quietly succeeds instead. It fails in
  * the other file, on a test that has nothing to do with this one, and only when both
  * happen to interleave.

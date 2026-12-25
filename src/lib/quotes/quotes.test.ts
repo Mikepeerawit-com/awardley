@@ -74,21 +74,23 @@ const tenderCurrency = "THB";
 
 /**
  * The foreign currency every converted Quote here is given in, and one no other suite
- * stores a rate for.
+ * stores a rate for, deletes, or asserts the absence of.
  *
  * `fx_rates` is keyed by currency and day with no org, so every suite running beside this
  * one shares it. The `no_rate` refusals need there to be no rate *on any day*, which means
  * deleting the whole currency. In a currency another suite also stores, that delete takes
  * a row the other suite is about to read, and a row the other suite writes straight after
- * it turns the refusal into a success. Unshared, neither can happen.
+ * it turns the refusal into a success. And where another suite asserts that no row was
+ * stored, the delete could hide one that wrongly was. Unshared, none of these can happen.
  */
-const foreignCurrency = "ISK";
+const foreignCurrency = "HUF";
 
 /**
  * The days this suite's rates are dated, first and last, and no other suite's are.
  *
- * Every freeze also stores the Baht and euro legs, which other suites do store. Those are
- * cleaned up by day, never by currency. A test that needs a day outside these widens them.
+ * Every successful foreign-rate fetch also stores the Baht and euro legs, which other
+ * suites do store. Those are cleaned up by day, never by currency. A test that needs a day
+ * outside these widens them.
  */
 const ratesFrom = "2026-08-14";
 const ratesTo = "2026-08-19";
@@ -582,7 +584,7 @@ describe("the frozen rate", () => {
     expect(boundary.asked).toHaveLength(1);
     expect(boundary.asked[0]).toContain("/2026-08-15");
     // No `base`, which is the euro — one table, every pair, and a row for each leg cached
-    // on the way past. Asking `base=ISK&symbols=THB` would answer one org's question and
+    // on the way past. Asking `base=HUF&symbols=THB` would answer one org's question and
     // leave the fallback holding one row instead of thirty.
     expect(boundary.asked[0]).not.toContain("base=");
 

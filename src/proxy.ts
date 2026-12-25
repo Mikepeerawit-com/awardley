@@ -23,17 +23,24 @@ import type { SessionCookieStore } from "@/lib/supabase/session-client";
  * Four of these are reached by somebody with no session *yet* — a redirected visitor, an
  * invite link opened before an account exists, the sign-up screen somebody creates an
  * organisation on, an uptime probe that will never hold a cookie. The fifth is
- * different and is the one that was missing: **Vercel Cron
+ * different, and was missing once: **Vercel Cron
  * authenticates with a bearer token, not a cookie.** Redirecting it to `/login` does not
  * secure anything; it just means the run is answered with a 307 every night and the whole
  * reminder engine — every escalation, the missed submission, the decision chase — never
  * fires. It did exactly that until `src/proxy.test.ts` was written.
  *
+ * The sixth is the same story told by a different caller: **Stripe signs its webhook and
+ * holds no cookie.** Redirected, every delivery ends at `/login`, and an organisation that
+ * has paid never reaches the paid plan. It is kept in a list of its own,
+ * {@link exactPublicPaths}, because the five here also open everything beneath them and
+ * Stripe calls one address: `/api/stripe/webhook`, and nothing above, beside or under it.
+ *
  * Being listed here is not the same as being unprotected. `/api/cron/daily` gates itself
  * on `CRON_SECRET` and answers a bare 404 to anyone who fails, `/signup` gates itself on
- * `SIGNUP_CODE` (ADR-0039), and `/api/health` is a liveness probe by design. What this
- * list says is "the session cookie is not the lock on this door", which for the cron and
- * for signup is a statement about *which* lock, not whether there is one.
+ * `SIGNUP_CODE` (ADR-0039), `/api/stripe/webhook` gates itself on Stripe's signature over
+ * the raw body (ADR-0041), and `/api/health` is a liveness probe by design. What these
+ * lists say is "the session cookie is not the lock on this door", which for the cron, for
+ * signup and for the webhook is a statement about *which* lock, not whether there is one.
  */
 const publicPaths = [
   "/login",
@@ -42,6 +49,9 @@ const publicPaths = [
   "/api/health",
   "/api/cron/daily",
 ];
+
+/** Public at exactly this address, and not at anything beneath it. See the note above. */
+const exactPublicPaths = ["/api/stripe/webhook"];
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const response = NextResponse.next({ request });
@@ -79,9 +89,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   } = await createSessionClient(store).auth.getSession();
 
   const { pathname } = request.nextUrl;
-  const isPublic = publicPaths.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
-  );
+  const isPublic =
+    exactPublicPaths.includes(pathname) ||
+    publicPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
   if (!session && !isPublic) {
     const login = request.nextUrl.clone();

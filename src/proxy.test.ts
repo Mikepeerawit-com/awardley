@@ -23,12 +23,12 @@ import { proxy } from "./proxy";
  */
 
 /** A signed-out request for `path`, the way Vercel Cron or a stranger would make it. */
-function signedOutRequest(path: string): NextRequest {
-  return new NextRequest(new URL(path, "https://tenders.example.test"));
+function signedOutRequest(path: string, method: string): NextRequest {
+  return new NextRequest(new URL(path, "https://tenders.example.test"), { method });
 }
 
-async function answerFor(path: string) {
-  const response = await proxy(signedOutRequest(path));
+async function answerFor(path: string, method = "GET") {
+  const response = await proxy(signedOutRequest(path, method));
 
   return {
     status: response.status,
@@ -87,5 +87,31 @@ describe("the cron endpoint in particular", () => {
 
     expect(location).toBeNull();
     expect(status).toBe(200);
+  });
+});
+
+describe("the Stripe webhook in particular", () => {
+  it("lets Stripe's POST through to the signature check", async () => {
+    // Stripe holds no cookie, so a redirect here is every delivery lost: the organisation
+    // has paid and stays on the free plan. What locks this door is the signature the
+    // handler verifies, which `src/app/api/stripe/webhook/` asserts.
+    const { status, location } = await answerFor("/api/stripe/webhook", "POST");
+
+    expect(location).toBeNull();
+    expect(status).toBe(200);
+  });
+
+  it.each([
+    "/api/stripe",
+    "/api/stripe/other",
+    "/api/stripe/webhook-x",
+    // Beneath it, which is where this entry differs from the five in `publicPaths`.
+    "/api/stripe/webhook/",
+    "/api/stripe/webhook/other",
+  ])("opens that one address and not %s", async (path) => {
+    const { status, location } = await answerFor(path, "POST");
+
+    expect(status).toBe(307);
+    expect(location).toContain("/login");
   });
 });

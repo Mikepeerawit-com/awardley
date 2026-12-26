@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,7 +59,40 @@ async function serving(
 
 type Run = { code: number; output: string; summary: string };
 
-function probe(env: Record<string, string>): Promise<Run> {
+/** The only kind of address a preview probe will send its secret to. */
+const previewOrigin = "https://awardley-abc123def-mikepeerawits-projects.vercel.app";
+
+/**
+ * Stand a local server in for a preview. The script refuses any address that is not a
+ * preview's own, so it is given a real one, and the `curl` it finds first on its path is
+ * this: the real `curl`, with that one origin swapped for the server's. The script has no
+ * way in for tests, because that would be a way in.
+ */
+function curlReaching(origin: string): string {
+  const directory = mkdtempSync(join(tmpdir(), "curl-"));
+
+  writeFileSync(
+    join(directory, "curl"),
+    `#!/bin/bash
+args=()
+for arg in "$@"; do args+=("\${arg/#${previewOrigin.replaceAll("/", "\\/")}/${origin}}"); done
+PATH="\${PATH#*:}" exec curl "\${args[@]}"
+`,
+    { mode: 0o755 },
+  );
+
+  return directory;
+}
+
+function probe(given: Record<string, string>): Promise<Run> {
+  const env = { ...given };
+  let path = process.env.PATH ?? "";
+
+  if (env.PROBE_TARGET === "preview" && env.HEALTH_ORIGIN.startsWith("http://127.0.0.1")) {
+    path = `${curlReaching(env.HEALTH_ORIGIN)}:${path}`;
+    env.HEALTH_ORIGIN = previewOrigin;
+  }
+
   // Written where GitHub writes it, so the summary the commit status is built from is
   // exercised rather than assumed.
   const githubOutput = join(mkdtempSync(join(tmpdir(), "probe-")), "output");
@@ -70,7 +103,7 @@ function probe(env: Record<string, string>): Promise<Run> {
       [],
       {
         env: {
-          PATH: process.env.PATH ?? "",
+          PATH: path,
           GITHUB_OUTPUT: githubOutput,
           // The retry loop exists for a connection that never opened. At the shipped
           // five seconds a test of it costs ten, so the delay is a knob — the branch
@@ -95,10 +128,14 @@ function probe(env: Record<string, string>): Promise<Run> {
 const healthy = {
   status: "ok",
   database: "reachable",
+  databaseKind: "live",
   schema: { expected: "20260825010000", applied: "20260825010000", behind: 0 },
   tables: { probed: "tenders", readable: true },
   appOrigin: { configured: true, origin: "https://tenders.example.com" },
 };
+
+/** The same answer from a preview, which has a database of its own (ADR-0043). */
+const healthyPreview = { ...healthy, databaseKind: "preview" };
 
 describe("a production probe", () => {
   it("passes, and names the migration production is level at", async () => {
@@ -109,6 +146,24 @@ describe("a production probe", () => {
     expect(run.code).toBe(0);
     expect(run.output).toContain("::notice::");
     expect(run.output).toContain("20260825010000");
+  });
+
+  it("fails on the preview database, however healthy it is", async () => {
+    const { origin } = await serving({ status: 200, body: healthyPreview });
+
+    const run = await probe({ PROBE_TARGET: "production", HEALTH_ORIGIN: origin });
+
+    expect(run.code).toBe(1);
+    expect(run.summary).toContain("PREVIEW database");
+  });
+
+  it.each([undefined, null, "staging"])("fails when its database kind is %s", async (databaseKind) => {
+    const { origin } = await serving({ status: 200, body: { ...healthy, databaseKind } });
+
+    const run = await probe({ PROBE_TARGET: "production", HEALTH_ORIGIN: origin });
+
+    expect(run.code).toBe(1);
+    expect(run.summary).toMatch(/does not say it is on the live database/);
   });
 
   it("reads a redirect as protection switched on, never as a preview to step around", async () => {
@@ -139,8 +194,15 @@ describe("a preview probe", () => {
       ? answer
       : ({ status: 302, headers: { location: "/sso" } } satisfies Answer);
 
-  it("passes when the branch's migrations are on the shared database", async () => {
-    const { origin } = await serving(protectedPreview({ status: 200, body: healthy }));
+  const ask = (origin: string) =>
+    probe({
+      PROBE_TARGET: "preview",
+      HEALTH_ORIGIN: origin,
+      VERCEL_AUTOMATION_BYPASS_SECRET: secret,
+    });
+
+  it("passes when the branch's migrations are on the preview database", async () => {
+    const { origin } = await serving(protectedPreview({ status: 200, body: healthyPreview }));
 
     const run = await probe({
       PROBE_TARGET: "preview",
@@ -151,6 +213,113 @@ describe("a preview probe", () => {
     expect(run.code).toBe(0);
   });
 
+  it("fails on the live database however healthy it is", async () => {
+    // Exactly the body production gives. Green here is what ADR-0016 warned of: a check
+    // passing about the wrong database.
+    const { origin } = await serving(protectedPreview({ status: 200, body: healthy }));
+
+    const run = await ask(origin);
+
+    expect(run.code).toBe(1);
+    expect(run.summary).toContain("LIVE database");
+  });
+
+  it("does not tell anybody to push migrations at the live database it found", async () => {
+    const { origin } = await serving(
+      protectedPreview({
+        status: 503,
+        body: {
+          ...healthy,
+          status: "degraded",
+          schema: { expected: "20260901120000", applied: "20260825010000", behind: 2 },
+        },
+      }),
+    );
+
+    const run = await ask(origin);
+
+    expect(run.code).toBe(1);
+    expect(run.summary).toContain("LIVE database");
+    expect(run.output).not.toContain("supabase db push");
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["null", null],
+    ["a word nobody defined", "staging"],
+  ])("fails when the kind is %s, on an otherwise healthy answer", async (_name, databaseKind) => {
+    const { origin } = await serving(
+      protectedPreview({ status: 200, body: { ...healthy, databaseKind } }),
+    );
+
+    const run = await ask(origin);
+
+    expect(run.code).toBe(1);
+    expect(run.summary).toMatch(/does not say it is on the preview database/);
+  });
+
+  it.each([
+    "http://awardley-abc123def-mikepeerawits-projects.vercel.app",
+    "https://awardley-abc123def-mikepeerawits-projects.vercel.app.example.com",
+    "https://awardley-abc-mikepeerawits-projects.vercel.app@example.com",
+    "https://awardley-abc-mikepeerawits-projects.vercel.app:8443",
+    "https://awardley-abc-mikepeerawits-projects.vercel.app/elsewhere",
+    "https://example.com/awardley-abc-mikepeerawits-projects.vercel.app",
+    "https://example.com",
+    "https://somebody-else-abc123-mikepeerawits-projects.vercel.app",
+    "https://awardley-landing-abc123-mikepeerawits-projects.vercel.app",
+    "https://awardley-abc123def.vercel.app",
+    "https://awardley-abc123def-somebody-else.vercel.app",
+    "https://awardley-mikepeerawits-projects.vercel.app",
+    "https://awardley-abc-mikepeerawits-projects.vercel.app\nhttps://example.com",
+  ])("does not send the secret to %j", async (address) => {
+    // Whatever address it is, this `curl` writes down that it was run at all.
+    const directory = mkdtempSync(join(tmpdir(), "no-curl-"));
+    const ran = join(directory, "ran");
+    writeFileSync(ran, "");
+    writeFileSync(join(directory, "curl"), `#!/bin/bash\necho "$@" >>"${ran}"\nexit 7\n`, { mode: 0o755 });
+
+    const before = process.env.PATH;
+    process.env.PATH = `${directory}:${before}`;
+    const run = await ask(address).finally(() => {
+      process.env.PATH = before;
+    });
+
+    expect(run.code).toBe(1);
+    expect(run.summary).toContain("not one of this app's previews");
+    expect(readFileSync(ran, "utf8")).toBe("");
+  });
+
+  it.each([
+    ["the applied version", { schema: { expected: "2", behind: 0 } }],
+    ["the expected version", { schema: { applied: "2", behind: 0 } }],
+    ["reachability", { database: undefined }],
+    ["the table read", { tables: undefined }],
+    ["a table read that is really `true`", { tables: { readable: "true" } }],
+  ])("does not take `ok` for an answer without %s", async (_name, change) => {
+    const preview = await serving(
+      protectedPreview({ status: 200, body: { ...healthyPreview, ...change } }),
+    );
+    expect((await ask(preview.origin)).code).toBe(1);
+    await new Promise<void>((resolve) => running!.close(() => resolve()));
+
+    // Production's own `ok` is held to the same.
+    const production = await serving({ status: 200, body: { ...healthy, ...change } });
+    const run = await probe({ PROBE_TARGET: "production", HEALTH_ORIGIN: production.origin });
+    expect(run.code).toBe(1);
+  });
+
+  it.each([
+    ["a migration missing", { expected: "2", applied: "1", behind: 1 }],
+    ["nothing said about it", { expected: "2", applied: "2" }],
+  ])("does not take `ok` for an answer about the schema, with %s", async (_name, schema) => {
+    const { origin } = await serving(
+      protectedPreview({ status: 200, body: { ...healthyPreview, schema } }),
+    );
+
+    expect((await ask(origin)).code).toBe(1);
+  });
+
   it("fails, naming the versions, when the branch expects more than the database holds", async () => {
     const { origin } = await serving(
       protectedPreview({
@@ -158,6 +327,7 @@ describe("a preview probe", () => {
         body: {
           status: "degraded",
           database: "reachable",
+          databaseKind: "preview",
           schema: { expected: "20260901120000", applied: "20260825010000", behind: 2 },
           tables: { probed: "tenders", readable: true },
         },
@@ -174,10 +344,11 @@ describe("a preview probe", () => {
     expect(run.output).toContain("20260901120000");
     expect(run.output).toContain("20260825010000");
     expect(run.output).toContain("supabase db push");
+    expect(run.output).toContain("preview project, not the live one");
   });
 
   it("fails naming the secret when the secret is not set at all, without asking", async () => {
-    const { origin, requests } = await serving({ status: 200, body: healthy });
+    const { origin, requests } = await serving({ status: 200, body: healthyPreview });
 
     const run = await probe({ PROBE_TARGET: "preview", HEALTH_ORIGIN: origin });
 
@@ -187,7 +358,7 @@ describe("a preview probe", () => {
   });
 
   it("fails on a redirect rather than concluding it cannot check and is therefore fine", async () => {
-    const { origin } = await serving(protectedPreview({ status: 200, body: healthy }));
+    const { origin } = await serving(protectedPreview({ status: 200, body: healthyPreview }));
 
     const run = await probe({
       PROBE_TARGET: "preview",
@@ -265,7 +436,10 @@ describe("the six faults stay apart", () => {
       /EMAIL_FROM/,
     ],
   ])("names %s", async (_name, answer, expected) => {
-    const { origin } = await serving(answer as Answer);
+    const { origin } = await serving({
+      ...answer,
+      body: { databaseKind: "live", ...answer.body },
+    });
 
     const run = await probe({ PROBE_TARGET: "production", HEALTH_ORIGIN: origin });
 
@@ -281,6 +455,7 @@ describe("the six faults stay apart", () => {
       body: {
         status: "degraded",
         database: "reachable",
+        databaseKind: "live",
         schema: { expected: "1", applied: "1", behind: 0 },
         tables: { probed: "tenders", readable: false, error: "42501" },
       },
@@ -331,6 +506,7 @@ describe("the summary the commit status carries", () => {
       body: {
         status: "degraded",
         database: "reachable",
+        databaseKind: "preview",
         schema: { expected: "20260901120000", applied: "20260825010000", behind: 2 },
         tables: { probed: "tenders", readable: true },
       },
@@ -359,6 +535,7 @@ describe("a deployment with no APP_ORIGIN", () => {
   const linkless = {
     status: "no-app-origin",
     database: "reachable",
+    databaseKind: "live",
     schema: { expected: "20260825010000", applied: "20260825010000", behind: 0 },
     tables: { probed: "tenders", readable: true },
     appOrigin: {

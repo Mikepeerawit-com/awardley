@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+import { refuseMixedDeployment } from "./src/lib/deploy/live-project.mts";
 import { migrationsOnDiskEnv } from "./src/lib/schema/migrations-on-disk.mts";
 
 const nextConfig: NextConfig = {
@@ -12,4 +13,11 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default createNextIntlPlugin()(nextConfig);
+export default async function config(): Promise<NextConfig> {
+  // Before anything is built: a preview holding a live key, or production pointed anywhere
+  // but the live database, must not become a deployment at all (ADR-0043). A function
+  // rather than a bare object because a preview's keys are asked about over the network.
+  await refuseMixedDeployment(process.env);
+
+  return createNextIntlPlugin()(nextConfig);
+}

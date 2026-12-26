@@ -1597,14 +1597,14 @@ const items: TenderItem[] = [
 /** A list with nothing wrong with it, and the unbroken runs a client really sends. */
 const cleanList = [
   "Item\tSpecification\tQty\tUnit\tMaterial code\tRequest no.",
-  "ElastomericRespiratorHalfFacepieceReusableMedium\tWith exhalation valve\t1200\tpiece\tMATERIALCODERESPIRATOR0000987654321\tPR-2026-08-000142",
+  "ElastomericRespiratorHalfFacepieceReusableMedium\tWith exhalation valve\t1200\tCartonOfTwentyFourInnerBoxesEachContainingFifty\tMATERIALCODERESPIRATOR0000987654321\tPR-2026-08-000142",
   ...Array.from({ length: 11 }, (_unused, index) => `Gauze swab ${index + 1}\t\t50\tbox\tGS-${index + 1}\t`),
 ].join("\n");
 
 /** One line for each thing that can be wrong with one, and one with nothing. */
 const markedList = [
   "Item\tQty\tUnit\tMaterial code",
-  "ElastomericRespiratorHalfFacepieceReusableMedium\t\tpiece\tEL-1",
+  "ElastomericRespiratorHalfFacepieceReusableMedium\t\tCartonOfTwentyFourInnerBoxesEachContainingFifty\tMATERIALCODERESPIRATOR0000987654321",
   "Surgical cap\t10-20\tbox\tSC-1",
   "\t40\tbox\tXX-1",
   "Shoe cover\t300\t\tSH-1",

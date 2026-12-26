@@ -608,8 +608,8 @@ async function reminderBatches(
   if (due.length === 0) return { batches: [], settled: [] };
 
   const tenderIds = [...new Set(due.map((row) => row.tender_id))];
-  const tenders = await tendersById(tenderIds);
-  const sourcing = await loadSourcing(tenders);
+  const tenders = await tendersById(orgId, tenderIds);
+  const sourcing = await loadSourcing(orgId, tenders);
   const userids = await wecomUserids(orgId, tenders, sourcing);
 
   const settled: string[] = [];
@@ -1066,7 +1066,17 @@ async function writeNotifications(rows: NotificationRow[]): Promise<void> {
   await createServiceClient().from("notifications").insert(rows);
 }
 
-async function tendersById(ids: string[]): Promise<Map<string, TenderRow>> {
+/**
+ * The Tenders behind this Org's owed rows, with their Items.
+ *
+ * Both halves state the Org. The service role is not bound by RLS, and the Items arrive
+ * by their Tender alone, so without it the read would rest on the foreign keys agreeing
+ * (#226). They do now; this says out loud what it is relying on.
+ */
+async function tendersById(
+  orgId: string,
+  ids: string[],
+): Promise<Map<string, TenderRow>> {
   const { data } = await createServiceClient()
     .from("tenders")
     .select(
@@ -1075,6 +1085,8 @@ async function tendersById(ids: string[]): Promise<Map<string, TenderRow>> {
         "owner_user_id, items:tender_items(id, outcome, product_name)",
     )
     .in("id", ids)
+    .eq("org_id", orgId)
+    .eq("items.org_id", orgId)
     .overrideTypes<TenderRow[], { merge: false }>();
 
   return new Map((data ?? []).map((tender) => [tender.id, tender]));
@@ -1095,7 +1107,10 @@ type Sourcing = {
  * still owes — are asked of these maps by the rules above, against the Items each person
  * holds.
  */
-async function loadSourcing(tenders: Map<string, TenderRow>): Promise<Sourcing> {
+async function loadSourcing(
+  orgId: string,
+  tenders: Map<string, TenderRow>,
+): Promise<Sourcing> {
   const service = createServiceClient();
   const itemIds = [...tenders.values()].flatMap((tender) =>
     tender.items.map((item) => item.id),
@@ -1111,18 +1126,21 @@ async function loadSourcing(tenders: Map<string, TenderRow>): Promise<Sourcing> 
       service
         .from("tender_item_assignees")
         .select("tender_item_id, user_id")
+        .eq("org_id", orgId)
         .in("tender_item_id", itemIds),
     ),
     overItems<{ tender_item_id: string; created_by_user_id: string }>(() =>
       service
         .from("quotes")
         .select("tender_item_id, created_by_user_id")
+        .eq("org_id", orgId)
         .in("tender_item_id", itemIds),
     ),
     overItems<{ tender_item_id: string; user_id: string }>(() =>
       service
         .from("no_supplier_found")
         .select("tender_item_id, user_id")
+        .eq("org_id", orgId)
         .in("tender_item_id", itemIds),
     ),
   ]);

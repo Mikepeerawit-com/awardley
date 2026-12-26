@@ -999,6 +999,344 @@ describe("reminder_deliveries", () => {
 });
 
 /**
+ * A child row belongs to its parent's Org (#226).
+ *
+ * RLS checks the `org_id` a row carries. These keys check that it agrees with the row it
+ * points at, which matters to the service role: it is not bound by RLS, and reads Items and
+ * sourcing rows by their parent.
+ *
+ * Each row below is wrong in exactly one column, and the constraint is asserted by name. A
+ * bare "it was refused" would pass on any other mistake in the fixture (ADR-0016).
+ */
+describe("a child row and its parent's Org", () => {
+  const other = {
+    orgId: "",
+    userId: "",
+    supplierId: "",
+    tenderId: "",
+    tenderItemId: "",
+    quoteId: "",
+    reminderId: "",
+  };
+  const email = `schema-other-${run}@example.test`;
+
+  let ourQuoteId = "";
+
+  function tender(overrides: Record<string, unknown> = {}) {
+    return {
+      org_id: fixture.orgId,
+      client_name: "Bangkok General",
+      title: "Syringes",
+      date_received: "2026-08-01",
+      internal_quote_deadline: "2026-08-10",
+      client_submission_deadline: "2026-08-17",
+      owner_user_id: fixture.userId,
+      ...overrides,
+    };
+  }
+
+  function item(overrides: Record<string, unknown> = {}) {
+    return {
+      org_id: fixture.orgId,
+      tender_id: fixture.tenderId,
+      product_name: "Syringe, 5 ml",
+      quantity: 100,
+      unit: "box",
+      ordinal: 7,
+      ...overrides,
+    };
+  }
+
+  function reminder(overrides: Record<string, unknown> = {}) {
+    return {
+      org_id: fixture.orgId,
+      tender_id: fixture.tenderId,
+      milestone: "internal_quote",
+      days_before: 2,
+      due_date: "2026-08-08",
+      // Settled, so the send suite's runs, which sweep every org, never pick it up.
+      sent: true,
+      ...overrides,
+    };
+  }
+
+  function image(overrides: Record<string, unknown> = {}) {
+    return {
+      org_id: fixture.orgId,
+      tender_id: fixture.tenderId,
+      storage_path: `${fixture.orgId}/${crypto.randomUUID()}.jpg`,
+      uploaded_by_user_id: fixture.userId,
+      ...overrides,
+    };
+  }
+
+  beforeAll(async () => {
+    other.orgId = await insert("orgs", { name: `Schema other ${run}`, plan_id: "paid" });
+
+    const { data, error } = await service.auth.admin.createUser({
+      email,
+      password: "correct-horse-battery-staple",
+      email_confirm: true,
+    });
+
+    if (error) throw error;
+
+    other.userId = data.user.id;
+
+    const { error: profileError } = await service.from("users").insert({
+      id: other.userId,
+      active_org_id: other.orgId,
+      name: "Other fixture",
+      email,
+    });
+
+    if (profileError) throw profileError;
+
+    await insert("memberships", { user_id: other.userId, org_id: other.orgId });
+
+    other.supplierId = await insert("suppliers", {
+      org_id: other.orgId,
+      name: `Other supplier ${run}`,
+    });
+    other.tenderId = await insert(
+      "tenders",
+      tender({ org_id: other.orgId, owner_user_id: other.userId }),
+    );
+    other.tenderItemId = await insert(
+      "tender_items",
+      item({ org_id: other.orgId, tender_id: other.tenderId }),
+    );
+    other.quoteId = await insert(
+      "quotes",
+      quote({
+        org_id: other.orgId,
+        tender_item_id: other.tenderItemId,
+        supplier_id: other.supplierId,
+        created_by_user_id: other.userId,
+      }),
+    );
+    other.reminderId = await insert(
+      "reminders",
+      reminder({ org_id: other.orgId, tender_id: other.tenderId }),
+    );
+
+    ourQuoteId = await insert("quotes", quote());
+  });
+
+  afterAll(async () => {
+    await service.from("quotes").delete().eq("id", ourQuoteId);
+    await service.from("tenders").delete().eq("org_id", other.orgId);
+    await service.from("suppliers").delete().eq("org_id", other.orgId);
+    await service.from("users").delete().eq("id", other.userId);
+    await service.auth.admin.deleteUser(other.userId);
+    await service.from("orgs").delete().eq("id", other.orgId);
+  });
+
+  // Functions, because the ids do not exist until `beforeAll` has run.
+  const mismatches: [constraint: string, table: string, row: () => Record<string, unknown>][] = [
+    ["tender_items_tender_id_fkey", "tender_items", () => item({ tender_id: other.tenderId })],
+    ["quotes_tender_item_id_fkey", "quotes", () => quote({ tender_item_id: other.tenderItemId })],
+    ["quotes_supplier_id_fkey", "quotes", () => quote({ supplier_id: other.supplierId })],
+    [
+      "tender_item_assignees_tender_item_id_fkey",
+      "tender_item_assignees",
+      () => ({
+        org_id: fixture.orgId,
+        tender_item_id: other.tenderItemId,
+        user_id: fixture.userId,
+      }),
+    ],
+    [
+      "no_supplier_found_tender_item_id_fkey",
+      "no_supplier_found",
+      () => ({
+        org_id: fixture.orgId,
+        tender_item_id: other.tenderItemId,
+        user_id: fixture.userId,
+      }),
+    ],
+    [
+      "quote_photos_quote_id_fkey",
+      "quote_photos",
+      () => ({
+        org_id: fixture.orgId,
+        quote_id: other.quoteId,
+        storage_path: "x",
+        uploaded_by_user_id: fixture.userId,
+      }),
+    ],
+    [
+      "reference_images_tender_id_fkey",
+      "reference_images",
+      () => image({ tender_id: other.tenderId }),
+    ],
+    [
+      "reference_images_tender_item_id_fkey",
+      "reference_images",
+      () => image({ tender_item_id: other.tenderItemId }),
+    ],
+    ["reminders_tender_id_fkey", "reminders", () => reminder({ tender_id: other.tenderId })],
+    [
+      "reminder_deliveries_reminder_id_fkey",
+      "reminder_deliveries",
+      () => ({
+        org_id: fixture.orgId,
+        reminder_id: other.reminderId,
+        channel: "email",
+        delivered_at: "2026-08-10T01:00:00Z",
+      }),
+    ],
+    [
+      "notifications_tender_id_fkey",
+      "notifications",
+      () => ({
+        org_id: fixture.orgId,
+        user_id: fixture.userId,
+        type: "internal_quote",
+        body: "x",
+        tender_id: other.tenderId,
+      }),
+    ],
+    [
+      "notifications_tender_item_id_fkey",
+      "notifications",
+      () => ({
+        org_id: fixture.orgId,
+        user_id: fixture.userId,
+        type: "internal_quote",
+        body: "x",
+        tender_item_id: other.tenderItemId,
+      }),
+    ],
+    ["tenders_owner_membership_fkey", "tenders", () => tender({ owner_user_id: other.userId })],
+    [
+      "quotes_created_by_membership_fkey",
+      "quotes",
+      () => quote({ created_by_user_id: other.userId }),
+    ],
+    [
+      "quotes_ruled_out_by_membership_fkey",
+      "quotes",
+      () => quote({ ruled_out_by_user_id: other.userId, ruled_out_at: "2026-08-10T01:00:00Z" }),
+    ],
+    [
+      "tender_item_assignees_membership_fkey",
+      "tender_item_assignees",
+      () => ({
+        org_id: fixture.orgId,
+        tender_item_id: fixture.tenderItemId,
+        user_id: other.userId,
+      }),
+    ],
+    [
+      "no_supplier_found_membership_fkey",
+      "no_supplier_found",
+      () => ({
+        org_id: fixture.orgId,
+        tender_item_id: fixture.tenderItemId,
+        user_id: other.userId,
+      }),
+    ],
+    [
+      "quote_photos_uploaded_by_membership_fkey",
+      "quote_photos",
+      () => ({
+        org_id: fixture.orgId,
+        quote_id: ourQuoteId,
+        storage_path: "x",
+        uploaded_by_user_id: other.userId,
+      }),
+    ],
+    [
+      "reference_images_uploaded_by_membership_fkey",
+      "reference_images",
+      () => image({ uploaded_by_user_id: other.userId }),
+    ],
+    [
+      "notifications_membership_fkey",
+      "notifications",
+      () => ({
+        org_id: fixture.orgId,
+        user_id: other.userId,
+        type: "internal_quote",
+        body: "x",
+      }),
+    ],
+    [
+      "group_robots_updated_by_membership_fkey",
+      "group_robots",
+      () => ({
+        org_id: fixture.orgId,
+        webhook_url: `https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=schema-${run}`,
+        updated_by: other.userId,
+      }),
+    ],
+  ];
+
+  it.each(mismatches)("%s refuses another Org's parent", async (constraint, table, row) => {
+    const { error } = await service.from(table).insert(row());
+
+    expect(error).toMatchObject({ code: "23503" });
+    expect(error?.message).toContain(`"${constraint}"`);
+  });
+
+  it("still takes a row naming a colleague who has been Disabled", async () => {
+    const ended = await service
+      .from("memberships")
+      .update({ disabled_at: "2026-08-14T00:00:00Z" })
+      .eq("user_id", other.userId)
+      .eq("org_id", other.orgId);
+
+    expect(ended.error).toBeNull();
+
+    const { error } = await service.from("no_supplier_found").insert({
+      org_id: other.orgId,
+      tender_item_id: other.tenderItemId,
+      user_id: other.userId,
+    });
+
+    expect(error).toBeNull();
+  });
+
+  it("keeps a Reference Image, and its Org, when its Item is deleted", async () => {
+    const itemId = await insert("tender_items", item());
+    const imageId = await insert("reference_images", image({ tender_item_id: itemId }));
+
+    const { error } = await service.from("tender_items").delete().eq("id", itemId);
+
+    expect(error).toBeNull();
+
+    const { data } = await service
+      .from("reference_images")
+      .select("org_id, tender_id, tender_item_id")
+      .eq("id", imageId)
+      .single();
+
+    expect(data).toEqual({
+      org_id: fixture.orgId,
+      tender_id: fixture.tenderId,
+      tender_item_id: null,
+    });
+  });
+
+  it("still takes everything under a Tender with it when the Tender goes", async () => {
+    const { error } = await service.from("tenders").delete().eq("id", other.tenderId);
+
+    expect(error).toBeNull();
+
+    for (const [table, id] of [
+      ["tender_items", other.tenderItemId],
+      ["quotes", other.quoteId],
+      ["reminders", other.reminderId],
+    ]) {
+      const { data } = await service.from(table).select("id").eq("id", id);
+
+      expect(data, table).toEqual([]);
+    }
+  });
+});
+
+/**
  * The currency a Tender opens in, which the database decides and then defends.
  *
  * Both halves are the database's rather than the app's, and are asked of it directly for
@@ -1025,6 +1363,9 @@ describe("the Tender's Reporting Currency", () => {
       name: `Schema ${run} SGD`,
       reporting_currency: "SGD",
     });
+
+    // An Owner holds a place in the Org whose Tender they own (#226).
+    await insert("memberships", { user_id: fixture.userId, org_id: sgd.orgId });
   });
 
   afterAll(async () => {
@@ -1032,6 +1373,7 @@ describe("the Tender's Reporting Currency", () => {
       await service.from("tenders").delete().eq("id", id);
     }
 
+    await service.from("memberships").delete().eq("org_id", sgd.orgId);
     await service.from("orgs").delete().eq("id", sgd.orgId);
   });
 

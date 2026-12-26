@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "use-intl/core";
+import type en from "@/messages/en.json";
 
 import { defaultLocale, locales } from "@/i18n/config";
 import { themeChoices } from "@/lib/theme/config";
@@ -15,6 +17,7 @@ import { trialRefusals } from "@/lib/billing/trial";
 import { fxBufferStatuses } from "@/lib/org/fx-buffer";
 import { membershipDisableStatuses } from "@/lib/org/members";
 import { imageProblems } from "@/lib/images/images";
+import { lineProblems, listProblems } from "@/lib/item-list/lines";
 import { moneyDirections } from "@/lib/money/direction";
 import { matchTypes, quoteProblems } from "@/lib/quotes/quotes";
 import { tenderOutcomes } from "@/lib/tenders/outcome";
@@ -149,6 +152,65 @@ describe.each(locales)("%s wording", (locale) => {
     const missing = tenderProblems.filter((problem) => !flat.has(`tenders.error.${problem}`));
 
     expect(missing).toEqual([]);
+  });
+
+  it("has wording for every problem a line in a client's list can have", () => {
+    // Each marked line names what is wrong beside it from `tenders.list.problem.<code >`,
+    // so a problem code added to `lineProblems` without a sentence would land on screen as
+    // a raw key on the exact line somebody has to fix.
+    const missing = lineProblems.filter(
+      (problem) => !flat.has(`tenders.list.problem.${problem}`),
+    );
+
+    expect(missing).toEqual([]);
+  });
+
+  it("has wording for every reason a client's list or file can be refused", () => {
+    // A refused paste or .xlsx leaves the box on screen with this alert as the only clue
+    // to what went wrong. Walking `listProblems` ensures a new refusal cannot ship silent.
+    const missing = listProblems.filter(
+      (problem) => !flat.has(`tenders.list.unread.${problem}`),
+    );
+
+    expect(missing).toEqual([]);
+  });
+
+  it("formats singular and plural item counts cleanly for 0, 1 and many", () => {
+    const t = createTranslator({
+      locale,
+      messages: messages(locale) as unknown as typeof en,
+      namespace: "tenders.list",
+    });
+
+    for (const count of [0, 1, 2, 18]) {
+      const rendered = [
+        t("found", { count }),
+        t("add", { count }),
+        t("added", { count }),
+        t("title", { name: "Gloves", count }),
+      ];
+
+      for (const text of rendered) {
+        expect(text).not.toContain("{");
+        expect(text.trim().length).toBeGreaterThan(0);
+      }
+
+      if (locale === "en") {
+        expect(t("found", { count })).toBe(count === 1 ? "1 item found" : `${count} items found`);
+        expect(t("add", { count })).toBe(count === 1 ? "Add 1 item" : `Add ${count} items`);
+        expect(t("added", { count })).toBe(
+          count === 1 ? "1 item added." : `${count} items added.`,
+        );
+        expect(t("title", { name: "Gloves", count })).toBe(
+          count === 1 ? "Gloves (1 item)" : `Gloves (${count} items)`,
+        );
+      } else {
+        expect(t("found", { count })).toContain("产品项");
+        expect(t("add", { count })).toContain("产品项");
+        expect(t("added", { count })).toContain("产品项");
+        expect(t("title", { name: "手套", count })).toContain("产品项");
+      }
+    }
   });
 
   it("has wording for every reason an image can be refused", () => {

@@ -85,13 +85,13 @@ export function ItemBrief({
 
         {materialCode ? (
           <p className="type-quiet min-w-0 break-words">
-            {tenders("item.materialCode")}: {materialCode}
+            {tenders("item.materialCodeLine", { code: materialCode })}
           </p>
         ) : null}
 
         {clientRequestNumber ? (
           <p className="type-quiet min-w-0 break-words">
-            {tenders("item.clientRequestNumber")}: {clientRequestNumber}
+            {tenders("item.clientRequestNumberLine", { number: clientRequestNumber })}
           </p>
         ) : null}
 

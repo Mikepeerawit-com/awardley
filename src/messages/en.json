@@ -156,9 +156,9 @@
     "empty": "No tenders yet. Record the first one and it stops living in an inbox.",
     "allClear": "Nothing needs doing. Every tender here is either decided or written off.",
     "record": "Record a tender",
-    "recordDescription": "Give Awardley the client's list. It reads the items for you.",
+    "recordDescription": "Paste the client's list or pick a file. Awardley reads the items for you.",
     "edit": "Edit tender",
-    "editDescription": "The reference stays as issued. Items are added, changed and removed one at a time below.",
+    "editDescription": "The reference stays as issued. Change or remove items below, or paste or pick a list to add more.",
     "notSet": "Not set",
     "client": "Client",
     "tenderTitle": "Title",
@@ -240,7 +240,7 @@
     },
     "item": {
       "plural": "Tender items",
-      "hint": "A tender always asks for at least one product, and several is normal.",
+      "hint": "Edit or remove items below. To add more, paste a list or pick a file.",
       "add": "Add items",
       "remove": "Remove",
       "removing": "Removing…",
@@ -251,7 +251,9 @@
       "unitPlaceholder": "piece, box of 50",
       "quantified": "{quantity, number} × {unit}",
       "materialCode": "Material code",
-      "clientRequestNumber": "Client request number"
+      "clientRequestNumber": "Client request number",
+      "materialCodeLine": "Material code: {code}",
+      "clientRequestNumberLine": "Client request number: {number}"
     },
     "form": {
       "create": "Record tender",
@@ -354,6 +356,7 @@
       "chooseFile": "Choose a file",
       "reading": "Reading…",
       "found": "{count, plural, =1 {# item} other {# items}} found",
+      "empty": "The list is empty.",
       "needLook": "{count, plural, =1 {# line needs} other {# lines need}} a look",
       "ready": "All lines are ready.",
       "leftOut": "{count, plural, =1 {# row} other {# rows}} left out: hidden, totals or notes.",
@@ -363,7 +366,7 @@
       "noName": "No name",
       "done": "Done",
       "more": "More",
-      "title": "{name} ({count, number} items)",
+      "title": "{name} ({count, plural, =1 {# item} other {# items}})",
       "add": "Add {count, plural, =1 {# item} other {# items}}",
       "added": "{count, plural, =1 {# item} other {# items}} added.",
       "problem": {
@@ -377,8 +380,8 @@
       },
       "unread": {
         "nothing_found": "No items found. Check the list and try again.",
-        "too_many_lines": "More than 500 lines. Send the list in parts.",
-        "list_too_long": "This list is too long. Send it in parts.",
+        "too_many_lines": "More than 500 lines. Add the list in parts.",
+        "list_too_long": "This list is too long. Add it in parts.",
         "file_too_big": "This file is too big. The limit is 5 MB.",
         "old_file": "This is an old .xls or a locked file. Save it as .xlsx without a password.",
         "unreadable_file": "This file could not be read. Choose an .xlsx file."

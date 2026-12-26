@@ -156,9 +156,9 @@
     "empty": "暂无招标。录入第一条，它就不再只躺在邮箱里。",
     "allClear": "眼下没有要处理的。这里的招标要么已有结果，要么已放弃。",
     "record": "录入招标",
-    "recordDescription": "把客户的清单交给 Awardley，它会读出产品项。",
+    "recordDescription": "粘贴客户的清单或选择文件，Awardley 会为你读出产品项。",
     "edit": "编辑招标",
-    "editDescription": "编号一经生成不再更改。下方的产品项逐条添加、修改和删除。",
+    "editDescription": "编号一经生成不再更改。在下方修改或删除产品项，也可以粘贴或选择清单来添加。",
     "notSet": "未填写",
     "client": "客户",
     "tenderTitle": "标题",
@@ -240,7 +240,7 @@
     },
     "item": {
       "plural": "产品项",
-      "hint": "一条招标至少包含一项产品，包含多项也很常见。",
+      "hint": "在下方修改或删除产品项；要添加更多，请粘贴清单或选择文件。",
       "add": "添加产品项",
       "remove": "删除",
       "removing": "删除中…",
@@ -251,7 +251,9 @@
       "unitPlaceholder": "个、50 支/盒",
       "quantified": "{quantity, number} × {unit}",
       "materialCode": "物料编码",
-      "clientRequestNumber": "客户申请编号"
+      "clientRequestNumber": "客户申请编号",
+      "materialCodeLine": "物料编码：{code}",
+      "clientRequestNumberLine": "客户申请编号：{number}"
     },
     "form": {
       "create": "录入招标",
@@ -354,6 +356,7 @@
       "chooseFile": "选择文件",
       "reading": "正在读取…",
       "found": "找到 {count, plural, other {# 个产品项}}",
+      "empty": "清单为空。",
       "needLook": "{count, plural, other {# 行}}需要检查",
       "ready": "所有行都已就绪。",
       "leftOut": "未读取 {count, plural, other {# 行}}：隐藏行、合计或备注。",
@@ -363,7 +366,7 @@
       "noName": "无名称",
       "done": "完成",
       "more": "更多",
-      "title": "{name}等 {count, number} 个产品项",
+      "title": "{name}等 {count, plural, other {# 个产品项}}",
       "add": "添加 {count, plural, other {# 个产品项}}",
       "added": "已添加 {count, plural, other {# 个产品项}}。",
       "problem": {
@@ -380,7 +383,7 @@
         "too_many_lines": "超过 500 行。请分批录入。",
         "list_too_long": "清单过长。请分批录入。",
         "file_too_big": "文件过大。上限为 5 MB。",
-        "old_file": "这是旧版 .xls 或加密文件。请另存为不带密码的 .xlsx。",
+        "old_file": "这是旧版 .xls 或带密码的文件。请另存为不带密码的 .xlsx。",
         "unreadable_file": "无法读取该文件。请选择 .xlsx 文件。"
       },
       "waiting": {

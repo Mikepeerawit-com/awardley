@@ -88,6 +88,11 @@ async function clearRequests() {
   }
 }
 
+/** The address a link is for, or `null` when the link no longer works. */
+async function addressBehind(token: string, at: Date): Promise<string | null> {
+  return (await pendingSignUp(token, at))?.email ?? null;
+}
+
 async function rowsFor(email: string) {
   return (await service.from("signup_requests").select().eq("email", email).throwOnError()).data;
 }
@@ -215,8 +220,8 @@ describe("the emailed link", () => {
     const token = await requested({ email });
     const before = await rowsFor(email);
 
-    expect(await pendingSignUp(token, instant)).toBe(email);
-    expect(await pendingSignUp(token, instant)).toBe(email);
+    expect(await addressBehind(token, instant)).toBe(email);
+    expect(await addressBehind(token, instant)).toBe(email);
     expect(await rowsFor(email)).toEqual(before);
 
     expect((await kept(await signUp({ token, password }, instant))).ok).toBe(true);
@@ -238,7 +243,7 @@ describe("the emailed link", () => {
     expect(await orgsNamed(organisation)).toBe(1);
 
     // And not afterwards either: the row stays claimed.
-    expect(await pendingSignUp(token, instant)).toBeNull();
+    expect(await addressBehind(token, instant)).toBeNull();
     expect(await signUp({ token, password }, instant)).toEqual(refused("link_invalid"));
   });
 
@@ -246,7 +251,7 @@ describe("the emailed link", () => {
     const email = `expired-${run}@example.test`;
     const token = await requested({ email });
 
-    expect(await pendingSignUp(token, hoursLater(24))).toBeNull();
+    expect(await addressBehind(token, hoursLater(24))).toBeNull();
 
     for (const [dead, at] of [[token, hoursLater(24)], ["made-up", instant]] as const) {
       expect(await signUp({ token: dead, password }, at)).toEqual(refused("link_invalid"));
@@ -322,7 +327,44 @@ describe("how often an address is emailed", () => {
 
     expect(boundary.sent).toEqual([]);
     expect(await rowsFor(email)).toEqual(before);
-    expect(await pendingSignUp(token, minutesLater(signupRepeatMinutes))).toBe(email);
+    expect(await addressBehind(token, minutesLater(signupRepeatMinutes))).toBe(email);
+  });
+
+  it("shows the link's reader the answers it will create, after a repeat gave others", async () => {
+    const email = `review-${run}@example.test`;
+    const first = {
+      email,
+      name: "First Typist",
+      organisation: `First Typed ${run}`,
+      reportingCurrency: "SGD",
+    };
+    const token = await requested(first);
+    const soon = minutesLater(1);
+
+    const repeat = form({
+      email,
+      name: "Second Typist",
+      organisation: `Second Typed ${run}`,
+      reportingCurrency: "EUR",
+    });
+
+    expect(await requestSignUp(repeat, soon, recordingEmail())).toEqual({ ok: true, email });
+    expect(await pendingSignUp(token, soon)).toEqual(first);
+
+    // And what was shown is what is made.
+    const result = await kept(await signUp({ token, password }, soon));
+
+    expect(result.ok).toBe(true);
+
+    if (!result.ok) return;
+
+    const { data: org } = await service
+      .from("orgs")
+      .select("name, reporting_currency")
+      .eq("id", result.orgId)
+      .single();
+
+    expect(org).toEqual({ name: first.organisation, reporting_currency: "SGD" });
   });
 
   it("sends once when the same address is asked for twice at the same moment", async () => {
@@ -401,7 +443,7 @@ describe("how often an address is emailed", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
     expect(await requestSignUp(form({ email }), instant, recordingEmail(500))).toEqual(refused("send_failed"));
-    expect(await pendingSignUp(await requested({ email }), instant)).toBe(email);
+    expect(await addressBehind(await requested({ email }), instant)).toBe(email);
   });
 
   it.each([
@@ -433,7 +475,7 @@ describe("how often an address is emailed", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
     expect(await requestSignUp(form({ email }), later, recordingEmail(500))).toEqual(refused("send_failed"));
-    expect(await pendingSignUp(token, later)).toBe(email);
+    expect(await addressBehind(token, later)).toBe(email);
     expect((await kept(await signUp({ token, password }, later))).ok).toBe(true);
   });
 
@@ -449,7 +491,7 @@ describe("how often an address is emailed", () => {
       fetch: async (input, init) => {
         const second = /token=([\w-]{43})/.exec(JSON.parse(String(init?.body)).text)![1];
 
-        seen.push(await pendingSignUp(first, later), await pendingSignUp(second, later));
+        seen.push(await addressBehind(first, later), await addressBehind(second, later));
 
         return recording.fetch!(input, init);
       },
@@ -457,7 +499,7 @@ describe("how often an address is emailed", () => {
 
     expect(result).toEqual({ ok: true, email });
     expect(seen).toEqual([email, email]);
-    expect(await pendingSignUp(first, later)).toBeNull();
+    expect(await addressBehind(first, later)).toBeNull();
   });
 
   it("is not blocked for good by a request that never finished", async () => {
@@ -485,13 +527,13 @@ describe("how often an address is emailed", () => {
       );
     }
 
-    expect(await pendingSignUp(token, later)).toBe(email);
-    expect(await pendingSignUp(await requested({ email }, later), later)).toBe(email);
+    expect(await addressBehind(token, later)).toBe(email);
+    expect(await addressBehind(await requested({ email }, later), later)).toBe(email);
 
     // Replaced by the one that was sent, and nobody else's with it.
-    expect(await pendingSignUp(token, later)).toBeNull();
+    expect(await addressBehind(token, later)).toBeNull();
     expect(await signUp({ token, password }, later)).toEqual(refused("link_invalid"));
-    expect(await pendingSignUp(neighbourToken, later)).toBe(neighbour);
+    expect(await addressBehind(neighbourToken, later)).toBe(neighbour);
   });
 });
 
@@ -575,8 +617,8 @@ describe("how many requests are emailed in a day", () => {
     }
 
     // And being refused costs nobody the link they already have.
-    expect(await pendingSignUp(olderToken, at)).toBe(older);
-    expect(await pendingSignUp(recentToken, at)).toBe(recent);
+    expect(await addressBehind(olderToken, at)).toBe(older);
+    expect(await addressBehind(recentToken, at)).toBe(recent);
   });
 
   it.each([
@@ -620,7 +662,7 @@ describe("how many requests are emailed in a day", () => {
     expect(turnedAway.length).toBeGreaterThanOrEqual(2);
 
     for (const { email, token } of turnedAway) {
-      expect(await pendingSignUp(token, at)).toBe(email);
+      expect(await addressBehind(token, at)).toBe(email);
     }
   });
 

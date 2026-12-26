@@ -78,6 +78,7 @@
     "confirm": {
       "title": "设置密码",
       "description": "账号邮箱：{email}。保存密码后即创建组织。",
+      "wrong": "如有错误，请勿保存。请在我们发出上一封邮件满 10 分钟后<link>重新注册</link>；在此之前不会发送新链接。",
       "submit": "创建组织",
       "submitting": "正在创建…"
     },

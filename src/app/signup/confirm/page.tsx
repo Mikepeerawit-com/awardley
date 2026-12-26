@@ -21,12 +21,12 @@ export default async function ConfirmSignupPage({
   const t = await getTranslations("signup");
   const { token } = await searchParams;
 
-  const email =
+  const details =
     signupIsOpen() && typeof token === "string"
       ? await pendingSignUp(token, runInstantFromHeaders(await headers()))
       : null;
 
-  if (typeof token !== "string" || email === null) {
+  if (typeof token !== "string" || details === null) {
     return (
       <AuthScreen title={t("confirm.title")}>
         <SignupProblem error={signupIsOpen() ? "link_invalid" : "closed"} />
@@ -35,8 +35,11 @@ export default async function ConfirmSignupPage({
   }
 
   return (
-    <AuthScreen title={t("confirm.title")} description={t("confirm.description", { email })}>
-      <SignupConfirmForm token={token} />
+    <AuthScreen
+      title={t("confirm.title")}
+      description={t("confirm.description", { email: details.email })}
+    >
+      <SignupConfirmForm token={token} details={details} />
     </AuthScreen>
   );
 }

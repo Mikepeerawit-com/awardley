@@ -76,7 +76,7 @@ export type SignupResult =
   | { ok: true; userId: string; orgId: string; email: string }
   | { ok: false; reason: SignupRefusal };
 
-type SignupDetails = Record<"email" | "name" | "organisation" | "reportingCurrency", string>;
+export type SignupDetails = Record<"email" | "name" | "organisation" | "reportingCurrency", string>;
 
 export type SignupRequestResult =
   | { ok: true; email: string }
@@ -85,7 +85,10 @@ export type SignupRequestResult =
 /** How long an emailed link works. `email.signup.body` and `signup.sent` say so too. */
 const linkLifetimeMs = 24 * 60 * 60 * 1000;
 
-/** How long after one request the same address is sent nothing more (#227). */
+/**
+ * How long after one request the same address is sent nothing more (#227).
+ * `signup.confirm.wrong` says so too.
+ */
 export const signupRepeatMinutes = 10;
 
 /** How many requests, over all addresses, are emailed in any 24 hours (#227). */
@@ -363,20 +366,34 @@ async function requestsInTheLastDay(
 }
 
 /**
- * The address a link was sent to, or `null` when the link no longer works.
+ * What a link would create, or `null` when the link no longer works.
+ *
+ * All of it, and not the address alone: whoever filled in the form need not be whoever
+ * reads the inbox, and a repeat within {@link signupRepeatMinutes} leaves the first
+ * form's answers standing. So the reader is shown them before they save.
  *
  * Reads and nothing else: a mail scanner opens every link before its reader does.
  */
-export async function pendingSignUp(token: string, instant: Date): Promise<string | null> {
+export async function pendingSignUp(
+  token: string,
+  instant: Date,
+): Promise<SignupDetails | null> {
   const { data } = await createServiceClient()
     .from("signup_requests")
-    .select("email")
+    .select("email, name, organisation, reporting_currency")
     .eq("token_hash", hashOf(token))
     .is("claimed_at", null)
     .gt("expires_at", instant.toISOString())
     .maybeSingle();
 
-  return data ? addressOf(data.email) : null;
+  if (!data) return null;
+
+  return {
+    email: addressOf(data.email),
+    name: data.name,
+    organisation: data.organisation,
+    reportingCurrency: data.reporting_currency,
+  };
 }
 
 /**

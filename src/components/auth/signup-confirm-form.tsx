@@ -7,7 +7,7 @@ import { confirmSignUpAction, type ConfirmSignupState } from "@/app/actions/sign
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { SignupError } from "@/lib/auth/signup";
+import type { SignupDetails, SignupError } from "@/lib/auth/signup";
 
 const initialState: ConfirmSignupState = {};
 
@@ -38,7 +38,23 @@ export function SignupProblem({ error }: { error: SignupError }) {
   );
 }
 
-export function SignupConfirmForm({ token }: { token: string }) {
+/** One answer from the sign-up form, under the label the form gave it. */
+function Answer({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <dt className="field-label break-words">{label}</dt>
+      <dd className="text-sm break-words">{value}</dd>
+    </div>
+  );
+}
+
+export function SignupConfirmForm({
+  token,
+  details,
+}: {
+  token: string;
+  details: Omit<SignupDetails, "email">;
+}) {
   const t = useTranslations("signup");
   const [state, formAction, isPending] = useActionState(confirmSignUpAction, initialState);
 
@@ -51,6 +67,26 @@ export function SignupConfirmForm({ token }: { token: string }) {
       {state.error ? <SignupProblem error={state.error} /> : null}
 
       <input type="hidden" name="token" value={token} />
+
+      {/*
+        Shown and not editable: somebody else may have filled in the form for this
+        address, and saving a password is what turns these into an organisation.
+      */}
+      <dl className="flex flex-col gap-field">
+        <Answer label={t("organisation")} value={details.organisation} />
+        <Answer label={t("name")} value={details.name} />
+        <Answer label={t("reportingCurrency")} value={details.reportingCurrency} />
+      </dl>
+      <p className="type-quiet">
+        {t.rich("confirm.wrong", {
+          link: (words) => (
+            // A plain anchor, not `next/link`, as in `SignupProblem`.
+            <a href="/signup" className="text-primary font-medium underline underline-offset-4">
+              {words}
+            </a>
+          ),
+        })}
+      </p>
 
       <div className="flex flex-col gap-label">
         <Label htmlFor="password">{t("password")}</Label>

@@ -78,6 +78,7 @@
     "confirm": {
       "title": "Choose a password",
       "description": "For {email}. Your organisation is created when you save it.",
+      "wrong": "If anything here is wrong, do not save it. <link>Sign up again</link> once 10 minutes have passed since our last email; before that, no new link is sent.",
       "submit": "Create organisation",
       "submitting": "Creating…"
     },

@@ -156,6 +156,19 @@ report its own absence: `health_probe()` ships in a migration, so a database tha
 received *nothing* has no way to say what it holds, and `applied: null` is the honest
 answer. `behind` is for a database that has received some of them.
 
+**The example and the table show the full answer, which takes a secret.** Without one,
+`/api/health` still gives the same status code, `status`, `database`, both migration
+versions and `behind`, and says yes or no to `tables.readable`, `appOrigin.configured` and
+`email.configured`. That names every fault above and is all the workflows read to decide.
+It leaves out the error texts, the origin, the sender's address, the table probed and the
+time (#230). To see those, send the deployment's `CRON_SECRET`:
+
+```
+curl -H "Authorization: Bearer $CRON_SECRET" https://app.awardley.com/api/health
+```
+
+A wrong secret is not refused; it gets the public answer.
+
 **Until #40 this table promised more than the probe delivered.** `health_check()` is
 defined in the first migration, so `{"database":"reachable"}` only ever meant "migration
 #1 landed" and said nothing about the rest — the hosted database ran three weeks eight

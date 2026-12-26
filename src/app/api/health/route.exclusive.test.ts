@@ -54,8 +54,18 @@ type HealthBody = {
 /** A usable `APP_ORIGIN`, so the healthy answer below really is the healthy answer. */
 const configuredOrigin = "https://tenders.example.test";
 
+const secret = "test-cron-secret";
+
+/**
+ * Asked with the secret, because what is asserted here is the detail. What a caller
+ * without it is shown is `public-answer.test.ts`.
+ */
 function healthRequest(headers: Record<string, string> = {}): Request {
-  return new Request("http://localhost/api/health", { headers });
+  vi.stubEnv("CRON_SECRET", secret);
+
+  return new Request("http://localhost/api/health", {
+    headers: { authorization: `Bearer ${secret}`, ...headers },
+  });
 }
 
 async function health(headers: Record<string, string> = {}): Promise<{

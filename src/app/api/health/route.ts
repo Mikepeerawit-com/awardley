@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { appOrigin, type AppOrigin } from "@/lib/app-links";
@@ -5,6 +7,8 @@ import { emailConfig, type EmailConfig } from "@/lib/email/send";
 import { InvalidRunInstantError, runInstantFrom } from "@/lib/run-instant";
 import { expectedMigrations } from "@/lib/schema/expected-migrations";
 import { createServiceClient } from "@/lib/supabase/service-client";
+
+import { publicAnswer } from "./public-answer";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +53,7 @@ export const dynamic = "force-dynamic";
  * It is also the worked example of the run-instant convention — the instant arrives from
  * the boundary and is reported, never read from the wall clock further in (ADR-0010).
  */
-export async function GET(request: Request): Promise<Response> {
+async function fullAnswer(request: Request): Promise<Response> {
   let checkedAt: Date;
 
   try {
@@ -169,13 +173,47 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 /**
- * What the response says about the app's own public URL.
+ * The full answer to a caller holding the secret, and `publicAnswer` of it to anybody
+ * else (#230).
+ *
+ * **Never a `401` or a `403`.** The endpoint is public by design, and `probe-health.sh`
+ * reads either one as Deployment Protection standing in front of it. A missing or wrong
+ * secret gets the same answer, under the same status code, as a caller who sent none.
+ */
+export async function GET(request: Request): Promise<Response> {
+  const answer = await fullAnswer(request);
+
+  if (mayReadDetail(request)) return answer;
+
+  return Response.json(publicAnswer(await answer.json()), { status: answer.status });
+}
+
+/**
+ * Whether the caller sent `Authorization: Bearer $CRON_SECRET`, the secret the deployment
+ * already holds for its scheduled job. With none configured nobody may, so a deployment
+ * that lacks it says too little rather than too much.
+ *
+ * Compared in constant time, as the Beta Code is in `@/lib/auth/signup`.
+ */
+function mayReadDetail(request: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+
+  if (secret === undefined || secret.trim() === "") return false;
+
+  const given = Buffer.from(request.headers.get("authorization") ?? "");
+  const expected = Buffer.from(`Bearer ${secret}`);
+
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+/**
+ * What the full answer says about the app's own public URL.
  *
  * The origin is named on success rather than reported as a bare `true`, because the
  * misconfiguration this is most likely to meet is not an unset variable — it is one set
  * to the wrong thing, a preview URL or the Supabase one, which `configured: true` alone
- * would report as healthy-looking. The value is the app's own public address and is
- * public by construction; production's `/api/health` is deliberately unauthenticated.
+ * would report as healthy-looking. Only a caller holding the secret is shown the value or
+ * the error; everybody else gets `configured` alone.
  */
 function originReport(origin: AppOrigin) {
   return origin.error === null
@@ -184,11 +222,11 @@ function originReport(origin: AppOrigin) {
 }
 
 /**
- * What the response says about the email transport's configuration, `appOrigin`'s
+ * What the full answer says about the email transport's configuration, `appOrigin`'s
  * twin: the sender is named on success rather than reported as a bare `true`, because
  * a wrong address on the right domain and the right address on an unverified one look
- * identical to `configured: true` — and the address is on every email this app sends,
- * so it is public by construction.
+ * identical to `configured: true`. As with the origin, only a caller holding the secret
+ * is shown it.
  */
 function emailReport(email: EmailConfig) {
   return email.error === null

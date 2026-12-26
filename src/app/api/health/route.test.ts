@@ -25,6 +25,8 @@ const newest = migrationsOnDisk().at(-1);
 /** A usable `APP_ORIGIN`, so a healthy answer here really is the healthy answer. */
 const configuredOrigin = "https://tenders.example.test";
 
+const secret = "test-cron-secret";
+
 type HealthBody = {
   status: string;
   database?: string;
@@ -34,8 +36,16 @@ type HealthBody = {
   checkedAt: string;
 };
 
+/**
+ * Asked with the secret, because what is asserted here is the detail. What a caller
+ * without it is shown is `public-answer.test.ts`.
+ */
 async function health(): Promise<{ status: number; body: HealthBody }> {
-  const response = await GET(new Request("http://localhost/api/health"));
+  vi.stubEnv("CRON_SECRET", secret);
+
+  const response = await GET(
+    new Request("http://localhost/api/health", { headers: { authorization: `Bearer ${secret}` } }),
+  );
 
   return { status: response.status, body: (await response.json()) as HealthBody };
 }

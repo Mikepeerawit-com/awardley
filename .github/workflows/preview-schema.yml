@@ -1,17 +1,16 @@
 name: Preview schema
 
-# Fail a pull request whose migrations have not been pushed, *before* it is merged (#44).
+# Fail a pull request whose preview is not on the preview database, or is on it without
+# every migration the branch expects.
 #
-# The trick is that there is nothing to build. Preview and Production share one Supabase
-# project — every variable the Marketplace integration supplies is one set scoped to all
-# three environments — and a build's expected migration list is baked from its own
-# checkout by `next.config.ts`. So a preview's `/api/health` is already computing "does
-# the shared database hold every migration *this branch* expects?", and `schema.behind`
-# on a preview *is* the unpushed-migration fault, visible before the merge.
+# Previews have a Supabase project of their own (ADR-0043). A build's expected migration
+# list is baked from its own checkout by `next.config.ts`, so a preview's `/api/health`
+# already computes "does my database hold everything *this branch* needs?", and it says
+# which kind of database that is. Both have to be right. The second is what keeps the first
+# honest: without it this would go on passing about whichever database it was handed.
 #
-# That premise is load-bearing rather than incidental. If previews ever get their own
-# database, this check stops meaning anything and must be deleted rather than left green —
-# see docs/adr/0016-a-check-must-be-able-to-fail.md.
+# **It says nothing about the live database.** `live-migrations.yml` asks that. The status
+# name is older than this meaning and is kept because the ruleset on `main` requires it.
 #
 # Why `deployment_status` and not `pull_request`: this repo is public, and a
 # `pull_request` job gets no secrets from a fork, so the check would be red on every
@@ -26,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       preview_url:
-        description: Preview origin to ask, e.g. https://awardley-abc123.vercel.app
+        description: One of this app's own previews, e.g. https://awardley-abc123-mikepeerawits-projects.vercel.app
         required: true
 
 permissions:
@@ -101,7 +100,7 @@ jobs:
       # `always()`, so the red is reported. Without it a failing probe leaves no status at
       # all, and an absent status reads as "not run yet" rather than "this is broken".
       #
-      # Turning a red one green after `supabase db push` — same commit, no code change —
+      # Turning a red one green after `supabase db push` to the preview project — same commit, no code change —
       # is **Re-run all jobs** on the failed run. That replays the same `deployment_status`
       # payload, asks again, and overwrites the status.
       #

@@ -125,12 +125,17 @@ URL — and it names both migration versions and the origin either way, so a hea
 is checkable rather than merely reassuring:
 
 ```
-200 {"status":"ok","database":"reachable",
+200 {"status":"ok","database":"reachable","databaseKind":"live",
      "schema":{"expected":"20260825020000","applied":"20260825020000","behind":0},
+     "appliedMigrations":["20260813000000","…","20260825020000"],
      "tables":{"probed":"tenders","readable":true},
      "appOrigin":{"configured":true,"origin":"https://app.awardley.com"},
      "checkedAt":"…"}
 ```
+
+`databaseKind` is `live` on production and `preview` on a preview, which has a Supabase
+project of its own ([ADR-0043](docs/adr/0043-a-preview-has-its-own-database.md)). `null`
+means the deployment cannot tell, and nothing treats that as `preview`.
 
 Every fault has a different fix, so read the body — the status code alone cannot tell
 them apart, and five of these six are `503`:
@@ -181,15 +186,65 @@ rather than trusting a catalogue. Every fault it missed now has its own row abov
 
 ### 1. Vercel project and Supabase credentials
 
-Import the repo into Vercel, then add Supabase through the **Vercel Marketplace**
-integration rather than setting the variables by hand. The integration supplies
+**Production and previews use two different Supabase projects**
+([ADR-0043](docs/adr/0043-a-preview-has-its-own-database.md)). Production has the live one;
+previews have a free one holding made-up data, and hold no live key of any kind.
+
+*Production.* Import the repo into Vercel, then add Supabase through the **Vercel
+Marketplace** integration rather than setting the variables by hand, and **connect it to
+the Production environment only** — by default it covers Preview and Development too, which
+hands every preview the live database. The integration supplies
 `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and the `POSTGRES_*` set, and
 keeps them correct if a key is ever rotated. Hand-copied values are how a deployment
 ends up pointed at the local stack in `.env.local`.
 
-Two variables the integration does not supply: `CRON_SECRET`, which Vercel sets for the
-scheduled job, and **`SIGNUP_CODE`**, which you set by hand and which §6 explains. Both
-are secrets in the ordinary sense — long, random, and not reused.
+*Which project is live.* `LIVE_SUPABASE_PROJECT_REF` in `src/lib/deploy/live-project.mts`
+holds the live project's ref — the 20 letters in `https://<ref>.supabase.co`, not a secret.
+If the live project ever moves, change it there. Empty or wrong, it fails every production
+build, on purpose.
+
+*Preview.* Create a second, free Supabase project in the same region, then:
+
+1. In its dashboard, switch off new sign-ups (Authentication), as on the live project.
+2. In Vercel, set these three by hand, scoped to **Preview** only, from that project's API
+   settings: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY`.
+3. Scope `RESEND_API_KEY`, `CRON_SECRET`, `STRIPE_WEBHOOK_SECRET`, `DATABASE_URL`,
+   `DIRECT_URL`, every `POSTGRES_*` and any other `SUPABASE_*` variable to Production only;
+   a preview has no use for any of them. `STRIPE_SECRET_KEY` and `STRIPE_PRICE_ID` may exist
+   on Preview only with test-mode values. `SIGNUP_CODE` may exist there too, but **give
+   Preview a different one**: the live code admits people to the live app.
+4. Under Settings → Environment Variables, keep "Automatically expose System Environment
+   Variables" on. The guard below reads `VERCEL_ENV`, and fails every build without it.
+5. Apply the migrations (step 2), then fill it once with a made-up company. `read` keeps
+   the two values out of your shell history: paste the address, Enter, the key, Enter.
+
+   ```sh
+   read -r NEXT_PUBLIC_SUPABASE_URL; read -rs SUPABASE_SERVICE_ROLE_KEY
+   export NEXT_PUBLIC_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+   node scripts/seed-preview.mjs
+   unset NEXT_PUBLIC_SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
+   ```
+
+   It prints the password for its three accounts once, refuses to touch the live project,
+   and is safe to run again.
+
+`next.config.ts` **refuses to build** a preview that points at the live project, lacks its
+own Supabase variables, or holds any of these: a key from another project, a Stripe key
+that is not a test one, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `CRON_SECRET`,
+`DATABASE_URL`, `DIRECT_URL`, or a `POSTGRES_*` or other `SUPABASE_*` variable that does not
+show it is the preview project's own. It also refuses a production build that does not point
+at the live project. The error names the variable.
+
+The newer `sb_secret_…` and `sb_publishable_…` keys do not say which project they belong
+to, so a preview build **asks the preview project** whether both keys are its own, and fails
+if it says no or does not answer. A paused preview project therefore fails preview builds:
+resume it and redeploy. The guard never contacts the live project.
+
+Two variables the integration does not supply, and which you set by hand: **`CRON_SECRET`**,
+for **Production only**, which Vercel then sends with the scheduled job's daily call, and
+**`SIGNUP_CODE`**, which §6 explains. Both are secrets in the ordinary sense — long, random,
+and not reused.
 
 A third, which is not a secret at all: **`APP_ORIGIN`**, the app's own public origin —
 `https://app.awardley.com` here, absolute, no trailing slash. It is what lets a
@@ -199,7 +254,7 @@ go, without links; `/api/health` answers `no-app-origin` and the gate below stay
 until it is set.
 
 **Set it for Preview as well as Production.** `preview-schema.yml` runs the same probe
-against a pull request's deployment (§4), so a Preview environment without it turns every
+against a pull request's deployment (§2), so a Preview environment without it turns every
 PR check red — for a real fault, but not the one the reader is looking for. Production's
 value is the right one to give both: the origin is what a *message* points at, and no
 message is ever sent from a preview.
@@ -207,31 +262,58 @@ message is ever sent from a preview.
 Environment variables added after the first build do not trigger a rebuild — redeploy
 once, or `/api/health` keeps reporting the state from before they landed.
 
-### 2. Apply migrations to the hosted database
+### 2. Apply migrations to both databases
 
 Vercel deploys the app; nothing deploys the schema. This is a separate, easily
 forgotten step, and the app boots fine without it — `/api/health` is what catches it,
 answering `schema.applied: null` until this has run at all, and `schema.behind` above
 zero until it has run to the end.
 
-**Push migrations before merging, not after.** A migration that only adds objects is
-forward-compatible — the deployed build ignores what it does not call — so applying it
-early is safe, while merging first leaves production running against a database it cannot
-read for as long as it takes somebody to notice.
+**Preview first, then live, then merge.** A pull request that adds a migration needs it on
+the preview database for its preview to work, and on the live one before it is merged. A
+migration that only adds objects is forward-compatible — the deployed build ignores what
+it does not call — so applying it early is safe, while merging first leaves production
+running against a database it cannot read for as long as it takes somebody to notice.
 
-Two workflows ask, on either side of the merge. Both read the answer with the same
-script, `.github/scripts/probe-health.sh` — the five faults have five different fixes, and
-two copies of that diagnosis would drift.
+```sh
+supabase link --project-ref <preview-ref>   # needs that project's database password
+supabase db push
 
-`.github/workflows/preview-schema.yml` is the one that **prevents** the merge. A pull
-request's preview deployment is built from that branch, so it expects that branch's
-migrations; and because preview and production share one Supabase project, it is asking
-about the same database production uses. So `schema.behind` on a preview *is* the
-unpushed-migration fault, visible before anything is merged. It reports a **Preview
-schema** status against the pull request's head commit, and once the setup below is done
-`main` requires it — a red *or absent* status blocks the merge rather than advising
-against it. Absent matters as much as red: if no preview deploys, nothing reports, and an
-unrequired check that never runs looks exactly like one that passed.
+supabase link --project-ref <live-ref>      # once the preview has been tried
+supabase db push
+supabase migration list                     # Local and Remote columns must match
+```
+
+`db push` goes to whichever project was linked last. **Link immediately before every push**
+rather than trusting what an earlier session left behind.
+
+Every branch shares the one preview database. If a branch that was never merged left a
+migration on it, the next `db push` refuses over a version it does not know. The data is
+made up, so start again: link the **preview** project, `supabase db reset --linked`, and
+seed it. That command erases whatever is linked — read the ref back first. A Free project
+also pauses itself after about a week without use; resume it in the dashboard.
+
+Three workflows ask. The two that read a deployment's whole health share a script,
+`.github/scripts/probe-health.sh` — the faults have different fixes, and two copies of that
+diagnosis would drift.
+
+`.github/workflows/preview-schema.yml` reports **Preview schema** on a pull request's head
+commit. It passes only if the preview says its database is the `preview` one *and* that
+database holds every migration of the branch. It says nothing about the live database.
+
+`.github/workflows/live-migrations.yml` reports **Live migrations**, and is the one that
+stops a merge ahead of the live database: a pull request into `main` that adds a file to
+`supabase/migrations/` fails until production's `/api/health` lists that migration as
+applied. After `supabase db push` to the live project, re-run the failed job. It also
+refuses a file that reuses a version, because the database would skip it and still count it
+as applied, and any change, rename or deletion of an existing migration, because databases
+that already ran it will not run it again. It needs no secret, and it runs `main`'s copy of
+itself, so a pull request that changes the check is judged by the old one.
+
+Once the setup below is done `main` requires both — a red *or absent* status blocks the
+merge rather than advising against it. Absent matters as much as red: if no preview
+deploys, nothing reports, and an unrequired check that never runs looks exactly like one
+that passed.
 
 `.github/workflows/deployment-health.yml` is the one that **notices** afterwards. Every
 finished production deployment gets asked, and a daily schedule asks again, which is how
@@ -245,20 +327,16 @@ pass.** Set it up once:
 1. Vercel → the project → **Settings → Deployment Protection → Protection Bypass for
    Automation** → generate, and copy the value.
 2. `gh secret set VERCEL_AUTOMATION_BYPASS_SECRET` and paste it.
-3. `.github/scripts/require-checks.sh`, which is what makes `main` require the check
-   rather than merely display it. It refuses to run before step 2 — a required check that
-   cannot pass leaves `main` unmergeable, so the order is not optional.
+3. `.github/scripts/require-checks.sh`, which is what makes `main` require the checks
+   rather than merely display them. **Run it again after "Live migrations" lands**: a rule
+   set up before then does not know that name. It refuses to run before step 2 — a required
+   check that cannot pass leaves `main` unmergeable, so the order is not optional.
 
 If it is ever rotated on Vercel, the check goes red saying the secret is not getting past
 protection — which is the intended behaviour, not a false alarm. To try a preview URL by
 hand without waiting for a deployment, run the workflow from the Actions tab: it takes the
-preview origin as an input.
-
-```sh
-supabase link --project-ref <project-ref>   # needs the database password
-supabase db push
-supabase migration list                     # Local and Remote columns must match
-```
+preview origin as an input, and sends the secret only to
+`https://awardley-…-mikepeerawits-projects.vercel.app`.
 
 If a migration is ever applied out of band (`psql`, the dashboard SQL editor), the
 remote history will not know about it and the next `db push` will try to re-apply it.

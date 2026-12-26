@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { appOrigin, type AppOrigin } from "@/lib/app-links";
+import { databaseKind } from "@/lib/deploy/live-project.mts";
 import { emailConfig, type EmailConfig } from "@/lib/email/send";
 import { InvalidRunInstantError, runInstantFrom } from "@/lib/run-instant";
 import { expectedMigrations } from "@/lib/schema/expected-migrations";
@@ -34,6 +35,15 @@ export const dynamic = "force-dynamic";
  * | `tables.readable: false` | The schema is there and unreadable; check its grants. |
  * | `no-app-origin` | Nobody set `APP_ORIGIN`, so group messages carry no link into the app. |
  * | `no-email-config` | `RESEND_API_KEY` or `EMAIL_FROM` is unset, so the morning run would throw at its first email (ADR-0034). Provision Resend and set the sender. |
+ *
+ * **`databaseKind` is `live`, `preview` or `null`**, and never the address it was read from
+ * (ADR-0043). It is what lets the "Preview schema" check refuse a preview that is talking
+ * to the live database. `null` is "cannot be known" — a local stack, or
+ * `LIVE_SUPABASE_PROJECT_REF` not filled in — and no check may read it as `preview`.
+ *
+ * **On a preview, `no-email-config` is not a fault.** A preview must not hold a Resend key
+ * (`next.config.ts` refuses to build one that does), so counting its absence would leave
+ * every preview permanently red for being configured correctly. `email` still says so.
  *
  * **`no-app-origin` is deliberately not folded into `misconfigured`** (#59). "No Supabase
  * credentials" and "nobody set the app's public URL" are different errands with different
@@ -75,6 +85,10 @@ async function fullAnswer(request: Request): Promise<Response> {
   // send, so this probe is where a deployment that cannot mail anybody is caught —
   // before a morning run is the first to find out.
   const email = emailConfig();
+  // Looked up as `createServiceClient` looks it up, so this names the database that is
+  // really asked rather than whichever one the build happened to see.
+  const addressVariable = "NEXT_PUBLIC_SUPABASE_URL";
+  const kind = databaseKind(process.env[addressVariable]);
 
   // Read before anything else can fail, so that "what did this build expect?" is
   // answerable in every response below — including the ones where the database never
@@ -88,6 +102,7 @@ async function fullAnswer(request: Request): Promise<Response> {
     return Response.json(
       {
         status: "misconfigured",
+        databaseKind: kind,
         error: error instanceof Error ? error.message : String(error),
         schema: unknownSchema("unknown"),
         appOrigin: originReport(origin),
@@ -111,6 +126,7 @@ async function fullAnswer(request: Request): Promise<Response> {
     return Response.json(
       {
         status: "misconfigured",
+        databaseKind: kind,
         error: error instanceof Error ? error.message : String(error),
         schema: unknownSchema(newest),
         appOrigin: originReport(origin),
@@ -128,6 +144,7 @@ async function fullAnswer(request: Request): Promise<Response> {
       {
         status: "degraded",
         database: probe.reachable ? "reachable" : "unreachable",
+        databaseKind: kind,
         // Reachable and unable to answer means the probe function itself is missing, so
         // the migration carrying it never landed and neither did anything after it.
         // `applied: null` is the whole answer: not "behind by n", but "nothing known to
@@ -158,11 +175,16 @@ async function fullAnswer(request: Request): Promise<Response> {
       ? "degraded"
       : origin.error !== null
         ? "no-app-origin"
-        : email.error !== null
+        : email.error !== null && kind !== "preview"
           ? "no-email-config"
           : "ok",
     database: "reachable",
+    databaseKind: kind,
     schema: { expected: newest, applied: newestOf(probe.applied), behind },
+    // Every version, not only the newest: the "Live migrations" check has to know whether
+    // one particular migration landed, and a newer one landing says nothing about it.
+    // Nothing is given away — these are file names in a public repository.
+    appliedMigrations: probe.applied,
     tables: probe.tables,
     appOrigin: originReport(origin),
     email: emailReport(email),

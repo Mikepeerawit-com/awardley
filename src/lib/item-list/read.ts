@@ -12,26 +12,21 @@ import {
   columnNamed,
   isTotal,
   isUnit,
+  mayNumberRows,
   unitInHeading,
   type Column,
 } from "./words";
 
 /**
- * A client's list, read into lines. Plain code and nothing else: no network, no clock, no
- * translated words, and no opinion about whether a line is good enough — that is
- * `checkLines`.
- *
- * **Nothing here fills a gap.** A quantity or a unit that is not plainly written comes
- * back empty, or as written, and the line is marked.
+ * A client's list, read into lines, by plain code alone. **Nothing here fills a gap.** A
+ * quantity or a unit that is not plainly written comes back empty, or as written, and
+ * `checkLines` marks the line.
  */
 
 /** One row of a table, with the cells a merge filled in rather than somebody typing. */
 export type GridRow = {
   cells: string[];
-  /**
-   * Cells a merged cell reaches into, by column. `down` carries a value to the rows below
-   * it, `across` to the columns beside it.
-   */
+  /** Cells a merged cell reaches into, by column: from above, or from beside. */
   merged?: ReadonlyMap<number, "down" | "across">;
 };
 
@@ -177,10 +172,11 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
   const data = rows.slice(heading.dataFrom);
   const columns = new Map(heading.columns);
 
-  // A column called "Item" or "Item no." is as often 1, 2, 3 as it is the thing itself.
-  for (const [index, column] of columns) {
+  // A column called "Item" or "Item no." is as often 1, 2, 3 as it is the thing itself. One
+  // called "Material code" is not: a client whose codes are 1, 2, 3 means them.
+  for (const index of columns.keys()) {
     if (
-      (column === "productName" || column === "materialCode") &&
+      mayNumberRows(heading.labels.get(index) ?? "") &&
       countsUp(data.map((row) => row.cells[index] ?? ""))
     ) {
       columns.set(index, "ignored");
@@ -320,9 +316,8 @@ function isTotalsRow(own: string[], nameColumns: number[]): boolean {
 // ── Tables without headings ──────────────────────────────────────────────────────────
 
 /**
- * Columns worked out from what is in them, and only where one answer is possible. Two
- * columns of numbers might be a quantity and a price in either order, so neither is
- * taken; whatever could not be placed goes into the description, where it can be seen.
+ * Columns worked out from what is in them, and only where one answer is possible. What
+ * could not be placed goes into the description, where it can be seen.
  */
 function withoutHeadings(rows: GridRow[]): LineFields[] {
   const width = Math.max(...rows.map((row) => row.cells.length));
@@ -333,23 +328,27 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
     cells: rows.map((row) => cellAt(row, index)),
   })).filter(({ cells }) => cells.some((cell) => cell !== ""));
 
-  const columns = all.filter(({ cells }) => !countsUp(cells));
   const every = (cells: string[], test: (cell: string) => boolean) =>
     cells.filter((cell) => cell !== "").every(test);
+  const isUnits = (column?: { cells: string[] }) =>
+    column !== undefined && every(column.cells, (cell) => isUnit(cell, { measures: true }));
 
-  const numeric = columns.filter(({ cells }) =>
-    every(
-      cells,
-      (cell) => (parseQuantity(cell) !== null && !looksLikeCode(cell)) || splitQuantity(cell) !== null,
-    ),
-  );
-  const quantity = numeric.length === 1 ? numeric[0].index : null;
-  const units = columns.filter(({ cells }) =>
-    every(cells, (cell) => isUnit(cell, { measures: true })),
-  );
+  // The client's own numbering: 1, 2, 3 down the first column. Anywhere else, or right
+  // beside a unit, the same figures may well be how many.
+  const numbering =
+    all.length > 0 && countsUp(all[0].cells) && !isUnits(all[1]) ? all[0].index : null;
+  const columns = all.filter(({ index }) => index !== numbering);
+
+  const figures = columns.filter(({ cells }) => cells.some(isFigure));
+  const quantity =
+    figures.length === 1 && every(figures[0].cells, isFigure) ? figures[0].index : null;
+  const units = columns.filter(isUnits);
   const unit = units.length === 1 ? units[0].index : null;
 
-  const others = columns.filter(({ index }) => index !== quantity && index !== unit);
+  // With no quantity to be found, even the numbering is shown: it may have been that.
+  const others = (quantity === null ? all : columns).filter(
+    ({ index }) => index !== quantity && index !== unit,
+  );
   const name =
     others.find(({ cells }) => {
       const filled = cells.filter((cell) => cell !== "");
@@ -373,6 +372,13 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
         .join(" / "),
     }),
   );
+}
+
+/** A cell that may be how many, readable (`50`, `50 boxes`) or not (`10-20`, `约100`). */
+function isFigure(cell: string): boolean {
+  if (looksLikeCode(cell)) return false;
+
+  return splitQuantity(cell) !== null || /^[约約~≈<>]?[\d.,\s–~+/-]*\d[+\s]*$/.test(plainForms(cell));
 }
 
 /** A bare number with a leading zero, or eight digits of it, names something. */
@@ -406,14 +412,29 @@ const bareHeading =
 const listMarker = /^(?:[-•*·–—●▪]\s*|\(?\d{1,3}(?:[.)](?!\d)|、)\s*)/;
 
 /** Words that turn the number after them into something other than a plain count. */
-const notACount = /(?:\bof|\bper|\beach|\babout|\baround|\bapprox\.?|\bapproximately|\bca\.?|\bupto|\bup to|\bmin\.?|\bmax\.?|\bsize|\bno\.?|约|約|大约|大約|每|各|ประมาณ|ละ|[/(~≈±<>+])\s*$/i;
+const notACount = /(?:\b(?:of|per|each|about|around|approx\.?|approximately|ca\.?|up ?to|or|than|least|most|over|under|min\.?|max\.?|size|no\.?)|约|約|大约|大約|每|各|或|至少|最多|少于|多于|ประมาณ|ละ|หรือ|อย่างน้อย|[/(~≈±<>+])\s*$/i;
 
 /**
- * "Nitrile gloves M, 50 boxes": a name, then how many.
- *
- * The number has to be beside a word for something that is counted. A size, a strength and
- * a pack size are numbers too, and a line where the count is not plain keeps its whole
- * text as the name with no quantity.
+ * Another number right before this one: a range, a dimension, "1 200" or "10 and 20". The
+ * digits of "N95 - " belong to the name and say nothing about what follows.
+ */
+const numberBefore =
+  /(?:^|[^\w.])\d(?:[\d,.]*\d)?\s*(?:[-–—~x×*&'’]|to|and|plus|then|至|到|和|ถึง|และ)?$|(?:^|[,;:])\s*\d(?:[\d,.]*\d)?\s*[,;:]$/i;
+
+/** Whether the text already says how many, "10 boxes" — and not how they come, "10 pcs/box". */
+function saysHowMany(text: string): boolean {
+  const word = "[^\\s\\d,;:/()]";
+  const counts = new RegExp(
+    `(?:^|[^\\w.])\\d[\\d,.]*\\s*(${word}+)(?!${word})(?!\\s*(?:/|per\\b))`,
+    "gi",
+  );
+
+  return [...text.matchAll(counts)].some(([, unit]) => isUnit(unit, { measures: false }));
+}
+
+/**
+ * "Nitrile gloves M, 50 boxes": a name, then how many. A size, a strength and a pack size
+ * are numbers too, so a line whose count is not plain keeps its whole text as the name.
  */
 function readPlainLine(written: string): LineFields {
   const text = written.replace(listMarker, "").trim();
@@ -427,7 +448,8 @@ function readPlainLine(written: string): LineFields {
     const before = plain.slice(0, start);
 
     if (!isUnit(after, { measures: false })) continue;
-    if (!mayBeCount(before)) continue;
+    // "1.200" is twelve hundred to half the world, and little over one to the rest.
+    if (!mayBeCount(before) || /^[1-9]\d{0,2}\.\d{3}$/.test(match[0])) continue;
 
     return {
       ...blank,
@@ -442,9 +464,9 @@ function readPlainLine(written: string): LineFields {
   // "Nitrile gloves M, 50": plainly the count, and no unit. Marked for the unit.
   const bare = /[,;|:]\s*(\d(?:[\d,.]*\d)?)$|\s[x×*]\s*(\d(?:[\d,.]*\d)?)$/i.exec(plain);
 
-  if (bare) {
-    const quantity = bare[1] ?? bare[2];
+  const quantity = bare?.[1] ?? bare?.[2] ?? "";
 
+  if (quantity !== "" && mayBeCount(plain.slice(0, -quantity.length))) {
     return {
       ...blank,
       productName: nameBefore(text.slice(0, plain.length - quantity.length)),
@@ -459,11 +481,8 @@ function readPlainLine(written: string): LineFields {
 function mayBeCount(before: string): boolean {
   const tail = before.trimEnd();
 
-  if (tail === "") return false;
-  // A number of its own, then a dash or a times sign: a range or a dimension. The digits
-  // of "N95 - " belong to the name and say nothing about what follows.
-  if (/(?:^|[^\w.])\d[\d,.]*\s*(?:[-–—~x×*]|to|至|到)$/i.test(tail)) return false;
-  if (notACount.test(tail)) return false;
+  if (tail === "" || numberBefore.test(tail) || notACount.test(tail)) return false;
+  if (saysHowMany(tail)) return false;
 
   // Touching a Latin letter, a digit's own dash or a dot, the number is part of a name:
   // N95, GL-50. Touching a Chinese or Thai character it is not — neither writes spaces.
@@ -482,6 +501,7 @@ function countFirst(text: string, plain: string): LineFields | null {
   const match = /^(\d(?:[\d,.]*\d)?)\s*([^\s\d,;:/()]+)(?:\s+of\s+|[\s,;:]+)(?=[^\s\d])/i.exec(plain);
 
   if (!match || !isUnit(match[2], { measures: false })) return null;
+  if (saysHowMany(plain.slice(match[0].length))) return null;
 
   const unitAt = plain.indexOf(match[2], match[1].length);
 

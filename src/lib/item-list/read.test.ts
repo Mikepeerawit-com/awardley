@@ -53,6 +53,8 @@ describe("headings", () => {
     clientRequestNumber: "REQ-7",
   });
 
+  const fiveBoxes = line({ productName: "Blue gloves", quantity: "5", unit: "box" });
+
   it.each([
     ["English", ["Product name", "Specification", "Qty", "Unit", "Material code", "Request No."]],
     ["simplified Chinese", ["物料名称", "规格型号", "数量", "单位", "物料编码", "申请单号"]],
@@ -90,9 +92,7 @@ describe("headings", () => {
       ]),
     );
 
-    expect(fieldsOf(list)).toEqual([
-      line({ productName: "Blue gloves", quantity: "5", unit: "box" }),
-    ]);
+    expect(fieldsOf(list)).toEqual([fiveBoxes]);
   });
 
   it("does not take a price for a quantity, or a unit price for a unit", () => {
@@ -103,9 +103,7 @@ describe("headings", () => {
       ]),
     );
 
-    expect(fieldsOf(list)).toEqual([
-      line({ productName: "Blue gloves", quantity: "5", unit: "box" }),
-    ]);
+    expect(fieldsOf(list)).toEqual([fiveBoxes]);
     // Said rather than dropped in silence.
     expect(list.unusedColumns).toEqual(["Unit price", "Amount", "Remarks"]);
   });
@@ -151,6 +149,19 @@ describe("headings", () => {
     expect(list.lines.map((entry) => entry.materialCode)).toEqual(["", ""]);
   });
 
+  it("keeps codes that count up when the heading says they are codes", () => {
+    const list = read(
+      table([
+        ["Material code", "Product", "Qty", "Unit"],
+        ["1", "Blue gloves", "5", "box"],
+        ["2", "White masks", "8", "pack"],
+      ]),
+    );
+
+    expect(list.lines.map((entry) => entry.materialCode)).toEqual(["1", "2"]);
+    expect(checkLines(list.lines, ["1"])).toEqual([["code_on_tender"], []]);
+  });
+
   it("reads headings written in two rows", () => {
     const list = read(
       table([
@@ -160,9 +171,7 @@ describe("headings", () => {
       ]),
     );
 
-    expect(fieldsOf(list)).toEqual([
-      line({ productName: "Blue gloves", quantity: "5", unit: "box" }),
-    ]);
+    expect(fieldsOf(list)).toEqual([fiveBoxes]);
   });
 
   it("takes a unit stated in the quantity's own heading", () => {
@@ -284,6 +293,18 @@ describe("rows with no headings", () => {
     expect(list.lines[0].description).toBe("50 / 17");
   });
 
+  it.each([
+    ["1, 2 beside a price", [["Gloves", "1", "box", "100"], ["Masks", "2", "pack", "200"]], "1 / 100"],
+    ["1, 2 ahead of their unit", [["1", "box", "Gloves", "100"], ["2", "pack", "Masks", "200"]], "1 / 100"],
+    ["1, 2 and nothing else", [["1", "Gloves", "box"], ["2", "Masks", "pack"]], "1"],
+    ["a range beside a price", [["Gloves", "10-20", "box", "100"], ["Masks", "5", "pack", "200"]], "10-20 / 100"],
+  ])("leave %s to somebody who knows, with every figure in view", (_what, rows, shown) => {
+    const list = read(table(rows));
+
+    expect(checkLines(list.lines)).toEqual([["no_quantity"], ["no_quantity"]]);
+    expect(list.lines[0]).toMatchObject({ productName: "Gloves", description: shown });
+  });
+
   it("do not order ten million of a code", () => {
     const list = read(table([["Blue gloves", "10002345"], ["White masks", "10002346"]]));
 
@@ -311,6 +332,7 @@ describe("plain lines", () => {
     ["Syringe 5ml x200 pcs", "Syringe 5ml", "200", "pcs"],
     ["Latex 50 boxes", "Latex", "50", "boxes"],
     ["Gauze 10 pcs/pack, 30 packs", "Gauze 10 pcs/pack", "30", "packs"],
+    ["Gloves size 8, 50 boxes", "Gloves size 8", "50", "boxes"],
     ["Gloves, 2 boxes of 50", "Gloves", "2", "boxes of 50"],
     ["0.5 ml syringe, 20 pcs", "0.5 ml syringe", "20", "pcs"],
     ["50 boxes of nitrile gloves", "nitrile gloves", "50", "boxes"],
@@ -338,6 +360,20 @@ describe("plain lines", () => {
     ["a guess", "Gloves, about 50 boxes"],
     ["a guess in Chinese", "手套，约50盒"],
     ["a dimension", "Drape 10 x 50 pcs"],
+    ["the end of a number", "Gloves, 1 200 boxes"],
+    ["the end of a longer one", "Gloves 1 200 000 boxes"],
+    ["one of two", "Gloves, 10 or 20 boxes"],
+    ["one of two in Chinese", "手套，10或20盒"],
+    ["one of two in Thai", "ถุงมือ 10 หรือ 20 กล่อง"],
+    ["the last of a few", "Gloves, 10, 20 boxes"],
+    ["the last with no unit", "Gloves, 10, 20"],
+    ["one of two counts", "Gloves, 10 boxes or 20 boxes"],
+    ["the second count", "Gloves, 10 boxes, 20 packs"],
+    ["the first count", "10 boxes of gloves, 20 packs"],
+    ["a least", "Gloves, at least 20 boxes"],
+    ["one of two, in brackets", "Gloves, 20 boxes (or 30)"],
+    ["a point that may be a comma", "Gloves, 1.200 boxes"],
+    ["part of a sum", "Gloves, 10 plus 20 boxes"],
     ["a greeting", "Hello, please quote these"],
   ])("never takes %s for how many", (_what, written) => {
     const list = read(written);
@@ -418,11 +454,11 @@ describe("what is not a list", () => {
     expect(read('"M" gloves\t5\tbox').lines).toMatchObject([{ productName: '"M" gloves' }]);
   });
 
-  it("takes 150 lines and not 151, and never a part of them", () => {
+  it("takes 500 lines and not 501, and never a part of them", () => {
     const lines = (count: number) =>
       Array.from({ length: count }, (_unused, index) => `Cap ${"a".repeat((index % 5) + 1)}, 5 boxes`).join("\n");
 
-    expect(read(lines(listLimits.lines)).lines).toHaveLength(150);
+    expect(read(lines(listLimits.lines)).lines).toHaveLength(500);
     expect(readText(lines(listLimits.lines + 1))).toEqual({ ok: false, problem: "too_many_lines" });
   });
 

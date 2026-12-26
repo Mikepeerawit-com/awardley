@@ -125,6 +125,11 @@ export function columnNamed(cell: string): Column | null {
   return null;
 }
 
+/** Headings that stand over the client's own row numbers as often as over anything else. */
+export function mayNumberRows(label: string): boolean {
+  return /^(?:(?:items?|no|number|#|项目|項目|编号|編號|รายการ|ที่)[\s/]*)+$/.test(headingKey(label));
+}
+
 /** Latin words are matched whole; Chinese and Thai are written without spaces. */
 function contains(text: string, word: string): boolean {
   if (!/^[\x20-\x7E]+$/.test(word)) return text.includes(word);
@@ -170,10 +175,8 @@ const measured = new Set(
 );
 
 /**
- * `box`, `box of 50`, `boxes (50 pcs)` and `pcs/box` are units; `box, blue` is not.
- *
- * Only a known word counts. An unknown one is left where it was and the line marked, so
- * that a catheter's "14 Fr" is never fourteen of something.
+ * `box`, `box of 50`, `boxes (50 pcs)` and `pcs/box` are units; `box, blue` is not. Only a
+ * known word counts, so that a catheter's "14 Fr" is never fourteen of something.
  */
 export function isUnit(text: string, { measures }: { measures: boolean }): boolean {
   const word = unitWord(text);
@@ -182,7 +185,7 @@ export function isUnit(text: string, { measures }: { measures: boolean }): boole
 }
 
 function unitWord(text: string): string | null {
-  const match = /^([^\s\d,;:()/]+?)\.?(?:\s+of\s+\d[^,;]*|\s*\([^)]*\)|\s*\/\s*[^\s\d,;]+)?$/.exec(
+  const match = /^([^\s\d,;:()/]+?)\.?(?:\s+of\s+\d[^,;]*|\s*\((?!\s*(?:or|或|หรือ))[^)]*\)|\s*\/\s*[^\s\d,;]+)?$/.exec(
     plainForms(text).trim().toLowerCase(),
   );
 

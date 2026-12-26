@@ -334,6 +334,67 @@ describe("how often an address is emailed", () => {
     expect(boundary.sent).toHaveLength(1);
   });
 
+  it.each([
+    ["fails", 500, false],
+    ["goes", 200, true],
+  ])("answers a second request only once the first one's email %s", async (_name, status, sent) => {
+    const email = `held-${status}-${run}@example.test`;
+    const provider = recordingEmail(status);
+    const second = recordingEmail();
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    let reached = () => {};
+    let release = () => {};
+    const sending = new Promise<void>((resolve) => (reached = resolve));
+    const held = new Promise<void>((resolve) => (release = resolve));
+
+    const firstAnswer = requestSignUp(form({ email }), instant, {
+      ...provider,
+      fetch: async (input, init) => {
+        reached();
+        await held;
+
+        return provider.fetch!(input, init);
+      },
+    });
+
+    await sending;
+
+    const secondAnswer = requestSignUp(form({ email }), instant, second);
+    const undecided = new Promise((resolve) => setTimeout(resolve, 600, "undecided"));
+
+    try {
+      expect(await Promise.race([secondAnswer, undecided])).toBe("undecided");
+    } finally {
+      release();
+    }
+
+    const expected = sent ? { ok: true, email } : refused("send_failed");
+
+    expect(await firstAnswer).toEqual(expected);
+    expect(await secondAnswer).toEqual(expected);
+    expect(second.sent).toEqual([]);
+  });
+
+  it("does not promise an email it cannot tell was sent", async () => {
+    const email = `unknown-${run}@example.test`;
+
+    await requested({ email });
+
+    // As a process that stopped while sending leaves it.
+    await service
+      .from("signup_requests")
+      .update({ email: `sending:${email}` })
+      .eq("email", email)
+      .throwOnError();
+
+    const boundary = recordingEmail();
+
+    expect(await requestSignUp(form({ email }), minutesLater(1), boundary)).toEqual(refused("send_failed"));
+    expect(boundary.sent).toEqual([]);
+  }, 15_000);
+
   it("lets an address try again at once when its email could not be sent", async () => {
     const email = `retry-${run}@example.test`;
 

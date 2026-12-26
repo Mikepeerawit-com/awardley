@@ -91,6 +91,10 @@ export const signupRepeatMinutes = 10;
 /** How many requests, over all addresses, are emailed in any 24 hours (#227). */
 export const signupDailyLimit = 50;
 
+/** How often, and how many times, a request looks whether the one ahead of it has sent. */
+const pendingPollMs = 250;
+const pendingPolls = 12;
+
 const minuteMs = 60 * 1000;
 const dayMs = 24 * 60 * minuteMs;
 
@@ -199,11 +203,34 @@ export async function requestSignUp(
     expires_at: new Date(instant.getTime() + linkLifetimeMs).toISOString(),
   });
 
-  if (error?.code === "23505") return alreadyAsked;
+  if (error?.code === "23505") {
+    // Somebody is sending to this address now, and may yet fail. "Check your email" is
+    // only true once theirs has gone, so wait for that, and claim nothing when it does
+    // not come. Real time rather than `boundary.wait`, because it waits on another request.
+    for (let poll = 0; poll < pendingPolls; poll++) {
+      await new Promise((resolve) => setTimeout(resolve, pendingPollMs));
+
+      const pending = await service
+        .from("signup_requests")
+        .select("id", { count: "exact", head: true })
+        .eq("email", sending);
+
+      if (pending.error || pending.count !== 0) continue;
+
+      const sent = await askedRecently();
+
+      return !sent.error && sent.count ? alreadyAsked : { ok: false, reason: "send_failed" };
+    }
+
+    return { ok: false, reason: "send_failed" };
+  }
+
   if (error) return { ok: false, reason: "send_failed" };
 
   // By its own hash, so a newer request for the same address is never the one removed.
-  const withdraw = () => service.from("signup_requests").delete().eq("token_hash", token_hash);
+  // Left behind, it would refuse this address until it is ten minutes old.
+  const withdraw = () =>
+    triedTwice(() => service.from("signup_requests").delete().eq("token_hash", token_hash));
 
   // Asked again now that nobody else can be sending to this address: a request that
   // finished since the first look has given up `sending:` and holds the address.
@@ -244,19 +271,23 @@ export async function requestSignUp(
 
   // Sent, so the request before it gives up the address and its link stops working. The
   // row stays, emptied of what was typed, because it is an email that was sent.
-  await service
-    .from("signup_requests")
-    .update({
-      email: `replaced-by:${token_hash}`,
-      name: "",
-      organisation: "",
-      expires_at: instant.toISOString(),
-    })
-    .eq("email", email);
+  await triedTwice(() =>
+    service
+      .from("signup_requests")
+      .update({
+        email: `replaced-by:${token_hash}`,
+        name: "",
+        organisation: "",
+        expires_at: instant.toISOString(),
+      })
+      .eq("email", email),
+  );
 
   // The email has gone whatever these writes answer, and `addressOf` reads the row either
   // way, so a failure here is not the caller's to hear about.
-  await service.from("signup_requests").update({ email }).eq("token_hash", token_hash);
+  await triedTwice(() =>
+    service.from("signup_requests").update({ email }).eq("token_hash", token_hash),
+  );
 
   // Rows too old to be counted, whose links expired at the same moment.
   await service
@@ -265,6 +296,13 @@ export async function requestSignUp(
     .lte("created_at", new Date(instant.getTime() - dayMs).toISOString());
 
   return { ok: true, email };
+}
+
+/** Make a write, and once more if the database refused it. Safe only to repeat as it is. */
+async function triedTwice(write: () => PromiseLike<{ error: unknown }>): Promise<void> {
+  const { error } = await write();
+
+  if (error) await write();
 }
 
 /**

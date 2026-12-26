@@ -26,6 +26,25 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.join(import.meta.dirname, "."),
   },
+  async headers() {
+    return [
+      {
+        // Refuse being framed on every route (clickjacking protection) alongside safe
+        // browser defaults. Repeated here rather than shared with the app (ADR-0035).
+        // `withBotId` stays outermost below: botid 1.5.11 appends its own rule after
+        // ours, setting `SAMEORIGIN` and `frame-ancestors 'self'` on its challenge
+        // prefix, and in Next.js the last matching rule wins so the waiting-list bot
+        // check keeps working.
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
+  },
 };
 
 export default withBotId(createNextIntlPlugin()(nextConfig));

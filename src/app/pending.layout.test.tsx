@@ -1,4 +1,5 @@
-import { render } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -7,10 +8,12 @@ import "@/app/globals.css";
 import { SelectQuoteButton } from "@/components/comparison/select-quote-button";
 import { NoSupplierFoundForm } from "@/components/quotes/no-supplier-found-form";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
+import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import {
   ClearSubmissionButton,
   RecordSubmissionButton,
 } from "@/components/tenders/outcome-controls";
+import { AddTenderItemsForm } from "@/components/tenders/tender-item-forms";
 import { describeElement, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
 import {
   Body,
@@ -122,7 +125,7 @@ vi.mock("@/app/actions/theme", () => ({ switchTheme: () => new Promise(() => {})
 vi.mock("@/app/actions/tenders", () => ({
   createTenderAction: () => new Promise(() => {}),
   updateTenderAction: () => new Promise(() => {}),
-  addTenderItemAction: () => new Promise(() => {}),
+  addTenderItemsAction: () => new Promise(() => {}),
   updateTenderItemAction: () => new Promise(() => {}),
   removeTenderItemAction: () => new Promise(() => {}),
   addAssigneeAction: () => new Promise(() => {}),
@@ -415,5 +418,81 @@ describe.each(locales)(`drawn nowhere in the record, read in %s`, (locale, messa
       reported.filter((press) => press.after === press.before),
       `${name} has a control that went dim and said nothing`,
     ).toEqual([]);
+  });
+});
+
+const sampleList = "Item\tQty\tUnit\nNitrile gloves M\t50\tbox\nSurgical cap\t40\tbox";
+
+/** Where every button stands, to the pixel. */
+const places = (container: HTMLElement) =>
+  [...container.querySelectorAll("main button, main a[href]")].map((control) => {
+    const { x, y, width, height } = control.getBoundingClientRect();
+
+    return [x, y, width, height].map(Math.round);
+  });
+
+/** The item-list forms while they wait: the words change and nothing on the phone moves. */
+describe.each(locales)(`item-list loading states, read in %s at ${phone.width}px`, (locale, messages) => {
+  const draw = (form: ReactNode) =>
+    render(
+      <Screen theme="light" locale={locale} messages={messages}>
+        <Body>{form}</Body>
+      </Screen>,
+    ).container;
+  const recording = (initialText?: string) => (
+    <NewTenderForm
+      members={[{ id: "user-ari", name: "Ari Example", former: false }]}
+      defaultOwnerId="user-ari"
+      today="2026-08-12"
+      initialText={initialText}
+    />
+  );
+  const adding = (
+    <AddTenderItemsForm
+      tenderId={tender.id}
+      takenCodes={[]}
+      defaultOpen
+      initialText={sampleList}
+    />
+  );
+
+  it.each([
+    ["recording a Tender", recording(sampleList)],
+    ["adding Items to one", adding],
+  ])("says Saving… and moves nothing when %s", async (_what, form) => {
+    const container = draw(form);
+
+    for (const [label, value] of [
+      [messages.tenders.client, "Northstar Clinic"],
+      [messages.tenders.clientSubmissionDeadline, "2026-08-28"],
+    ]) {
+      const input = screen.queryByLabelText(label);
+
+      if (input) fireEvent.change(input, { target: { value } });
+    }
+
+    const [submit] = submits(container);
+    const before = places(container);
+
+    await userEvent.setup().click(submit);
+
+    expect(submit.disabled).toBe(true);
+    expect(says(submit)).toBe(messages.tenders.form.saving);
+    expect(places(container)).toEqual(before);
+  });
+
+  it("says Reading… and moves nothing while a file is read", async () => {
+    const container = draw(recording());
+    const before = places(container);
+    const slowFile = new File(["placeholder"], "items.xlsx");
+
+    Object.defineProperty(slowFile, "arrayBuffer", { value: () => new Promise(() => {}) });
+    fireEvent.change(
+      screen.getByLabelText(messages.tenders.list.chooseFile, { selector: "input" }),
+      { target: { files: [slowFile] } },
+    );
+
+    expect(await screen.findByText(messages.tenders.list.reading)).toBeDefined();
+    expect(places(container)).toEqual(before);
   });
 });

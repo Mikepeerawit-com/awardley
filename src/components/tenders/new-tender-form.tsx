@@ -1,129 +1,228 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { createTenderAction, type TenderFormState } from "@/app/actions/tenders";
-import { TenderFieldInputs } from "@/components/tenders/tender-fields";
-import { TenderItemInputs } from "@/components/tenders/tender-item-fields";
+import { ItemListBox } from "@/components/tenders/item-list-box";
+import { SaveLabel } from "@/components/tenders/save-label";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
+import { useItemList } from "@/components/tenders/use-item-list";
+import { useListSave } from "@/components/tenders/use-list-save";
 import { Button } from "@/components/ui/button";
+import { Fold } from "@/components/ui/fold";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import type { OwnerOption } from "@/lib/org/members";
+import { internalQuoteDeadlineFor, titleName } from "@/lib/tenders/new-tender-defaults";
+import type { SubmittedTender } from "@/lib/tenders/tender-form";
 
-const initialState: TenderFormState = {};
+/** The refusals about something behind *More*, which has to open for them to make sense. */
+const aboutMore: ReadonlySet<TenderFormState["error"]> = new Set([
+  "incomplete",
+  "invalid_date",
+  "deadlines_out_of_order",
+  "unassignable",
+  "too_long",
+]);
 
 /**
- * Recording a Tender and everything it asks for, in one submit.
+ * Recording a Tender from the client's own list: one box, then the two things no list says,
+ * then one button. Everything else is filled in and kept behind *More*.
  *
- * The Items are rows in the same form rather than a second step, because a multi-item
- * Tender is one opportunity: splitting it in two invites the Owner to save the Tender,
- * get distracted, and leave an opportunity in the list that asks for nothing.
+ * Every value is state rather than an uncontrolled input, so a refused save loses nothing.
  */
 export function NewTenderForm({
   members,
   defaultOwnerId,
+  today,
+  initialText,
+  moreOpen = false,
 }: {
   members: OwnerOption[];
   defaultOwnerId: string;
+  /** The organisation's day, not the server's and not the phone's. */
+  today: string;
+  /** A list already read, for the shared screen record. */
+  initialText?: string;
+  /** Likewise: a shut fold is invisible to every guard that walks the record. */
+  moreOpen?: boolean;
 }) {
   const t = useTranslations("tenders");
-  const [state, formAction, isPending] = useActionState(createTenderAction, initialState);
+  const list = useItemList({ initialText });
+  const { state, save, isPending } = useListSave(createTenderAction, list);
+  const [typed, setTyped] = useState<Partial<SubmittedTender>>({});
 
-  // Row identity, not row content: the inputs are uncontrolled, so a stable key is what
-  // stops removing one row from re-labelling the values still typed into the others.
-  const [rowIds, setRowIds] = useState<number[]>([0]);
-  const [nextRowId, setNextRowId] = useState(1);
+  const due = typed.clientSubmissionDeadline ?? "";
+  const name = titleName(
+    list.lines.find((line) => line.productName.trim() !== "")?.productName ?? "",
+  );
+  const offered: SubmittedTender = {
+    clientName: "",
+    title:
+      list.lines.length > 1 && name !== ""
+        ? t("list.title", { name, count: list.lines.length })
+        : name,
+    dateReceived: today,
+    internalQuoteDeadline: internalQuoteDeadlineFor(due, today),
+    clientSubmissionDeadline: "",
+    expectedDecisionDate: "",
+    ownerUserId: defaultOwnerId,
+    notes: "",
+  };
+  const tender = { ...offered, ...typed };
+
+  const waiting =
+    list.lines.length === 0
+      ? "empty"
+      : list.markedCount > 0
+        ? "lines"
+        : tender.clientName.trim() === ""
+          ? "client"
+          : due === ""
+            ? "due"
+            : null;
+
+  /** What every input on the form shares: its value, and remembering what was typed. */
+  const bind = (field: keyof SubmittedTender) => ({
+    id: field,
+    name: field,
+    value: tender[field],
+    onChange: (event: { target: { value: string } }) => {
+      const { value } = event.target;
+
+      setTyped((current) => ({ ...current, [field]: value }));
+    },
+    // Emptied and left, a field goes back to what Awardley would have filled in — and
+    // shows it, rather than saving something other than what is on screen.
+    onBlur: () => {
+      if (tender[field].trim() === "") {
+        setTyped((current) => {
+          const rest = { ...current };
+
+          delete rest[field];
+
+          return rest;
+        });
+      }
+    },
+  });
 
   return (
-    <form action={formAction} className="flex flex-col gap-group">
+    <form
+      className="flex min-w-0 flex-col gap-group"
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        if (waiting !== null || isPending) return;
+
+        save({
+          ...tender,
+          title: tender.title.trim() || offered.title,
+          dateReceived: tender.dateReceived || offered.dateReceived,
+          internalQuoteDeadline:
+            tender.internalQuoteDeadline || offered.internalQuoteDeadline,
+        });
+      }}
+    >
+      <ItemListBox list={list} domId="new-tender" />
+
+      {list.showBox ? null : (
+        <>
+          <div className="grid gap-field sm:grid-cols-2">
+            <Field name="clientName" label={t("client")}>
+              <Input {...bind("clientName")} autoComplete="off" className="h-11" />
+            </Field>
+            <Field name="clientSubmissionDeadline" label={t("clientSubmissionDeadline")}>
+              <Input {...bind("clientSubmissionDeadline")} type="date" className="h-11" />
+            </Field>
+          </div>
+
+          <Fold title={t("list.more")} defaultOpen={moreOpen || aboutMore.has(state.error)}>
+            <div className="flex flex-col gap-field">
+              <Field name="title" label={t("tenderTitle")}>
+                <Input {...bind("title")} className="h-11" />
+              </Field>
+              <div className="grid gap-field sm:grid-cols-2">
+                <Field name="dateReceived" label={t("dateReceived")}>
+                  <Input {...bind("dateReceived")} type="date" className="h-11" />
+                </Field>
+                <Field name="ownerUserId" label={t("owner")}>
+                  <NativeSelect {...bind("ownerUserId")} className="h-11">
+                    {members.map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.former
+                          ? t("formerMember", { name: member.name })
+                          : member.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </Field>
+                <Field name="internalQuoteDeadline" label={t("internalQuoteDeadline")}>
+                  <Input {...bind("internalQuoteDeadline")} type="date" className="h-11" />
+                </Field>
+                <Field name="expectedDecisionDate" label={t("expectedDecisionDate")}>
+                  <Input {...bind("expectedDecisionDate")} type="date" className="h-11" />
+                </Field>
+              </div>
+              <Field name="notes" label={t("notes")}>
+                <Textarea {...bind("notes")} rows={3} />
+              </Field>
+            </div>
+          </Fold>
+        </>
+      )}
+
+      {/* Beside the button that was pressed: above a long list it is off the screen. */}
       <TenderProblemNotice error={state.error} />
 
-      <TenderFieldInputs
-        members={members}
-        // What the last submit was refused for, if it was: React restores every input
-        // from these on submit, so an empty set here is a screenful of typing lost to a
-        // date in the wrong order.
-        defaults={
-          state.submitted?.tender ?? {
-            clientName: "",
-            title: "",
-            // No date is pre-filled. "Today" is a day in the org's timezone, and a
-            // server running UTC would offer the wrong one for seven hours of every
-            // evening.
-            dateReceived: "",
-            internalQuoteDeadline: "",
-            clientSubmissionDeadline: "",
-            expectedDecisionDate: "",
-            ownerUserId: defaultOwnerId,
-            notes: "",
-          }
-        }
-      />
-
-      <section className="flex flex-col gap-field">
-        <div className="flex flex-col gap-label">
-          <h2 className="type-subhead">{t("item.plural")}</h2>
-          <p className="type-quiet">{t("item.hint")}</p>
-        </div>
-
-        {rowIds.map((rowId, index) => (
-          <div
-            key={rowId}
-            className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground text-xs">
-                {t("item.numbered", { number: index + 1 })}
-              </span>
-              {rowIds.length > 1 ? (
-                // `h-11` beside the `size="sm"`, the way every other small control in
-                // the page body carries it (#142). Drawn only once a second row exists,
-                // so `target.layout.test.tsx` reaches it by pressing *Add an item*
-                // rather than by walking the screens at rest.
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-11"
-                  onClick={() => setRowIds(rowIds.filter((id) => id !== rowId))}
-                >
-                  {t("item.remove")}
-                </Button>
-              ) : null}
-            </div>
-            {/* The rows post in document order, so the nth row's values come back at
-                the nth index — the same pairing the action reads them by. */}
-            <TenderItemInputs
-              domId={`item-${rowId}`}
-              defaults={state.submitted?.items?.[index]}
-            />
-          </div>
-        ))}
-
-        <div>
+      <div className="flex min-w-0 flex-col gap-label">
+        {!list.showBox && waiting !== null ? (
+          <p id="new-tender-waiting" className="type-quiet">
+            {t(`list.waiting.${waiting}`)}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-3">
+          {list.showBox ? null : (
+            <Button
+              type="submit"
+              disabled={isPending || waiting !== null}
+              aria-describedby={waiting === null ? undefined : "new-tender-waiting"}
+              className="h-11"
+            >
+              <SaveLabel idle={t("form.create")} isPending={isPending} />
+            </Button>
+          )}
           <Button
-            type="button"
-            variant="outline"
+            variant="ghost"
             className="h-11"
-            onClick={() => {
-              setRowIds([...rowIds, nextRowId]);
-              setNextRowId(nextRowId + 1);
-            }}
+            nativeButton={false}
+            render={<Link href="/tenders" />}
           >
-            {t("item.add")}
+            {t("form.cancel")}
           </Button>
         </div>
-      </section>
-
-      <div className="flex items-center gap-3">
-        <Button type="submit" disabled={isPending} className="h-11">
-          {isPending ? t("form.saving") : t("form.create")}
-        </Button>
-        <Button variant="ghost" className="h-11" nativeButton={false} render={<Link href="/tenders" />}>
-          {t("form.cancel")}
-        </Button>
       </div>
     </form>
+  );
+}
+
+function Field({
+  name,
+  label,
+  children,
+}: {
+  name: keyof SubmittedTender;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-label">
+      <Label htmlFor={name}>{label}</Label>
+      {children}
+    </div>
   );
 }

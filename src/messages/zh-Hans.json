@@ -156,9 +156,9 @@
     "empty": "暂无招标。录入第一条，它就不再只躺在邮箱里。",
     "allClear": "眼下没有要处理的。这里的招标要么已有结果，要么已放弃。",
     "record": "录入招标",
-    "recordDescription": "客户要什么、什么时候必须回复，以及其中包含的每一项产品。",
+    "recordDescription": "粘贴客户的清单或选择文件，Awardley 会为你读出产品项。",
     "edit": "编辑招标",
-    "editDescription": "编号一经生成不再更改。下方的产品项逐条添加、修改和删除。",
+    "editDescription": "编号一经生成不再更改。在下方修改或删除产品项，也可以粘贴或选择清单来添加。",
     "notSet": "未填写",
     "client": "客户",
     "tenderTitle": "标题",
@@ -240,8 +240,7 @@
     },
     "item": {
       "plural": "产品项",
-      "hint": "一条招标至少包含一项产品，包含多项也很常见。",
-      "numbered": "第 {number} 项",
+      "hint": "在下方修改或删除产品项；要添加更多，请粘贴清单或选择文件。",
       "add": "添加产品项",
       "remove": "删除",
       "removing": "删除中…",
@@ -250,7 +249,11 @@
       "quantity": "数量",
       "unit": "单位",
       "unitPlaceholder": "个、50 支/盒",
-      "quantified": "{quantity, number} × {unit}"
+      "quantified": "{quantity, number} × {unit}",
+      "materialCode": "物料编码",
+      "clientRequestNumber": "客户申请编号",
+      "materialCodeLine": "物料编码：{code}",
+      "clientRequestNumberLine": "客户申请编号：{number}"
     },
     "form": {
       "create": "录入招标",
@@ -294,11 +297,15 @@
       "invalid_date": "请检查日期，其中有一个不是有效日期。",
       "deadlines_out_of_order": "内部报价截止日期必须早于或等于客户投标截止日期。",
       "no_items": "一条招标至少包含一项产品，请添加产品项。",
-      "invalid_quantity": "每个产品项的数量必须大于零。",
+      "invalid_quantity": "每个产品项的数量必须大于零，最多三位小数。",
       "last_item": "这是该招标唯一的产品项，无法删除。",
       "invalid_outcome": "那不是可以记录在产品项上的结果。",
       "plan_limit": "当前套餐可同时进行的招标数量已满。请先为其中一条记录结果，或升级套餐。",
-      "failed": "保存失败，请重试。"
+      "failed": "保存失败，请重试。",
+      "too_long": "内容过长，请缩短后再保存。",
+      "too_many_items": "产品项过多：每次最多 500 个，每条招标最多 1,000 个。",
+      "code_on_tender": "有物料编码已在该招标中。",
+      "repeated_item": "有两个产品项的物料编码和申请编号相同。"
     },
     "sourcing": {
       "quoted": "{count, plural, other {# 条报价}}",
@@ -340,6 +347,52 @@
       },
       "save": "保存",
       "saving": "保存中…"
+    },
+    "list": {
+      "label": "客户的清单",
+      "placeholder": "丁腈手套 M 码，50 盒",
+      "hint": "粘贴文字或 Excel 行，或选择 .xlsx 文件。",
+      "read": "读取清单",
+      "chooseFile": "选择文件",
+      "reading": "正在读取…",
+      "found": "找到 {count, plural, other {# 个产品项}}",
+      "empty": "清单为空。",
+      "needLook": "{count, plural, other {# 行}}需要检查",
+      "ready": "所有行都已就绪。",
+      "leftOut": "未读取 {count, plural, other {# 行}}：隐藏行、合计或备注。",
+      "unused": "未使用的列：{columns}",
+      "change": "修改清单",
+      "back": "返回产品项",
+      "noName": "无名称",
+      "done": "完成",
+      "more": "更多",
+      "title": "{name}等 {count, plural, other {# 个产品项}}",
+      "add": "添加 {count, plural, other {# 个产品项}}",
+      "added": "已添加 {count, plural, other {# 个产品项}}。",
+      "problem": {
+        "no_name": "缺少名称",
+        "no_quantity": "缺少数量",
+        "unreadable_quantity": "数量不清楚",
+        "no_unit": "缺少单位",
+        "code_on_tender": "编码已在该招标中",
+        "repeated_line": "编码和申请编号与另一行相同",
+        "too_long": "文字过长"
+      },
+      "unread": {
+        "nothing_found": "没有找到产品项。请检查清单后重试。",
+        "too_many_lines": "超过 500 行。请分批录入。",
+        "list_too_long": "清单过长。请分批录入。",
+        "file_too_big": "文件过大。上限为 5 MB。",
+        "old_file": "这是旧版 .xls 或带密码的文件。请另存为不带密码的 .xlsx。",
+        "unreadable_file": "无法读取该文件。请选择 .xlsx 文件。"
+      },
+      "waiting": {
+        "lines": "请先修改或删除标记的行。",
+        "empty": "没有产品项了。请修改清单。",
+        "client": "请填写客户。",
+        "due": "请填写客户投标截止日期。"
+      },
+      "showAll": "显示全部 {count, number} 个"
     }
   },
   "quotes": {

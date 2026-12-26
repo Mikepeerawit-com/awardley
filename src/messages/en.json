@@ -156,9 +156,9 @@
     "empty": "No tenders yet. Record the first one and it stops living in an inbox.",
     "allClear": "Nothing needs doing. Every tender here is either decided or written off.",
     "record": "Record a tender",
-    "recordDescription": "What the client asked for, when it has to be back with them, and every product it asks for.",
+    "recordDescription": "Paste the client's list or pick a file. Awardley reads the items for you.",
     "edit": "Edit tender",
-    "editDescription": "The reference stays as issued. Items are added, changed and removed one at a time below.",
+    "editDescription": "The reference stays as issued. Change or remove items below, or paste or pick a list to add more.",
     "notSet": "Not set",
     "client": "Client",
     "tenderTitle": "Title",
@@ -240,9 +240,8 @@
     },
     "item": {
       "plural": "Tender items",
-      "hint": "A tender always asks for at least one product, and several is normal.",
-      "numbered": "Item {number}",
-      "add": "Add an item",
+      "hint": "Edit or remove items below. To add more, paste a list or pick a file.",
+      "add": "Add items",
       "remove": "Remove",
       "removing": "Removing…",
       "productName": "Product",
@@ -250,7 +249,11 @@
       "quantity": "Quantity",
       "unit": "Unit",
       "unitPlaceholder": "piece, box of 50",
-      "quantified": "{quantity, number} × {unit}"
+      "quantified": "{quantity, number} × {unit}",
+      "materialCode": "Material code",
+      "clientRequestNumber": "Client request number",
+      "materialCodeLine": "Material code: {code}",
+      "clientRequestNumberLine": "Client request number: {number}"
     },
     "form": {
       "create": "Record tender",
@@ -294,11 +297,15 @@
       "invalid_date": "Check the dates — one of them is not a real day.",
       "deadlines_out_of_order": "The internal quote deadline has to come on or before the client submission deadline.",
       "no_items": "A tender asks for at least one product. Add an item.",
-      "invalid_quantity": "Give each item a quantity greater than zero.",
+      "invalid_quantity": "Give each item a quantity above zero, with 3 decimals at most.",
       "last_item": "This is the tender's only item, so it cannot be removed.",
       "invalid_outcome": "That is not an outcome that can be recorded against an item.",
       "plan_limit": "Your plan's limit of open tenders is reached. Record an outcome on one, or upgrade.",
-      "failed": "That could not be saved. Try again."
+      "failed": "That could not be saved. Try again.",
+      "too_long": "Something here is too long. Shorten it and save again.",
+      "too_many_items": "Too many items: 500 at a time, 1,000 on one tender.",
+      "code_on_tender": "A material code here is already on this tender.",
+      "repeated_item": "Two items have the same material code and request number."
     },
     "sourcing": {
       "quoted": "{count, plural, =1 {# quote} other {# quotes}}",
@@ -340,6 +347,52 @@
       },
       "save": "Save",
       "saving": "Saving…"
+    },
+    "list": {
+      "label": "The client's list",
+      "placeholder": "Nitrile gloves M, 50 boxes",
+      "hint": "Paste text or Excel rows, or choose an .xlsx file.",
+      "read": "Read the list",
+      "chooseFile": "Choose a file",
+      "reading": "Reading…",
+      "found": "{count, plural, =1 {# item} other {# items}} found",
+      "empty": "The list is empty.",
+      "needLook": "{count, plural, =1 {# line needs} other {# lines need}} a look",
+      "ready": "All lines are ready.",
+      "leftOut": "{count, plural, =1 {# row} other {# rows}} left out: hidden, totals or notes.",
+      "unused": "Columns not used: {columns}",
+      "change": "Change the list",
+      "back": "Back to the items",
+      "noName": "No name",
+      "done": "Done",
+      "more": "More",
+      "title": "{name} ({count, plural, =1 {# item} other {# items}})",
+      "add": "Add {count, plural, =1 {# item} other {# items}}",
+      "added": "{count, plural, =1 {# item} other {# items}} added.",
+      "problem": {
+        "no_name": "No name",
+        "no_quantity": "No quantity",
+        "unreadable_quantity": "Quantity is not clear",
+        "no_unit": "No unit",
+        "code_on_tender": "Code already on this tender",
+        "repeated_line": "Same code and request as another line",
+        "too_long": "Text is too long"
+      },
+      "unread": {
+        "nothing_found": "No items found. Check the list and try again.",
+        "too_many_lines": "More than 500 lines. Add the list in parts.",
+        "list_too_long": "This list is too long. Add it in parts.",
+        "file_too_big": "This file is too big. The limit is 5 MB.",
+        "old_file": "This is an old .xls or a locked file. Save it as .xlsx without a password.",
+        "unreadable_file": "This file could not be read. Choose an .xlsx file."
+      },
+      "waiting": {
+        "lines": "Fix or remove the marked lines first.",
+        "empty": "No items left. Change the list to add some.",
+        "client": "Fill in the client.",
+        "due": "Fill in the client submission deadline."
+      },
+      "showAll": "Show all {count, number}"
     }
   },
   "quotes": {

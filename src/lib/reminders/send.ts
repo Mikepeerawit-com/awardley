@@ -1,5 +1,6 @@
 import "server-only";
 
+import { inBatches } from "@/lib/batches";
 import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
 import { appLinks } from "@/lib/app-links";
 import { daysBetween, todayIn } from "@/lib/calendar-date";
@@ -1101,29 +1102,32 @@ async function loadSourcing(tenders: Map<string, TenderRow>): Promise<Sourcing> 
     tender.items.map((item) => item.id),
   );
 
-  // `.in()` on an empty list is a query with no answer worth asking for, and PostgREST
-  // rejects it outright rather than returning nothing.
-  const overItems = <T>(query: () => PromiseLike<{ data: T[] | null }>) =>
-    itemIds.length === 0 ? Promise.resolve({ data: [] as T[] }) : query();
+  // In batches, so no Items is no query: PostgREST rejects an empty `.in()` outright, and
+  // refuses one naming a whole organisation's Items — which would read as nobody to remind.
+  const overItems = async <T>(
+    query: (batch: string[]) => PromiseLike<{ data: T[] | null }>,
+  ) => ({
+    data: await inBatches(itemIds, async (batch) => (await query(batch)).data ?? []),
+  });
 
   const [assigneeRows, quoteRows, refusalRows] = await Promise.all([
-    overItems<{ tender_item_id: string; user_id: string }>(() =>
+    overItems<{ tender_item_id: string; user_id: string }>((batch) =>
       service
         .from("tender_item_assignees")
         .select("tender_item_id, user_id")
-        .in("tender_item_id", itemIds),
+        .in("tender_item_id", batch),
     ),
-    overItems<{ tender_item_id: string; created_by_user_id: string }>(() =>
+    overItems<{ tender_item_id: string; created_by_user_id: string }>((batch) =>
       service
         .from("quotes")
         .select("tender_item_id, created_by_user_id")
-        .in("tender_item_id", itemIds),
+        .in("tender_item_id", batch),
     ),
-    overItems<{ tender_item_id: string; user_id: string }>(() =>
+    overItems<{ tender_item_id: string; user_id: string }>((batch) =>
       service
         .from("no_supplier_found")
         .select("tender_item_id, user_id")
-        .in("tender_item_id", itemIds),
+        .in("tender_item_id", batch),
     ),
   ]);
 

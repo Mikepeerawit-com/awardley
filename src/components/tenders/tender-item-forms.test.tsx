@@ -35,7 +35,7 @@ const posted = {
 };
 
 vi.mock("@/app/actions/tenders", () => ({
-  addTenderItemAction: (previous: unknown, formData: FormData) =>
+  addTenderItemsAction: (previous: unknown, formData: FormData) =>
     posted.update(previous, formData),
   updateTenderItemAction: (previous: unknown, formData: FormData) =>
     posted.update(previous, formData),
@@ -55,6 +55,8 @@ const gloves: TenderItem = {
   description: "Non-sterile",
   quantity: 40000,
   unit: "piece",
+  materialCode: null,
+  clientRequestNumber: null,
   outcome: null,
   outcomeAt: null,
   assignees: [somchai],
@@ -66,6 +68,8 @@ const masks: TenderItem = {
   description: null,
   quantity: 2000,
   unit: "box of 50",
+  materialCode: null,
+  clientRequestNumber: null,
   outcome: null,
   outcomeAt: null,
   assignees: [],

@@ -35,6 +35,8 @@ export function ItemBrief({
   quantity,
   unit,
   description,
+  materialCode,
+  clientRequestNumber,
   internalQuoteDeadline,
   images,
 }: {
@@ -42,6 +44,9 @@ export function ItemBrief({
   quantity: number;
   unit: string;
   description: string | null;
+  /** The client's own codes, for a supplier or a client who asks which line this is. */
+  materialCode: string | null;
+  clientRequestNumber: string | null;
   internalQuoteDeadline: string;
   /** The client's Reference Images for this Item, as a count badge. Omitted when none. */
   images?: ReactNode;
@@ -76,6 +81,18 @@ export function ItemBrief({
 
         {description ? (
           <p className="type-quiet min-w-0 break-words">{description}</p>
+        ) : null}
+
+        {materialCode ? (
+          <p className="type-quiet min-w-0 break-words">
+            {tenders("item.materialCodeLine", { code: materialCode })}
+          </p>
+        ) : null}
+
+        {clientRequestNumber ? (
+          <p className="type-quiet min-w-0 break-words">
+            {tenders("item.clientRequestNumberLine", { number: clientRequestNumber })}
+          </p>
         ) : null}
 
         {images}

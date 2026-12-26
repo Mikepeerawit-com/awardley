@@ -10,7 +10,7 @@ import {
 import { tenderOutcome } from "./outcome";
 import {
   addAssignee,
-  addTenderItem,
+  addTenderItems,
   byNameThenId,
   createTender,
   getTender,
@@ -21,6 +21,7 @@ import {
   setItemOutcome,
   updateTender,
   updateTenderItem,
+  type TenderItemFields,
 } from "./tenders";
 
 const password = "correct-horse-battery-staple";
@@ -529,13 +530,17 @@ describe("Tender Items", () => {
     const tenderId = await aTender({ items: threeItems });
     const store = await signedInAs(owner.email);
 
-    await addTenderItem(
+    await addTenderItems(
       {
         tenderId,
-        productName: "Face shields",
-        description: null,
-        quantity: 300,
-        unit: "piece",
+        items: [
+          {
+            productName: "Face shields",
+            description: null,
+            quantity: 300,
+            unit: "piece",
+          },
+        ],
       },
       store,
     );
@@ -554,13 +559,17 @@ describe("Tender Items", () => {
     const tenderId = await aTender();
     const store = await signedInAs(mate.email);
 
-    const result = await addTenderItem(
+    const result = await addTenderItems(
       {
         tenderId,
-        productName: "Surgical masks",
-        description: null,
-        quantity: 20000,
-        unit: "piece",
+        items: [
+          {
+            productName: "Surgical masks",
+            description: null,
+            quantity: 20000,
+            unit: "piece",
+          },
+        ],
       },
       store,
     );
@@ -627,8 +636,11 @@ describe("Tender Items", () => {
     const tenderId = await aTender();
     const store = await signedInAs(owner.email);
 
-    await addTenderItem(
-      { tenderId, productName: "Masks", description: null, quantity: 10, unit: "piece" },
+    await addTenderItems(
+      {
+        tenderId,
+        items: [{ productName: "Masks", description: null, quantity: 10, unit: "piece" }],
+      },
       store,
     );
 
@@ -641,6 +653,136 @@ describe("Tender Items", () => {
     });
 
     expect((await getTender(tenderId, store))?.items).toHaveLength(1);
+  });
+});
+
+/**
+ * A client's list, saved. The screen has already marked and checked every line; nothing
+ * here may lean on that, because a Server Action is a public endpoint.
+ */
+describe("a list of Items", () => {
+  const cap = (index: number): TenderItemFields => ({
+    productName: `Example cap ${index}`,
+    description: null,
+    quantity: index + 1,
+    unit: "box",
+    materialCode: `ZX-${index}`,
+    clientRequestNumber: "REQ-7",
+  });
+  const caps = (count: number) => Array.from({ length: count }, (_unused, index) => cap(index));
+
+  async function itemsOf(tenderId: string) {
+    return (await getTender(tenderId, await signedInAs(owner.email)))?.items ?? [];
+  }
+
+  it("keeps the client's own codes, on a new Tender and on an old one", async () => {
+    const tenderId = await aTender({ items: [cap(0)] });
+    const store = await signedInAs(owner.email);
+
+    expect(await addTenderItems({ tenderId, items: [cap(1)] }, store)).toEqual({
+      ok: true,
+      added: 1,
+    });
+
+    expect(await itemsOf(tenderId)).toMatchObject([
+      { materialCode: "ZX-0", clientRequestNumber: "REQ-7" },
+      { materialCode: "ZX-1", clientRequestNumber: "REQ-7" },
+    ]);
+  });
+
+  it("corrects a code, takes one off, and leaves alone the one an edit does not name", async () => {
+    const tenderId = await aTender({ items: [cap(0)] });
+    const store = await signedInAs(owner.email);
+    const [{ id: itemId }] = await itemsOf(tenderId);
+    const plain = { itemId, productName: "Cap", description: null, quantity: 1, unit: "box" };
+
+    await updateTenderItem({ ...plain, materialCode: " ZX-9 " }, store);
+    expect(await itemsOf(tenderId)).toMatchObject([
+      { materialCode: "ZX-9", clientRequestNumber: "REQ-7" },
+    ]);
+
+    await updateTenderItem({ ...plain, materialCode: "", clientRequestNumber: null }, store);
+    expect(await itemsOf(tenderId)).toMatchObject([
+      { materialCode: null, clientRequestNumber: null },
+    ]);
+  });
+
+  it("takes 500 at a time, in the client's order, and 1,000 on one Tender", async () => {
+    const store = await signedInAs(owner.email);
+    const tenderId = await aTender({ items: caps(500) });
+    const more = caps(501).map((item) => ({ ...item, materialCode: null }));
+    const tooMany = { ok: false, reason: "too_many_items" };
+    const add = (items: TenderItemFields[]) => addTenderItems({ tenderId, items }, store);
+
+    expect(await createTender(tenderInput({ items: caps(501) }), store)).toEqual(tooMany);
+    expect(await add(more)).toEqual(tooMany);
+    expect(await add(more.slice(0, 500))).toEqual({ ok: true, added: 500 });
+    expect(await add(more.slice(0, 1))).toEqual(tooMany);
+    expect((await itemsOf(tenderId)).map((item) => item.productName)).toEqual(
+      [...caps(500), ...caps(500)].map((item) => item.productName),
+    );
+  });
+
+  // The last is refused by the database itself, from the middle of the list.
+  it.each([
+    ["no name", { productName: " " }, "incomplete"],
+    ["no unit", { unit: "" }, "incomplete"],
+    ["no quantity", { quantity: Number.NaN }, "invalid_quantity"],
+    ["a quantity the column would round", { quantity: 1.0004 }, "invalid_quantity"],
+    ["a quantity the column cannot hold", { quantity: 1e11 }, "invalid_quantity"],
+    ["a name as long as a page", { productName: "a".repeat(501) }, "too_long"],
+    ["a code as long as a line", { materialCode: "a".repeat(101) }, "too_long"],
+    ["the line above it again", { materialCode: "zx-0" }, "repeated_item"],
+    ["a character Postgres will not store", { productName: "Example \u0000 cap" }, "failed"],
+  ])("saves nothing at all when one line has %s", async (_what, change, reason) => {
+    const tenderId = await aTender();
+    const store = await signedInAs(owner.email);
+    const items = [cap(0), { ...cap(1), ...change }, cap(2)];
+    const clientName = `Example clinic ${crypto.randomUUID()}`;
+
+    expect(await addTenderItems({ tenderId, items }, store)).toEqual({ ok: false, reason });
+    expect(await itemsOf(tenderId)).toHaveLength(1);
+    expect(await createTender(tenderInput({ clientName, items }), store)).toEqual({
+      ok: false,
+      reason,
+    });
+
+    const { data } = await service.from("tenders").select("id").eq("client_name", clientName);
+
+    expect(data).toEqual([]);
+  });
+
+  it("refuses a code already on the Tender and says which, however it is typed", async () => {
+    const tenderId = await aTender({ items: [cap(0), cap(1)] });
+
+    expect(
+      await addTenderItems(
+        { tenderId, items: [cap(2), { ...cap(1), materialCode: "ｚｘ-1" }] },
+        await signedInAs(owner.email),
+      ),
+    ).toEqual({ ok: false, reason: "code_on_tender", codes: ["ｚｘ-1"] });
+    expect(await itemsOf(tenderId)).toHaveLength(2);
+  });
+
+  it("refuses another organisation's Tender, and a caller with no session", async () => {
+    const tenderId = await aTender();
+
+    expect(
+      await addTenderItems({ tenderId, items: [cap(0)] }, await signedInAs(outsider.email)),
+    ).toEqual({ ok: false, reason: "not_found" });
+    expect(await addTenderItems({ tenderId, items: [cap(0)] }, memoryCookieStore())).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(await itemsOf(tenderId)).toHaveLength(1);
+  });
+
+  it("refuses an empty list", async () => {
+    const tenderId = await aTender();
+
+    expect(
+      await addTenderItems({ tenderId, items: [] }, await signedInAs(owner.email)),
+    ).toEqual({ ok: false, reason: "no_items" });
   });
 });
 
@@ -1235,6 +1377,18 @@ describe("the plan's cap on open Tenders", () => {
       .eq("org_id", orgId);
 
     expect(count).toBe(1);
+  });
+
+  it("still takes a list onto the Tender that is open, because that opens nothing", async () => {
+    await capOpenTendersAt(1);
+    const tenderId = await aTender();
+
+    expect(
+      await addTenderItems(
+        { tenderId, items: [{ productName: "Caps", description: null, quantity: 5, unit: "box" }] },
+        await signedInAs(owner.email),
+      ),
+    ).toMatchObject({ ok: true });
   });
 
   it("lets the next one open once an Outcome has closed the last", async () => {

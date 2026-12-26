@@ -34,7 +34,7 @@ import { ReferenceImageGallery } from "@/components/tenders/reference-image-gall
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
 import { SourcingList } from "@/components/tenders/sourcing-list";
 import {
-  AddTenderItemForm,
+  AddTenderItemsForm,
   EditTenderItemForm,
 } from "@/components/tenders/tender-item-forms";
 import {
@@ -139,6 +139,22 @@ export type Messages = typeof en;
  * touch them before they exist.
  */
 export function screens(m: Messages) {
+  const recordingATender = (list: { initialText?: string; moreOpen?: boolean } = {}) => (
+    <Body>
+      <ScreenHeader heading={m.tenders.record}>
+        <p className="type-quiet">{m.tenders.recordDescription}</p>
+      </ScreenHeader>
+      <Measure>
+        <NewTenderForm
+          members={ownerChoices}
+          defaultOwnerId="user-somchai"
+          today="2026-08-12"
+          {...list}
+        />
+      </Measure>
+    </Body>
+  );
+
   /**
    * The Owner's edit screen, drawn at rest or with either kind of fold on it down.
    *
@@ -153,8 +169,9 @@ export function screens(m: Messages) {
    */
   const editingATender = ({
     addingItem = false,
+    addingList,
     openingItems = false,
-  }: { addingItem?: boolean; openingItems?: boolean } = {}) => (
+  }: { addingItem?: boolean; addingList?: string; openingItems?: boolean } = {}) => (
     <Body location={editBar}>
       <ScreenHeader eyebrow={tender.reference} heading={m.tenders.edit}>
         <p className="type-quiet">{m.tenders.editDescription}</p>
@@ -188,7 +205,12 @@ export function screens(m: Messages) {
             />
           ))}
 
-          <AddTenderItemForm tenderId={tender.id} defaultOpen={addingItem} />
+          <AddTenderItemsForm
+            tenderId={tender.id}
+            takenCodes={tender.items.flatMap((item) => item.materialCode ?? [])}
+            defaultOpen={addingItem}
+            initialText={addingList}
+          />
         </Section>
       </Measure>
 
@@ -303,22 +325,17 @@ export function screens(m: Messages) {
     // lesson: a contrast claim, a focus ring, a tap floor and a region width are each a
     // claim about a *list of surfaces*, and the list is only as long as the screens
     // somebody measured.
-    "recording a tender": {
+    "recording a tender": { measure: 768, body: recordingATender() },
+    // One paste away, and most of the screen: what was understood, the client, the date
+    // and the button.
+    "recording a tender, with a list read": {
       measure: 768,
-      body: (
-        <Body>
-          <ScreenHeader heading={m.tenders.record}>
-            <p className="type-quiet">{m.tenders.recordDescription}</p>
-          </ScreenHeader>
-          <Measure>
-            {/* The Owner recording it defaults to themselves, and the form opens on one
-                Item row — both the state a reader really arrives at. The per-row Remove
-                beside a second row is one press away and so is on no screen at rest;
-                `target.layout.test.tsx` presses the button and measures it there. */}
-            <NewTenderForm members={ownerChoices} defaultOwnerId="user-somchai" />
-          </Measure>
-        </Body>
-      ),
+      body: recordingATender({ initialText: cleanList, moreOpen: true }),
+    },
+    // Lines that need somebody, open on their inputs, and the button waiting for them.
+    "recording a tender, with lines to fix": {
+      measure: 768,
+      body: recordingATender({ initialText: markedList }),
     },
     "a tender": {
       measure: 768,
@@ -598,6 +615,10 @@ export function screens(m: Messages) {
     // forms ADR-0031 folded: three Save buttons, three Removes and twelve inputs that
     // every guard walked before the fold went in front of them, and would silently stop
     // walking now. All three, because a record that opened one would leave two unwalked.
+    "editing a tender, adding a list": {
+      measure: 768,
+      body: editingATender({ addingItem: true, addingList: cleanList }),
+    },
     "editing a tender, with every item open": {
       measure: 768,
       body: editingATender({ openingItems: true }),
@@ -613,6 +634,8 @@ export function screens(m: Messages) {
             quantity={gloves.quantity}
             unit={gloves.unit}
             description={gloves.description}
+            materialCode={gloves.materialCode}
+            clientRequestNumber={gloves.clientRequestNumber}
             internalQuoteDeadline={tender.internalQuoteDeadline}
           />
           <QuoteList
@@ -665,6 +688,8 @@ export function screens(m: Messages) {
             quantity={gloves.quantity}
             unit={gloves.unit}
             description={gloves.description}
+            materialCode={gloves.materialCode}
+            clientRequestNumber={gloves.clientRequestNumber}
             internalQuoteDeadline={tender.internalQuoteDeadline}
             // What the client sent, narrowed to this Item as `loadItemSourcingScreen`
             // narrows it — an Assignee shows their supplier the picture of the thing they
@@ -1514,6 +1539,8 @@ const items: TenderItem[] = [
       "Non-sterile, TFDA registration number to be quoted alongside every line.",
     quantity: 40000,
     unit: "piece",
+    materialCode: "MATERIALCODENITRILE00001234567890",
+    clientRequestNumber: "PR-2026-08-000142-REVISED",
     outcome: null,
     outcomeAt: null,
     assignees: itemAssignees,
@@ -1524,6 +1551,8 @@ const items: TenderItem[] = [
     description: null,
     quantity: 2000,
     unit: "box of 50",
+    materialCode: null,
+    clientRequestNumber: null,
     outcome: null,
     outcomeAt: null,
     assignees: itemAssignees,
@@ -1534,6 +1563,8 @@ const items: TenderItem[] = [
     description: null,
     quantity: 12000,
     unit: "piece",
+    materialCode: null,
+    clientRequestNumber: null,
     outcome: null,
     outcomeAt: null,
     assignees: itemAssignees,
@@ -1555,11 +1586,30 @@ const items: TenderItem[] = [
     description: "Sterile, one pad per sachet. Bulk tubs are not acceptable.",
     quantity: 100000,
     unit: "piece",
+    materialCode: null,
+    clientRequestNumber: null,
     outcome: null,
     outcomeAt: null,
     assignees: itemAssignees,
   },
 ];
+
+/** A list with nothing wrong with it, and the unbroken runs a client really sends. */
+const cleanList = [
+  "Item\tSpecification\tQty\tUnit\tMaterial code\tRequest no.",
+  "ElastomericRespiratorHalfFacepieceReusableMedium\tWith exhalation valve\t1200\tCartonOfTwentyFourInnerBoxesEachContainingFifty\tMATERIALCODERESPIRATOR0000987654321\tPR-2026-08-000142",
+  ...Array.from({ length: 11 }, (_unused, index) => `Gauze swab ${index + 1}\t\t50\tbox\tGS-${index + 1}\t`),
+].join("\n");
+
+/** One line for each thing that can be wrong with one, and one with nothing. */
+const markedList = [
+  "Item\tQty\tUnit\tMaterial code",
+  "ElastomericRespiratorHalfFacepieceReusableMedium\t\tCartonOfTwentyFourInnerBoxesEachContainingFifty\tMATERIALCODERESPIRATOR0000987654321",
+  "Surgical cap\t10-20\tbox\tSC-1",
+  "\t40\tbox\tXX-1",
+  "Shoe cover\t300\t\tSH-1",
+  "Gauze swab\t50\tbox\tGS-1",
+].join("\n");
 
 /** The Item both sourcing screens are about, named rather than indexed at five sites. */
 const gloves = items[0];

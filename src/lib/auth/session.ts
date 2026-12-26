@@ -33,21 +33,29 @@ export const signInRefusals = ["invalid", "disabled"] as const;
 
 export type SignInRefusal = (typeof signInRefusals)[number];
 
-export type SignInResult = { ok: true } | { ok: false; reason: SignInRefusal };
+/**
+ * `unavailable` marks an `invalid` that is not a verdict on the password: the auth
+ * service was unreachable, failing or rate-limiting. The person reads the same sentence
+ * either way, but it must not count as one of their failed tries.
+ */
+export type SignInResult =
+  | { ok: true }
+  | { ok: false; reason: SignInRefusal; unavailable?: true };
 
 /**
  * Everything the login screen can say about why somebody is not in — the refusals above,
- * plus two the sign-in never returns.
+ * plus three the sign-in never returns.
  *
  * `incomplete` is the form's own: an empty field is refused before any credential is
- * checked. `link` comes from the URL rather than from an action at all — an invite link
+ * checked. `blocked` is the attempt limit's, and is likewise said before any credential is
+ * checked, so it reads the same whether or not the account exists. `link` comes from the URL rather than from an action at all — an invite link
  * that has expired or been used already lands back here with a flag on it, and that is
  * the arrival least able to guess what went wrong.
  *
  * A list rather than a bare union, as every union the app renders a key from is:
  * `messages.test.ts` walks this to hold both locales to it.
  */
-export const loginErrors = [...signInRefusals, "incomplete", "link"] as const;
+export const loginErrors = [...signInRefusals, "incomplete", "blocked", "link"] as const;
 
 export type LoginError = (typeof loginErrors)[number];
 
@@ -79,6 +87,10 @@ export async function signIn(
 ): Promise<SignInResult> {
   const supabase = createSessionClient(store);
   const { data, error } = await supabase.auth.signInWithPassword(credentials);
+
+  if (error !== null && error.code !== "invalid_credentials") {
+    return { ok: false, reason: "invalid", unavailable: true };
+  }
 
   if (error !== null || data.user === null) {
     return { ok: false, reason: "invalid" };

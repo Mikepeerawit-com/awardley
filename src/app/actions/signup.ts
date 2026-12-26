@@ -51,9 +51,8 @@ export async function signUpAction(
     return { error: "incomplete", ...typed };
   }
 
-  // The app's own floor, which is higher than the platform's `minimum_password_length`
-  // of 6. This is the account that can invite every other one into the organisation, so
-  // it is the last place to accept the weaker of two numbers.
+  // The same floor as the platform's `minimum_password_length` in `supabase/config.toml`,
+  // checked here as well so the form can say which rule was missed.
   if (password.length < 8) return { error: "too_short", ...typed };
   if (password !== confirmation) return { error: "mismatch", ...typed };
 

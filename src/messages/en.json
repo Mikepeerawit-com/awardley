@@ -38,6 +38,7 @@
       "invalid": "That email and password do not match. Ask your Administrator to reset your password if you cannot remember it.",
       "disabled": "This account can no longer sign in. Ask your Administrator.",
       "incomplete": "Enter both your email and your password.",
+      "blocked": "Too many sign-in attempts. Wait 15 minutes, then try again.",
       "link": "That invitation link has expired or has already been used. Ask your Administrator for a new one."
     }
   },

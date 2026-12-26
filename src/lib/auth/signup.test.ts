@@ -462,22 +462,36 @@ describe("how often an address is emailed", () => {
 
   it("is not blocked for good by a request that never finished", async () => {
     const email = `unfinished-${run}@example.test`;
+    const neighbour = `not-${email}`;
     const token = await requested({ email });
+    const neighbourToken = await requested({ email: neighbour });
 
     // As a process that stopped between the email and the last write leaves it.
-    await service
-      .from("signup_requests")
-      .update({ email: `sending:${email}` })
-      .eq("email", email)
-      .throwOnError();
+    for (const address of [email, neighbour]) {
+      await service
+        .from("signup_requests")
+        .update({ email: `sending:${address}` })
+        .eq("email", address)
+        .throwOnError();
+    }
 
     const later = minutesLater(signupRepeatMinutes);
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    expect(await requestSignUp(form({ email }), later, recordingEmail(500))).toEqual(refused("send_failed"));
+    for (const address of [email, neighbour]) {
+      expect(await requestSignUp(form({ email: address }), later, recordingEmail(500))).toEqual(
+        refused("send_failed"),
+      );
+    }
+
     expect(await pendingSignUp(token, later)).toBe(email);
     expect(await pendingSignUp(await requested({ email }, later), later)).toBe(email);
+
+    // Replaced by the one that was sent, and nobody else's with it.
+    expect(await pendingSignUp(token, later)).toBeNull();
+    expect(await signUp({ token, password }, later)).toEqual(refused("link_invalid"));
+    expect(await pendingSignUp(neighbourToken, later)).toBe(neighbour);
   });
 });
 

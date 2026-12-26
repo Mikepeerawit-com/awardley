@@ -280,8 +280,11 @@ export async function requestSignUp(
         organisation: "",
         expires_at: instant.toISOString(),
       })
-      .eq("email", email),
+      .eq("email", email)
+      .lte("created_at", recentAfter),
   );
+
+  await triedTwice(() => expireUnfinished(service, email, instant));
 
   // The email has gone whatever these writes answer, and `addressOf` reads the row either
   // way, so a failure here is not the caller's to hear about.
@@ -296,6 +299,34 @@ export async function requestSignUp(
     .lte("created_at", new Date(instant.getTime() - dayMs).toISOString());
 
   return { ok: true, email };
+}
+
+/**
+ * End the links of earlier requests for this address that never finished, whose emails
+ * may have gone. Matched here rather than with `like`, where characters an address may
+ * hold are wildcards. There are never more of them than a day's requests.
+ */
+async function expireUnfinished(
+  service: ReturnType<typeof createServiceClient>,
+  email: string,
+  instant: Date,
+): Promise<{ error: unknown }> {
+  const { data, error } = await service
+    .from("signup_requests")
+    .select("id, email")
+    .like("email", "unfinished:%")
+    .gt("expires_at", instant.toISOString());
+
+  if (error) return { error };
+
+  const ids = data.filter((row) => addressOf(row.email) === email).map((row) => row.id);
+
+  if (ids.length === 0) return { error: null };
+
+  return service
+    .from("signup_requests")
+    .update({ name: "", organisation: "", expires_at: instant.toISOString() })
+    .in("id", ids);
 }
 
 /** Make a write, and once more if the database refused it. Safe only to repeat as it is. */

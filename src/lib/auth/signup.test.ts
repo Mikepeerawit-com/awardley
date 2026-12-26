@@ -1,11 +1,18 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { recordingEmail, unreachableEmail } from "@/lib/email/email-stub";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import { createSessionClient, memoryCookieStore } from "@/lib/supabase/session-client";
 
 import { signIn } from "./session";
-import { pendingSignUp, requestSignUp, signUp, signupIsOpen } from "./signup";
+import {
+  pendingSignUp,
+  requestSignUp,
+  signUp,
+  signupDailyLimit,
+  signupIsOpen,
+  signupRepeatMinutes,
+} from "./signup";
 
 /**
  * Signing up, exercised against the real local Postgres.
@@ -35,6 +42,8 @@ const createdOrgs: string[] = [];
 const instant = new Date("2026-12-27T09:00:00Z");
 const hoursLater = (hours: number) => new Date(instant.getTime() + hours * 60 * 60 * 1000);
 
+const minutesLater = (minutes: number) => new Date(instant.getTime() + minutes * 60 * 1000);
+
 const refused = (reason: string) => ({ ok: false, reason });
 
 type Typed = Parameters<typeof requestSignUp>[0];
@@ -54,9 +63,9 @@ function form(overrides: Partial<Typed> = {}): Typed {
 }
 
 /** Submits the form and hands back the token, read out of the email as its reader would. */
-async function requested(overrides: Partial<Typed> = {}): Promise<string> {
+async function requested(overrides: Partial<Typed> = {}, at = instant): Promise<string> {
   const boundary = recordingEmail();
-  const result = await requestSignUp(form(overrides), instant, boundary);
+  const result = await requestSignUp(form(overrides), at, boundary);
 
   if (!result.ok) throw new Error(`the request was refused: ${result.reason}`);
 
@@ -70,6 +79,13 @@ async function attempt(overrides: Partial<Typed> = {}) {
   const token = await requested(overrides);
 
   return signUp({ token, password }, hoursLater(1));
+}
+
+/** This run's requests, and the replaced ones, which no longer carry the run in an address. */
+async function clearRequests() {
+  for (const mine of [`%${run}%`, "replaced-by:%"]) {
+    await service.from("signup_requests").delete().like("email", mine).throwOnError();
+  }
 }
 
 async function rowsFor(email: string) {
@@ -108,7 +124,7 @@ beforeAll(() => {
 afterAll(async () => {
   vi.unstubAllEnvs();
 
-  await service.from("signup_requests").delete().like("email", `%${run}%`);
+  await clearRequests();
 
   // The profile goes before the org it points at; the Membership goes with the profile.
   await service.from("users").delete().in("id", createdUsers);
@@ -239,13 +255,14 @@ describe("the emailed link", () => {
     expect(await accountsFor(email)).toBe(0);
   });
 
-  it("is replaced by asking again", async () => {
+  it("is replaced by asking again later", async () => {
     const email = `again-${run}@example.test`;
+    const later = minutesLater(signupRepeatMinutes);
     const first = await requested({ email });
-    const second = await requested({ email });
+    const second = await requested({ email }, later);
 
-    expect(await signUp({ token: first, password }, instant)).toEqual(refused("link_invalid"));
-    expect((await kept(await signUp({ token: second, password }, instant))).ok).toBe(true);
+    expect(await signUp({ token: first, password }, later)).toEqual(refused("link_invalid"));
+    expect((await kept(await signUp({ token: second, password }, later))).ok).toBe(true);
   });
 
   it("works again after a failure that left nothing behind", async () => {
@@ -284,6 +301,141 @@ describe("the emailed link", () => {
     }
 
     expect(boundary.sent).toEqual([]);
+  });
+});
+
+describe("how often an address is emailed", () => {
+  it("answers a repeat within ten minutes as a success, and does nothing", async () => {
+    const email = `repeat-${run}@example.test`;
+    const token = await requested({ email });
+    const before = await rowsFor(email);
+    const boundary = recordingEmail();
+
+    expect(
+      await requestSignUp(
+        // The same address however it is typed, and a form filled in differently.
+        form({ email: email.toUpperCase(), organisation: "Other" }),
+        minutesLater(signupRepeatMinutes - 1),
+        boundary,
+      ),
+    ).toEqual({ ok: true, email });
+
+    expect(boundary.sent).toEqual([]);
+    expect(await rowsFor(email)).toEqual(before);
+    expect(await pendingSignUp(token, minutesLater(signupRepeatMinutes))).toBe(email);
+  });
+
+  it("sends once when the same address is asked for twice at the same moment", async () => {
+    const email = `together-${run}@example.test`;
+    const boundary = recordingEmail();
+    const ask = () => requestSignUp(form({ email }), instant, boundary);
+
+    expect(await Promise.all([ask(), ask()])).toEqual([{ ok: true, email }, { ok: true, email }]);
+    expect(boundary.sent).toHaveLength(1);
+  });
+
+  it("lets an address try again at once when its email could not be sent", async () => {
+    const email = `retry-${run}@example.test`;
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await requestSignUp(form({ email }), instant, recordingEmail(500))).toEqual(refused("send_failed"));
+    expect(await pendingSignUp(await requested({ email }), instant)).toBe(email);
+  });
+});
+
+describe("how many requests are emailed in a day", () => {
+  // A day of its own, so that the requests every other test here makes are not in it.
+  const at = hoursLater(30 * 24);
+  const before = (minutes: number) => new Date(at.getTime() - minutes * 60 * 1000);
+
+  /** Requests already made, straight into the table. */
+  async function logRequests(count: number, created: Date) {
+    const rows = Array.from({ length: count }, () => {
+      const id = crypto.randomUUID();
+
+      return {
+        token_hash: id,
+        email: `logged-${run}-${id}@example.test`,
+        name: "Logged",
+        organisation: "Logged",
+        reporting_currency: "SGD",
+        created_at: created.toISOString(),
+        expires_at: new Date(created.getTime() + 24 * 60 * 60 * 1000).toISOString(),
+      };
+    });
+
+    await service.from("signup_requests").insert(rows).throwOnError();
+  }
+
+  async function requestsCounted(): Promise<number> {
+    const { count } = await service
+      .from("signup_requests")
+      .select("id", { count: "exact", head: true })
+      .gt("created_at", before(24 * 60).toISOString())
+      .throwOnError();
+
+    return count ?? 0;
+  }
+
+  // Whatever is left here is later than every other test's instant, and would be counted
+  // against it.
+  afterEach(clearRequests);
+
+  it("stops at the limit, storing nothing and mailing nobody", async () => {
+    const email = `over-${run}@example.test`;
+    const boundary = recordingEmail();
+
+    await logRequests(signupDailyLimit - 1, before(23 * 60));
+    await requested({}, at);
+
+    expect(await requestSignUp(form({ email }), at, boundary)).toEqual(refused("send_failed"));
+    expect(boundary.sent).toEqual([]);
+    expect(await rowsFor(email)).toEqual([]);
+  });
+
+  it("forgets a request once 24 hours have passed", async () => {
+    await logRequests(signupDailyLimit - 1, before(23 * 60));
+    await logRequests(1, before(24 * 60));
+
+    expect((await requestSignUp(form(), at, recordingEmail())).ok).toBe(true);
+  });
+
+  it("counts every email one address was sent, not only its last", async () => {
+    const email = `often-${run}@example.test`;
+
+    await logRequests(signupDailyLimit - 2, before(60));
+    await requested({ email }, before(signupRepeatMinutes));
+    await requested({ email }, at);
+
+    expect(await requestSignUp(form(), at, recordingEmail())).toEqual(refused("send_failed"));
+  });
+
+  it("does not say, on a full day, which address has a request", async () => {
+    const recent = `recent-${run}@example.test`;
+    const older = `older-${run}@example.test`;
+
+    await logRequests(signupDailyLimit - 2, before(60));
+    const olderToken = await requested({ email: older }, before(30));
+    const recentToken = await requested({ email: recent }, before(1));
+
+    for (const email of [recent, older, `new-${run}@example.test`]) {
+      expect(await requestSignUp(form({ email }), at, recordingEmail())).toEqual(refused("send_failed"));
+    }
+
+    // And being refused costs nobody the link they already have.
+    expect(await pendingSignUp(olderToken, at)).toBe(older);
+    expect(await pendingSignUp(recentToken, at)).toBe(recent);
+  });
+
+  it("lets no more than the limit through when requests arrive together", async () => {
+    const boundary = recordingEmail();
+
+    await logRequests(signupDailyLimit - 1, before(60));
+    await Promise.all(["a", "b", "c"].map(() => requestSignUp(form(), at, boundary)));
+
+    expect(boundary.sent.length).toBeLessThanOrEqual(1);
+    expect(await requestsCounted()).toBeLessThanOrEqual(signupDailyLimit);
   });
 });
 

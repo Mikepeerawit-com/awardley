@@ -85,6 +85,15 @@ export type SignupRequestResult =
 /** How long an emailed link works. `email.signup.body` and `signup.sent` say so too. */
 const linkLifetimeMs = 24 * 60 * 60 * 1000;
 
+/** How long after one request the same address is sent nothing more (#227). */
+export const signupRepeatMinutes = 10;
+
+/** How many requests, over all addresses, are emailed in any 24 hours (#227). */
+export const signupDailyLimit = 50;
+
+const minuteMs = 60 * 1000;
+const dayMs = 24 * 60 * minuteMs;
+
 /**
  * One bare address and nothing around it. The proof is worth something only if the
  * address mailed is exactly the one registered, and Resend would also accept a display
@@ -109,6 +118,11 @@ export function signupIsOpen(): boolean {
  *
  * Whether the address already has an account is not looked up and not said: the form
  * answers "check your email" either way, and whoever reads that inbox finds out.
+ *
+ * Two limits, {@link signupRepeatMinutes} and {@link signupDailyLimit}. A repeat is
+ * answered as a success and does nothing, so the first link stays good. The daily limit
+ * is asked first and refuses every address alike: the other order would, on a full day,
+ * answer "check your email" only for an address that has a request.
  */
 export async function requestSignUp(
   { code, locale, ...typed }: SignupDetails & { code: string; locale: Locale },
@@ -142,23 +156,54 @@ export async function requestSignUp(
   const token = randomBytes(32).toString("base64url");
   const token_hash = hashOf(token);
 
-  // Every column is written, so a second request for one address replaces the first
-  // whole and the first link stops working.
-  const { error } = await service.from("signup_requests").upsert(
-    {
-      token_hash,
-      email,
-      name: typed.name,
-      organisation: typed.organisation,
-      reporting_currency: typed.reportingCurrency,
-      created_at: instant.toISOString(),
-      expires_at: new Date(instant.getTime() + linkLifetimeMs).toISOString(),
-      claimed_at: null,
-    },
-    { onConflict: "email" },
-  );
+  const today = await requestsInTheLastDay(service, instant);
 
+  if (today === null || today >= signupDailyLimit) return { ok: false, reason: "send_failed" };
+
+  // An older request for this address gives it up, and its link stops working. The row
+  // stays, emptied of what was typed, because it is an email that was sent: overwriting it
+  // would hide it from the daily count. No address contains a colon (`bareAddress`), so
+  // nobody can ask for one of these.
+  const { error: replaceError } = await service
+    .from("signup_requests")
+    .update({
+      email: `replaced-by:${token_hash}`,
+      name: "",
+      organisation: "",
+      expires_at: instant.toISOString(),
+    })
+    .eq("email", email)
+    .lte("created_at", new Date(instant.getTime() - signupRepeatMinutes * minuteMs).toISOString());
+
+  if (replaceError) return { ok: false, reason: "send_failed" };
+
+  const { error } = await service.from("signup_requests").insert({
+    token_hash,
+    email,
+    name: typed.name,
+    organisation: typed.organisation,
+    reporting_currency: typed.reportingCurrency,
+    created_at: instant.toISOString(),
+    expires_at: new Date(instant.getTime() + linkLifetimeMs).toISOString(),
+  });
+
+  // Whatever still holds the address is recent, or arrived at this same moment. The
+  // unique column decides, so of two requests at once exactly one sends.
+  if (error?.code === "23505") return { ok: true, email };
   if (error) return { ok: false, reason: "send_failed" };
+
+  // By its own hash, so a newer request for the same address is never the one removed.
+  const withdraw = () => service.from("signup_requests").delete().eq("token_hash", token_hash);
+
+  // Counted again now that this one is in the count, as `takeInviteSlot` does, so requests
+  // arriving together can never pass the limit between them.
+  const withThisOne = await requestsInTheLastDay(service, instant);
+
+  if (withThisOne === null || withThisOne > signupDailyLimit) {
+    await withdraw();
+
+    return { ok: false, reason: "send_failed" };
+  }
 
   const link = `${origin}/signup/confirm?token=${token}`;
   const [outcome] = await sendEmails(
@@ -169,13 +214,32 @@ export async function requestSignUp(
   if (!outcome.ok) {
     console.warn(`A signup email was not sent: ${outcome.detail}`);
 
-    // By its own hash, so a newer request for the same address is never the one removed.
-    await service.from("signup_requests").delete().eq("token_hash", token_hash);
+    // Nothing was sent, so nothing is counted and the address may ask again at once.
+    await withdraw();
 
     return { ok: false, reason: "send_failed" };
   }
 
   return { ok: true, email };
+}
+
+/**
+ * How many requests the last 24 hours hold, or `null` when the database will not say —
+ * which the caller refuses on, because a limit that fails open is no limit.
+ *
+ * A request leaves this count when its link is followed to the end, because {@link signUp}
+ * deletes the row. Only somebody who reads that inbox can do that.
+ */
+async function requestsInTheLastDay(
+  service: ReturnType<typeof createServiceClient>,
+  instant: Date,
+): Promise<number | null> {
+  const { count, error } = await service
+    .from("signup_requests")
+    .select("id", { count: "exact", head: true })
+    .gt("created_at", new Date(instant.getTime() - dayMs).toISOString());
+
+  return error === null ? count : null;
 }
 
 /**

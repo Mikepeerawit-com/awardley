@@ -271,6 +271,21 @@ describe("row-level security", () => {
     expect(error).not.toBeNull();
   });
 
+  it("keeps the client's codes on an Item inside the org", async () => {
+    const theirs = await signedInAs(members.b.email);
+    const codes = { material_code: "ZX-1", client_request_number: "REQ-7" };
+    const item = { product_name: "Example caps", quantity: 5, unit: "box", ordinal: 0, ...codes };
+    const { data } = await theirs
+      .from("tender_items")
+      .insert({ ...item, org_id: orgs.b, tender_id: tenders.b })
+      .select("id")
+      .single();
+    const items = (await signedInAs(members.a.email)).from("tender_items");
+
+    expect((await items.select("material_code").eq("id", data!.id)).data).toEqual([]);
+    expect((await items.update({ material_code: "ZX-2" }).eq("id", data!.id).select()).data).toEqual([]);
+  });
+
   it("refuses to let a member move a row into another org", async () => {
     const client = await signedInAs(members.a.email);
 

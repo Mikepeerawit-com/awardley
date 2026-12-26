@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
+import { createTranslator } from "use-intl/core";
+import type en from "@/messages/en.json";
 
 import { defaultLocale, locales } from "@/i18n/config";
 import { themeChoices } from "@/lib/theme/config";
@@ -15,6 +17,7 @@ import { trialRefusals } from "@/lib/billing/trial";
 import { fxBufferStatuses } from "@/lib/org/fx-buffer";
 import { membershipDisableStatuses } from "@/lib/org/members";
 import { imageProblems } from "@/lib/images/images";
+import { lineProblems, listProblems } from "@/lib/item-list/lines";
 import { moneyDirections } from "@/lib/money/direction";
 import { matchTypes, quoteProblems } from "@/lib/quotes/quotes";
 import { tenderOutcomes } from "@/lib/tenders/outcome";
@@ -149,6 +152,29 @@ describe.each(locales)("%s wording", (locale) => {
     const missing = tenderProblems.filter((problem) => !flat.has(`tenders.error.${problem}`));
 
     expect(missing).toEqual([]);
+  });
+
+  it("has wording for everything that can be wrong with a client's list or a line of it", () => {
+    const missing = [
+      ...lineProblems.map((problem) => `tenders.list.problem.${problem}`),
+      ...listProblems.map((problem) => `tenders.list.unread.${problem}`),
+    ].filter((key) => !flat.has(key));
+
+    expect(missing).toEqual([]);
+  });
+
+  it.each([1, 18])("counts %i Items in words that fit the number", (count) => {
+    const t = createTranslator({
+      locale,
+      messages: messages(locale) as unknown as typeof en,
+      namespace: "tenders.list",
+    });
+    const items = locale !== "en" ? /产品项/ : count === 1 ? /\b1 item\b/ : /\b18 items\b/;
+
+    expect(t("found", { count })).toMatch(items);
+    expect(t("add", { count })).toMatch(items);
+    expect(t("added", { count })).toMatch(items);
+    expect(t("title", { name: "Gloves", count })).toMatch(items);
   });
 
   it("has wording for every reason an image can be refused", () => {

@@ -595,6 +595,27 @@ describe("rule 5: a non-zero errcode is not a send", () => {
 });
 
 describe("who a reminder @s", () => {
+  it("is the one Assignee who owes an answer, on the last of 500 Items", async () => {
+    const { id, itemIds } = await aTender({
+      internalQuoteDeadline: "2026-08-11",
+      clientSubmissionDeadline: "2026-08-20",
+      items: Array.from({ length: 500 }, (_unused, index) => `Example cap ${index}`),
+    });
+
+    await service
+      .from("tender_item_assignees")
+      .insert({ tender_item_id: itemIds[499], user_id: anong.id, org_id: orgId });
+
+    const robot = recordingRobot();
+
+    await sendDailyPosts(runInstant, { robot, email: recordingEmail() });
+
+    const reference = await referenceOf(id);
+    const message = mine(robot).find((sent) => sent.payload.text.content.includes(reference));
+
+    expect(message?.payload.text.mentioned_list).toEqual([anong.wecom]);
+  });
+
   it("mentions only Assignees who have entered no Quotes at all", async () => {
     // A reminder that pings the person who already rang round teaches the whole group to
     // mute the robot inside a month.

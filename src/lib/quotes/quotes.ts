@@ -1,6 +1,7 @@
 import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
+import { idsPerRequest, inBatches } from "@/lib/batches";
 import { isCalendarDate } from "@/lib/calendar-date";
 import { isConvertibleCurrency } from "@/lib/fx/currencies";
 import { freezeRate, type FrozenRate, type FxBoundary } from "@/lib/fx/rates";
@@ -721,6 +722,10 @@ export async function listQuotesByItem(
   itemIds: string[],
   store: SessionCookieStore,
 ): Promise<Map<string, Quote[]>> {
+  if (itemIds.length > idsPerRequest) {
+    return new Map(await inBatches(itemIds, (batch) => listQuotesByItem(batch, store)));
+  }
+
   const byItem = new Map<string, Quote[]>();
 
   if (itemIds.length === 0) return byItem;
@@ -764,9 +769,16 @@ export async function listItemSourcing(
     .eq("tender_id", tenderId);
 
   const itemIds = (items ?? []).map((item) => item.id);
-  const sourcing = new Map<string, ItemSourcing>();
 
-  if (itemIds.length === 0) return sourcing;
+  return new Map(await inBatches(itemIds, (batch) => sourcingOf(batch, store)));
+}
+
+async function sourcingOf(
+  itemIds: string[],
+  store: SessionCookieStore,
+): Promise<Map<string, ItemSourcing>> {
+  const supabase = createSessionClient(store);
+  const sourcing = new Map<string, ItemSourcing>();
 
   const entry = (itemId: string): ItemSourcing => {
     const existing = sourcing.get(itemId) ?? { quoteCount: 0, noSupplierFound: [] };
@@ -851,6 +863,10 @@ export async function countItemSourcing(
   itemIds: string[],
   store: SessionCookieStore,
 ): Promise<Map<string, ItemSourcingCount>> {
+  if (itemIds.length > idsPerRequest) {
+    return new Map(await inBatches(itemIds, (batch) => countItemSourcing(batch, store)));
+  }
+
   const counts = new Map<string, ItemSourcingCount>();
 
   if (itemIds.length === 0) return counts;
@@ -904,6 +920,10 @@ export async function answeredBy(
   userId: string,
   store: SessionCookieStore,
 ): Promise<Set<string>> {
+  if (itemIds.length > idsPerRequest) {
+    return new Set(await inBatches(itemIds, (batch) => answeredBy(batch, userId, store)));
+  }
+
   if (itemIds.length === 0) return new Set();
 
   const supabase = createSessionClient(store);

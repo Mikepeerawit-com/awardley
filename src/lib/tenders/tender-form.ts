@@ -1,3 +1,5 @@
+import { fieldNames, parseQuantity, type LineFields } from "@/lib/item-list/lines";
+
 import type { TenderFields, TenderItemFields, TenderProblem } from "./tenders";
 
 /**
@@ -12,12 +14,7 @@ import type { TenderFields, TenderItemFields, TenderProblem } from "./tenders";
  * whose quantity was left blank would return pre-filled with a zero the user never typed.
  */
 
-export type SubmittedItem = {
-  productName: string;
-  description: string;
-  quantity: string;
-  unit: string;
-};
+export type SubmittedItem = LineFields;
 
 /** The Tender's own fields, as posted. Every one is a string, `expectedDecisionDate` included. */
 export type SubmittedTender = {
@@ -42,6 +39,10 @@ export type TenderFormState = {
    * the next Item.
    */
   submitted?: Submitted;
+  /** With `code_on_tender`: the codes that were taken, so the screen can mark their lines. */
+  takenCodes?: string[];
+  /** How many Items a list added. The only success that has something to say. */
+  added?: number;
 };
 
 /** The refusal, and the form as the user left it. */
@@ -58,6 +59,8 @@ export function submittedItems(formData: FormData): SubmittedItem[] {
     description: at(formData, "itemDescription", index),
     quantity: at(formData, "itemQuantity", index),
     unit: at(formData, "itemUnit", index),
+    materialCode: at(formData, "itemMaterialCode", index),
+    clientRequestNumber: at(formData, "itemClientRequestNumber", index),
   }));
 }
 
@@ -88,6 +91,8 @@ export function itemAsSubmitted(item: TenderItemFields): SubmittedItem {
     description: item.description ?? "",
     quantity: String(item.quantity),
     unit: item.unit,
+    materialCode: item.materialCode ?? "",
+    clientRequestNumber: item.clientRequestNumber ?? "",
   };
 }
 
@@ -103,6 +108,44 @@ export function tenderAsSubmitted(tender: TenderFields): SubmittedTender {
     ownerUserId: tender.ownerUserId,
     notes: tender.notes ?? "",
   };
+}
+
+/** The one field a confirmed list is posted in. 500 rows of six inputs is not a form. */
+export const listField = "itemList";
+
+/**
+ * The confirmed lines, or null when what was posted is not a list of them.
+ *
+ * A Server Action is a public endpoint, so every field has to be there and be text. A
+ * quantity that cannot be read becomes `NaN`, which the domain refuses.
+ */
+export function postedList(formData: FormData): TenderItemFields[] | null {
+  let posted: unknown;
+
+  try {
+    posted = JSON.parse(String(formData.get(listField) ?? ""));
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(posted) || !posted.every(isLine)) return null;
+
+  return posted.map((line) => ({
+    productName: line.productName.trim(),
+    description: line.description.trim() || null,
+    quantity: parseQuantity(line.quantity) ?? Number.NaN,
+    unit: line.unit.trim(),
+    materialCode: line.materialCode.trim() || null,
+    clientRequestNumber: line.clientRequestNumber.trim() || null,
+  }));
+}
+
+function isLine(value: unknown): value is LineFields {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    fieldNames.every((name) => typeof (value as Record<string, unknown>)[name] === "string")
+  );
 }
 
 function text(formData: FormData, name: string): string {

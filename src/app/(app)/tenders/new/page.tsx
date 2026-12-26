@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
@@ -7,7 +7,10 @@ import { Measure } from "@/components/ui/screen-body";
 import { ScreenHeader } from "@/components/ui/screen-header";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { currentUser } from "@/lib/auth/session";
+import { todayIn } from "@/lib/calendar-date";
 import { listMembers, ownerOptions } from "@/lib/org/members";
+import { getOrgSettings } from "@/lib/org/org";
+import { runInstantFromHeaders } from "@/lib/run-instant";
 
 export default async function NewTenderPage() {
   const store = await cookies();
@@ -16,7 +19,8 @@ export default async function NewTenderPage() {
   if (!user) redirect("/login");
 
   const t = await getTranslations("tenders");
-  const members = await listMembers(store);
+  const [members, settings] = await Promise.all([listMembers(store), getOrgSettings(store)]);
+  const today = todayIn(settings.timezone, runInstantFromHeaders(await headers()));
 
   return (
     <Screen>
@@ -28,7 +32,11 @@ export default async function NewTenderPage() {
           client's email open — and stays changeable in the same breath. */}
       {/* Nothing is owned yet, so there is no former Owner to keep. */}
       <Measure>
-        <NewTenderForm members={ownerOptions(members, null)} defaultOwnerId={user.id} />
+        <NewTenderForm
+          members={ownerOptions(members, null)}
+          defaultOwnerId={user.id}
+          today={today}
+        />
       </Measure>
     </Screen>
   );

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
+import { listLimits } from "@/lib/item-list/lines";
 import { createQuote, type QuoteFields } from "@/lib/quotes/quotes";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import {
@@ -287,6 +288,41 @@ describe("reading the whole Tender at once", () => {
       unit: "box of 50",
     });
   });
+});
+
+it("still finds the Quotes at the far end of 500 Items", async () => {
+  // Asked for in one URL, so many Items are refused, and the sheet draws without a Quote.
+  const store = await signedInAs(owner.email);
+  const count = listLimits.lines;
+  const aCap = { productName: "Example cap", description: null, quantity: 5, unit: "box of 50" };
+  const created = await createTender(
+    {
+      clientName: "Example Clinic",
+      title: "A long list",
+      dateReceived: "2026-08-01",
+      internalQuoteDeadline: "2026-08-20",
+      clientSubmissionDeadline: "2026-08-28",
+      expectedDecisionDate: null,
+      ownerUserId: owner.id,
+      notes: null,
+      items: Array.from({ length: count }, () => aCap),
+    },
+    store,
+  );
+
+  if (!created.ok) throw new Error(created.reason);
+
+  const last = (await getTender(created.tenderId, store))!.items[count - 1].id;
+
+  await addAssignee({ tenderItemId: last, userId: owner.id }, store);
+  await createQuote(aQuote({ tenderItemId: last }), store);
+
+  const { items } = await getComparisonSheet(created.tenderId, store);
+
+  expect(items[count - 1].quotes).toHaveLength(1);
+  expect(items[count - 1].sourcing.quoteCount).toBe(1);
+
+  await service.from("tenders").delete().eq("id", created.tenderId);
 });
 
 describe("selecting the winning Quote", () => {

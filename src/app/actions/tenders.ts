@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 
 import {
+  postedList,
   refused,
   submittedItems,
   submittedTender,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/tenders/tender-form";
 import {
   addAssignee,
-  addTenderItem,
+  addTenderItems,
   createTender,
   recordSubmission,
   removeAssignee,
@@ -33,7 +34,7 @@ import {
  * everything under `@/lib/tenders` is reachable from a test without a Next request
  * context — the same shape as the auth actions and as ADR-0010's run instant.
  *
- * Every refusal carries back what was typed. React resets an uncontrolled form on every
+ * Every refusal of a plain form carries back what was typed. React resets an uncontrolled form on every
  * function-action submit, refused ones included, restoring each input from its
  * `defaultValue` — so a refusal that returns only a reason is a refusal that empties the
  * form it is complaining about.
@@ -45,19 +46,18 @@ export async function createTenderAction(
   _previous: TenderFormState,
   formData: FormData,
 ): Promise<TenderFormState> {
+  const items = postedList(formData);
+
+  if (items === null) return refused("failed", {});
+
   const result = await createTender(
-    { ...tenderFields(formData), items: itemsFrom(formData) },
+    { ...tenderFields(formData), items },
     await cookies(),
   );
 
-  if (!result.ok) {
-    // The whole screen, not just the reason: a refused create otherwise takes the
-    // client, the title, three dates and every Item row down with it.
-    return refused(result.reason, {
-      tender: submittedTender(formData),
-      items: submittedItems(formData),
-    });
-  }
+  // The reason alone. The record screen holds everything typed on it itself — the list
+  // came out of a file or a paste, and there is no form reset for it to survive.
+  if (!result.ok) return refused(result.reason, {});
 
   revalidatePath("/tenders");
 
@@ -84,20 +84,21 @@ export async function updateTenderAction(
   redirect(`/tenders/${tenderId}`);
 }
 
-export async function addTenderItemAction(
+/** The list box on a Tender that already exists. Every line of it is saved, or none. */
+export async function addTenderItemsAction(
   _previous: TenderFormState,
   formData: FormData,
 ): Promise<TenderFormState> {
-  const result = await addTenderItem(
-    { tenderId: text(formData, "tenderId"), ...itemAt(formData, 0) },
-    await cookies(),
-  );
+  const tenderId = text(formData, "tenderId");
+  const items = postedList(formData);
 
-  // On success nothing is carried back, and the reset React performs anyway is what
-  // leaves the panel blank for the next Item.
-  return afterTenderWrite(result, text(formData, "tenderId"), {
-    items: submittedItems(formData),
-  });
+  if (items === null) return refused("failed", {});
+
+  const result = await addTenderItems({ tenderId, items }, await cookies());
+
+  if (!result.ok) return { ...refused(result.reason, {}), takenCodes: result.codes };
+
+  return { ...afterTenderWrite(result, tenderId), added: result.added };
 }
 
 export async function updateTenderItemAction(
@@ -249,22 +250,7 @@ function tenderFields(formData: FormData): TenderFields {
   };
 }
 
-/**
- * The Item rows, read as four parallel lists.
- *
- * A form posts repeated fields in document order, so the nth `itemProductName` belongs
- * with the nth `itemQuantity`. A row where the user typed nothing at all is the blank
- * row the form always offers and is dropped; a row where they typed *something* is
- * kept, so a half-filled row comes back as `incomplete` rather than vanishing.
- */
-function itemsFrom(formData: FormData): TenderItemFields[] {
-  const count = formData.getAll("itemProductName").length;
-
-  return Array.from({ length: count }, (_unused, index) => index)
-    .filter((index) => !isBlankRow(formData, index))
-    .map((index) => itemAt(formData, index));
-}
-
+/** One Item's own form, as it was posted. */
 function itemAt(formData: FormData, index: number): TenderItemFields {
   return {
     productName: at(formData, "itemProductName", index),
@@ -273,13 +259,9 @@ function itemAt(formData: FormData, index: number): TenderItemFields {
     // cannot be turned into what the line is worth.
     quantity: Number(at(formData, "itemQuantity", index)),
     unit: at(formData, "itemUnit", index),
+    materialCode: at(formData, "itemMaterialCode", index) || null,
+    clientRequestNumber: at(formData, "itemClientRequestNumber", index) || null,
   };
-}
-
-function isBlankRow(formData: FormData, index: number): boolean {
-  return ["itemProductName", "itemDescription", "itemQuantity", "itemUnit"].every(
-    (name) => at(formData, name, index) === "",
-  );
 }
 
 function at(formData: FormData, name: string, index: number): string {

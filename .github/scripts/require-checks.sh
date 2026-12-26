@@ -27,10 +27,12 @@ force=false
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 
 # The names the rule matches. `verify` is the job in ci.yml; "Preview schema" is the
-# STATUS_CONTEXT posted by preview-schema.yml. Renaming either without renaming it here
-# converts a blocking check into an absent one — silence again.
+# STATUS_CONTEXT posted by preview-schema.yml; "Live migrations" is the one posted by
+# live-migrations.yml. Renaming any of them without renaming it here converts a blocking
+# check into an absent one — silence again.
 ci_check="verify"
 preview_check="Preview schema"
+live_check="Live migrations"
 
 secrets=$(gh secret list --repo "$repo" --json name --jq '.[].name')
 
@@ -50,14 +52,14 @@ if ! printf '%s\n' "$secrets" | grep -qx VERCEL_AUTOMATION_BYPASS_SECRET; then
 fi
 
 payload=$(
-  jq -n --arg ci "$ci_check" --arg preview "$preview_check" '{
+  jq -n --arg ci "$ci_check" --arg preview "$preview_check" --arg live "$live_check" '{
     name: "main",
     target: "branch",
     enforcement: "active",
     conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
     rules: [
-      # Only what #44 asked for: the two status checks, plus the pull_request rule they
-      # need in order to apply at all. Deletion and force-push protection would be
+      # Only what #44 and ADR-0043 asked for: the status checks, plus the pull_request
+      # rule they need in order to apply at all. Deletion and force-push protection would be
       # reasonable and are deliberately not here — they are a different decision.
       #
       # Zero approvals: this is a solo repo, and the point is not review but that changes
@@ -72,11 +74,11 @@ payload=$(
       } },
       { type: "required_status_checks", parameters: {
           # Deliberately not strict. "Up to date with main" is about base drift; these
-          # two checks are about the shared database and the migrations this branch adds,
-          # and a stale base does not make either answer wrong. Strict would add a rebase
-          # to every merge to buy nothing.
+          # checks are about the two databases and the migrations this branch adds, and a
+          # stale base does not make any answer wrong. Strict would add a rebase to every
+          # merge to buy nothing.
           strict_required_status_checks_policy: false,
-          required_status_checks: [ { context: $ci }, { context: $preview } ]
+          required_status_checks: [ { context: $ci }, { context: $preview }, { context: $live } ]
       } }
     ]
   }'
@@ -95,6 +97,6 @@ else
 fi
 
 echo
-echo "main now requires '${ci_check}' and '${preview_check}' to pass, on a pull request."
-echo "Confirm it can fail: open a pull request adding a migration without pushing it,"
-echo "and watch '${preview_check}' go red rather than absent."
+echo "main now requires '${ci_check}', '${preview_check}' and '${live_check}' to pass, on a pull request."
+echo "Confirm they can fail: open a pull request adding a migration without pushing it"
+echo "anywhere, and watch '${preview_check}' and '${live_check}' go red rather than absent."

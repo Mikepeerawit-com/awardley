@@ -153,6 +153,7 @@ export async function rescheduleReminders(
     const { error: deliveriesError } = await createServiceClient()
       .from("reminder_deliveries")
       .delete()
+      .eq("org_id", orgId)
       .in("reminder_id", redated);
 
     if (deliveriesError !== null) return false;

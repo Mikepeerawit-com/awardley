@@ -265,7 +265,7 @@ if curl -fsS --max-time 15 "$APP/api/health" 2>/dev/null | head -c 500; then
   printf '\n\n'
   say "That is the live health body. Two things to read in it:"
   step "\"status\": it must say ok. If it does not, stop and fix that first."
-  step "\"appOrigin\": it must report an origin, not a fault."
+  step "\"appOrigin\": it must say \"configured\": true."
   note "  A deployment with no APP_ORIGIN sends reminders that carry no link —"
   note "  and the link is what stage 2 taps. no-app-origin is its own health"
   note "  status for exactly this reason (#59, ADR-0016)."

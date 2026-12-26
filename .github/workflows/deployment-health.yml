@@ -6,9 +6,10 @@ name: Deployment health
 # was written for ran for three weeks not because the answer was unavailable but because
 # nobody opened the URL — so the probe needs something that opens it without being asked.
 #
-# This is the *after* half. `preview-schema.yml` is the before half, asking the same
-# question of a pull request's preview so the missing `supabase db push` is caught ahead
-# of the merge rather than after it (#44). The reading of the answer is shared: both call
+# This is the *after* half. `live-migrations.yml` is the before half: it catches a missing
+# `supabase db push` to the live project ahead of the merge rather than after it.
+# `preview-schema.yml` asks this same question of a pull request's preview, about the
+# preview database (ADR-0043), and shares the reading of the answer: both call
 # `.github/scripts/probe-health.sh`, because two copies of a five-way diagnosis drift, and
 # the copy that drifts is the one that stops being able to fail.
 

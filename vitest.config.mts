@@ -32,7 +32,7 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  * shell, and ADR-0016 says a check is only reviewed by breaking what it watches. These
  * run the real script against a real local HTTP server answering each health body shape.
  * They need no database and no browser, so they are their own project rather than a
- * reason to start Supabase.
+ * reason to start Supabase. `scripts/*.test.ts` sits with them for the same reason.
  *
  * **`.layout.test.tsx` — a real browser.** ADR-0009's failure bar, that nothing scrolls
  * sideways at 390×844. jsdom has no layout engine and reports every `scrollWidth` as `0`,
@@ -105,7 +105,7 @@ export default defineConfig({
         test: {
           name: "scripts",
           environment: "node",
-          include: [".github/scripts/**/*.test.ts"],
+          include: [".github/scripts/**/*.test.ts", "scripts/**/*.test.ts"],
         },
       },
       {

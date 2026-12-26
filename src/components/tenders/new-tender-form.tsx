@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { createTenderAction, type TenderFormState } from "@/app/actions/tenders";
 import { ItemListBox } from "@/components/tenders/item-list-box";
+import { SaveLabel } from "@/components/tenders/save-label";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
 import { useItemList } from "@/components/tenders/use-item-list";
 import { useListSave } from "@/components/tenders/use-list-save";
@@ -194,20 +195,9 @@ export function NewTenderForm({
               type="submit"
               disabled={isPending || waiting !== null}
               aria-describedby={waiting === null ? undefined : "new-tender-waiting"}
-              className="inline-grid h-11 place-items-center"
+              className="h-11"
             >
-              <span className="col-start-1 row-start-1">
-                {isPending ? t("form.saving") : t("form.create")}
-              </span>
-              {/* Holds the wider of the two labels in CSS alone so the button never
-                  shrinks or pushes Cancel when switching to "Saving…", and textContent
-                  still reads only the active wording. */}
-              <span
-                aria-hidden="true"
-                data-idle={t("form.create")}
-                data-pending={t("form.saving")}
-                className="invisible col-start-1 row-start-1 h-0 overflow-hidden select-none before:block before:content-[attr(data-idle)] after:block after:content-[attr(data-pending)]"
-              />
+              <SaveLabel idle={t("form.create")} isPending={isPending} />
             </Button>
           )}
           <Button

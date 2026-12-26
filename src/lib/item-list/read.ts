@@ -519,72 +519,22 @@ function finished(
  * line break or a quote is wrapped in quotes, with its own quotes doubled.
  */
 function splitTabbed(text: string): string[][] {
+  // The quotes count only when they close at the end of the cell: a hand-typed
+  // `"M" gloves` is not a quoted cell and is taken as it stands.
+  const cell = /"([^"]*(?:""[^"]*)*)"(?=[\t\n]|$)|[^\t\n]*/y;
   const rows: string[][] = [[]];
-  let cell = "";
-  let at = 0;
 
-  while (at < text.length) {
-    if (cell === "" && text[at] === '"') {
-      const end = closingQuote(text, at);
+  for (let at = 0; ; at += 1) {
+    cell.lastIndex = at;
 
-      // A cell that merely starts with a quote mark — 2" tape is written `"2"" tape"`,
-      // but a hand-typed `"M" gloves` is not quoted and is taken as it stands.
-      if (end !== -1) {
-        cell = text.slice(at + 1, end).replace(/""/g, '"');
-        at = end + 1;
-        if (at < text.length && text[at] === "\t") {
-          rows[rows.length - 1].push(cell);
-          cell = "";
-          at += 1;
-          // A tab at the very end still opens one more, empty, cell — which is nothing.
-          continue;
-        }
-        if (at < text.length) {
-          rows[rows.length - 1].push(cell);
-          rows.push([]);
-          cell = "";
-          at += 1;
-        }
-        continue;
-      }
-    }
+    const [written, quoted] = cell.exec(text) ?? [""];
 
-    const char = text[at];
+    rows[rows.length - 1].push(quoted === undefined ? written : quoted.replace(/""/g, '"'));
+    at += written.length;
 
-    if (char === "\t") {
-      rows[rows.length - 1].push(cell);
-      cell = "";
-    } else if (char === "\n") {
-      rows[rows.length - 1].push(cell);
-      rows.push([]);
-      cell = "";
-    } else {
-      cell += char;
-    }
-
-    at += 1;
+    if (at >= text.length) return rows;
+    if (text[at] === "\n") rows.push([]);
   }
-
-  rows[rows.length - 1].push(cell);
-
-  return rows;
-}
-
-/** Where a quoted cell ends, or -1 if this one was never quoted. */
-function closingQuote(text: string, open: number): number {
-  let at = open + 1;
-
-  while (at < text.length) {
-    if (text[at] !== '"') at += 1;
-    else if (text[at + 1] === '"') at += 2;
-    else {
-      const next = text[at + 1];
-
-      return next === undefined || next === "\t" || next === "\n" ? at : -1;
-    }
-  }
-
-  return -1;
 }
 
 /** One line, one space between words, nothing invisible. */

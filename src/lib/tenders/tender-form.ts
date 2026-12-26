@@ -14,14 +14,7 @@ import type { TenderFields, TenderItemFields, TenderProblem } from "./tenders";
  * whose quantity was left blank would return pre-filled with a zero the user never typed.
  */
 
-export type SubmittedItem = {
-  productName: string;
-  description: string;
-  quantity: string;
-  unit: string;
-  materialCode: string;
-  clientRequestNumber: string;
-};
+export type SubmittedItem = LineFields;
 
 /** The Tender's own fields, as posted. Every one is a string, `expectedDecisionDate` included. */
 export type SubmittedTender = {
@@ -117,7 +110,7 @@ export function tenderAsSubmitted(tender: TenderFields): SubmittedTender {
   };
 }
 
-/** The one field a confirmed list is posted in. 500 rows of six inputs is not a form. */
+/** The one field a confirmed list is posted in. 150 rows of six inputs is not a form. */
 export const listField = "itemList";
 
 /**

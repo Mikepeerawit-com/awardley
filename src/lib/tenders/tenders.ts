@@ -9,7 +9,6 @@ import {
   fieldLimits,
   isStorableQuantity,
   listLimits,
-  type LineFields,
 } from "@/lib/item-list/lines";
 import { getOrgSettings } from "@/lib/org/org";
 import { rescheduleReminders, scheduleReminders } from "@/lib/reminders/reminders";
@@ -21,6 +20,7 @@ import {
 import { capReached } from "@/lib/plan/plan";
 import { isItemOutcome, tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
 import { announceOutcome, type OutboundBoundary } from "./outcome-news";
+import { itemAsSubmitted } from "./tender-form";
 
 /**
  * Recording a Tender, its Items, and who is working it.
@@ -89,7 +89,7 @@ export type TenderResult<T = Record<never, never>> =
       reason: TenderProblem;
       /**
        * With `code_on_tender`: the material codes that were already there. A colleague can
-       * add the same list while this one is on screen, and "one of these 200 lines" is not
+       * add the same list while this one is on screen, and "one of these lines" is not
        * a refusal anybody can act on.
        */
       codes?: string[];
@@ -357,15 +357,6 @@ export async function updateTender(
 }
 
 /**
- * How many Items one Tender may come to hold, over however many lists.
- *
- * Every read of a Tender asks for its Items in one go, and the database answers with a
- * thousand rows at most (`max_rows`). The thousand and first Item would be saved and then
- * missing from every screen.
- */
-export const itemsPerTender = 1000;
-
-/**
  * Add a client's list to a Tender that already exists — all of it, or none.
  *
  * Adding Items opens no Tender, so no plan cap is asked (ADR-0040). They arrive with
@@ -404,7 +395,7 @@ export async function addTenderItems(
   // list goes.
   if (existing === null) return { ok: false, reason: "failed" };
 
-  if (existing.length + items.length > itemsPerTender) {
+  if (existing.length + items.length > listLimits.lines) {
     return { ok: false, reason: "too_many_items" };
   }
 
@@ -1072,7 +1063,7 @@ function listProblem(items: TenderItemFields[]): TenderProblem | null {
     if (problem) return problem;
   }
 
-  const lines = items.map(asLine);
+  const lines = items.map(itemAsSubmitted);
 
   if (charactersIn(lines) > listLimits.characters) return "too_long";
 
@@ -1081,17 +1072,6 @@ function listProblem(items: TenderItemFields[]): TenderProblem | null {
   if (problems.has("too_long")) return "too_long";
 
   return problems.has("repeated_line") ? "repeated_item" : null;
-}
-
-function asLine(item: TenderItemFields): LineFields {
-  return {
-    productName: item.productName,
-    description: item.description ?? "",
-    quantity: String(item.quantity),
-    unit: item.unit,
-    materialCode: item.materialCode ?? "",
-    clientRequestNumber: item.clientRequestNumber ?? "",
-  };
 }
 
 function itemProblem(item: TenderItemFields): TenderProblem | null {

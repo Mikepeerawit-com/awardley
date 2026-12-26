@@ -716,37 +716,21 @@ describe("a list of Items", () => {
     ]);
   });
 
-  it("saves 500 at once, in the client's order, after what was there", async () => {
-    const tenderId = await aTender({
-      items: [{ productName: "First", description: null, quantity: 1, unit: "box" }],
+  it("fills a Tender to 150, in the client's order, and refuses one more", async () => {
+    const tenderId = await aTender({ items: [{ ...cap(500), productName: "First" }] });
+    const store = await signedInAs(owner.email);
+    const tooMany = { ok: false, reason: "too_many_items" };
+
+    expect(await addTenderItems({ tenderId, items: caps(150) }, store)).toEqual(tooMany);
+    expect(await addTenderItems({ tenderId, items: caps(149) }, store)).toEqual({
+      ok: true,
+      added: 149,
     });
-
-    expect(
-      await addTenderItems({ tenderId, items: caps(500) }, await signedInAs(owner.email)),
-    ).toEqual({ ok: true, added: 500 });
-
     expect((await itemsOf(tenderId)).map((item) => item.productName)).toEqual([
       "First",
-      ...caps(500).map((item) => item.productName),
+      ...caps(149).map((item) => item.productName),
     ]);
-  });
-
-  it("refuses 501, and a Tender that would come to more than it can show", async () => {
-    const store = await signedInAs(owner.email);
-    const tenderId = await aTender({ items: caps(500) });
-    const more = caps(500).map((item) => ({ ...item, materialCode: null }));
-
-    expect(await addTenderItems({ tenderId, items: caps(501) }, store)).toEqual({
-      ok: false,
-      reason: "too_many_items",
-    });
-    expect(await addTenderItems({ tenderId, items: more }, store)).toMatchObject({ ok: true });
-    // The whole thousand comes back: the read behind every screen still holds them.
-    expect(await itemsOf(tenderId)).toHaveLength(1000);
-    expect(await addTenderItems({ tenderId, items: more.slice(0, 1) }, store)).toEqual({
-      ok: false,
-      reason: "too_many_items",
-    });
+    expect(await createTender(tenderInput({ items: caps(151) }), store)).toEqual(tooMany);
   });
 
   it.each([

@@ -414,16 +414,20 @@ describe("what is not a list", () => {
     expect(readText("Product\tQty\tUnit")).toEqual({ ok: false, problem: "nothing_found" });
   });
 
-  it("takes 500 lines and not 501, and never a part of them", () => {
+  it("takes a hand-typed quote mark for what it is", () => {
+    expect(read('"M" gloves\t5\tbox').lines).toMatchObject([{ productName: '"M" gloves' }]);
+  });
+
+  it("takes 150 lines and not 151, and never a part of them", () => {
     const lines = (count: number) =>
       Array.from({ length: count }, (_unused, index) => `Cap ${"a".repeat((index % 5) + 1)}, 5 boxes`).join("\n");
 
-    expect(read(lines(listLimits.lines)).lines).toHaveLength(500);
+    expect(read(lines(listLimits.lines)).lines).toHaveLength(150);
     expect(readText(lines(listLimits.lines + 1))).toEqual({ ok: false, problem: "too_many_lines" });
   });
 
   it("refuses a list too long to post in one go", () => {
-    const text = Array.from({ length: 200 }, () => `${"长".repeat(1100)}, 5盒`).join("\n");
+    const text = Array.from({ length: 150 }, () => `${"长".repeat(1400)}, 5盒`).join("\n");
 
     expect(readText(text)).toEqual({ ok: false, problem: "list_too_long" });
   });

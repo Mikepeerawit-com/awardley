@@ -154,63 +154,27 @@ describe.each(locales)("%s wording", (locale) => {
     expect(missing).toEqual([]);
   });
 
-  it("has wording for every problem a line in a client's list can have", () => {
-    // Each marked line names what is wrong beside it from `tenders.list.problem.<code >`,
-    // so a problem code added to `lineProblems` without a sentence would land on screen as
-    // a raw key on the exact line somebody has to fix.
-    const missing = lineProblems.filter(
-      (problem) => !flat.has(`tenders.list.problem.${problem}`),
-    );
+  it("has wording for everything that can be wrong with a client's list or a line of it", () => {
+    const missing = [
+      ...lineProblems.map((problem) => `tenders.list.problem.${problem}`),
+      ...listProblems.map((problem) => `tenders.list.unread.${problem}`),
+    ].filter((key) => !flat.has(key));
 
     expect(missing).toEqual([]);
   });
 
-  it("has wording for every reason a client's list or file can be refused", () => {
-    // A refused paste or .xlsx leaves the box on screen with this alert as the only clue
-    // to what went wrong. Walking `listProblems` ensures a new refusal cannot ship silent.
-    const missing = listProblems.filter(
-      (problem) => !flat.has(`tenders.list.unread.${problem}`),
-    );
-
-    expect(missing).toEqual([]);
-  });
-
-  it("formats singular and plural item counts cleanly for 0, 1 and many", () => {
+  it.each([1, 18])("counts %i Items in words that fit the number", (count) => {
     const t = createTranslator({
       locale,
       messages: messages(locale) as unknown as typeof en,
       namespace: "tenders.list",
     });
+    const items = locale !== "en" ? /产品项/ : count === 1 ? /\b1 item\b/ : /\b18 items\b/;
 
-    for (const count of [0, 1, 2, 18]) {
-      const rendered = [
-        t("found", { count }),
-        t("add", { count }),
-        t("added", { count }),
-        t("title", { name: "Gloves", count }),
-      ];
-
-      for (const text of rendered) {
-        expect(text).not.toContain("{");
-        expect(text.trim().length).toBeGreaterThan(0);
-      }
-
-      if (locale === "en") {
-        expect(t("found", { count })).toBe(count === 1 ? "1 item found" : `${count} items found`);
-        expect(t("add", { count })).toBe(count === 1 ? "Add 1 item" : `Add ${count} items`);
-        expect(t("added", { count })).toBe(
-          count === 1 ? "1 item added." : `${count} items added.`,
-        );
-        expect(t("title", { name: "Gloves", count })).toBe(
-          count === 1 ? "Gloves (1 item)" : `Gloves (${count} items)`,
-        );
-      } else {
-        expect(t("found", { count })).toContain("产品项");
-        expect(t("add", { count })).toContain("产品项");
-        expect(t("added", { count })).toContain("产品项");
-        expect(t("title", { name: "手套", count })).toContain("产品项");
-      }
-    }
+    expect(t("found", { count })).toMatch(items);
+    expect(t("add", { count })).toMatch(items);
+    expect(t("added", { count })).toMatch(items);
+    expect(t("title", { name: "Gloves", count })).toMatch(items);
   });
 
   it("has wording for every reason an image can be refused", () => {

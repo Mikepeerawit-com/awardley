@@ -90,25 +90,17 @@ export function TenderItemInputs({
       {/* The client's own two codes, both optional. `items-end` because the longer label
           takes two lines at 390px and the inputs still belong on one. */}
       <div className="grid grid-cols-2 items-end gap-field">
-        <div className="flex min-w-0 flex-col gap-label">
-          <Label htmlFor={`${domId}-materialCode`}>{t("materialCode")}</Label>
-          <Input
-            id={`${domId}-materialCode`}
-            name="itemMaterialCode"
-            defaultValue={defaults?.materialCode}
-            className="h-11"
-          />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-label">
-          <Label htmlFor={`${domId}-clientRequestNumber`}>{t("clientRequestNumber")}</Label>
-          <Input
-            id={`${domId}-clientRequestNumber`}
-            name="itemClientRequestNumber"
-            defaultValue={defaults?.clientRequestNumber}
-            className="h-11"
-          />
-        </div>
+        {(["materialCode", "clientRequestNumber"] as const).map((code) => (
+          <div key={code} className="flex min-w-0 flex-col gap-label">
+            <Label htmlFor={`${domId}-${code}`}>{t(code)}</Label>
+            <Input
+              id={`${domId}-${code}`}
+              name={code === "materialCode" ? "itemMaterialCode" : "itemClientRequestNumber"}
+              defaultValue={defaults?.[code]}
+              className="h-11"
+            />
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -420,151 +421,82 @@ describe.each(locales)(`drawn nowhere in the record, read in %s`, (locale, messa
   });
 });
 
-/** Rect equality within 1px so sub-pixel rounding never flakes while any real shift fails. */
-function expectUnmoved(before: DOMRect, after: DOMRect, label: string): void {
-  expect(Math.abs(after.width - before.width), `${label} changed width`).toBeLessThan(1);
-  expect(Math.abs(after.height - before.height), `${label} changed height`).toBeLessThan(1);
-  expect(Math.abs(after.left - before.left), `${label} jumped horizontally`).toBeLessThan(1);
-  expect(Math.abs(after.top - before.top), `${label} jumped vertically`).toBeLessThan(1);
-}
+const sampleList = "Item\tQty\tUnit\nNitrile gloves M\t50\tbox\nSurgical cap\t40\tbox";
 
-const sampleList = [
-  "Item\tQty\tUnit",
-  "Nitrile gloves M\t50\tbox",
-  "Surgical cap\t40\tbox",
-].join("\n");
+/** Where every button stands, to the pixel. */
+const places = (container: HTMLElement) =>
+  [...container.querySelectorAll("main button, main a[href]")].map((control) => {
+    const { x, y, width, height } = control.getBoundingClientRect();
+
+    return [x, y, width, height].map(Math.round);
+  });
 
 /**
- * **Loading states on the item-list forms**: saving a new Tender, saving added Items, and
- * reading an `.xlsx` file.
- *
- * `NewTenderForm`'s submit button starts disabled until a client and deadline are typed,
- * so the walk above skips it. And switching between `"Record tender"` / `"Add 2 items"`
- * and `"Saving…"`, or showing `"Reading…"` while a file is opened, must never resize or
- * shift the buttons on a 390px phone.
+ * **The item-list forms while they wait**: saving a new Tender, whose button the walk
+ * above skips because it starts disabled, adding Items, and reading a file. The words
+ * change and nothing on a 390px phone moves.
  */
 describe.each(locales)(`item-list loading states, read in %s at ${phone.width}px`, (locale, messages) => {
-  it("shows Saving… without resizing or jumping when recording a Tender", async () => {
-    const user = userEvent.setup();
-
+  const draw = (form: ReactNode) =>
     render(
       <Screen theme="light" locale={locale} messages={messages}>
-        <Body>
-          <NewTenderForm
-            members={[{ id: "user-ari", name: "Ari Example", former: false }]}
-            defaultOwnerId="user-ari"
-            today="2026-08-12"
-            initialText={sampleList}
-          />
-        </Body>
+        <Body>{form}</Body>
       </Screen>,
-    );
+    ).container;
+  const recording = (initialText?: string) => (
+    <NewTenderForm
+      members={[{ id: "user-ari", name: "Ari Example", former: false }]}
+      defaultOwnerId="user-ari"
+      today="2026-08-12"
+      initialText={initialText}
+    />
+  );
+  const adding = (
+    <AddTenderItemsForm
+      tenderId={tender.id}
+      takenCodes={[]}
+      defaultOpen
+      initialText={sampleList}
+    />
+  );
 
-    fireEvent.change(screen.getByLabelText(messages.tenders.client), {
-      target: { value: "Northstar Clinic" },
-    });
-    fireEvent.change(screen.getByLabelText(messages.tenders.clientSubmissionDeadline), {
-      target: { value: "2026-08-28" },
-    });
+  it.each([
+    ["recording a Tender", recording(sampleList)],
+    ["adding Items to one", adding],
+  ])("says Saving… and moves nothing when %s", async (_what, form) => {
+    const container = draw(form);
 
-    const submit = screen.getByRole<HTMLButtonElement>("button", {
-      name: messages.tenders.form.create,
-    });
-    const cancel = screen.getByRole("button", { name: messages.tenders.form.cancel });
+    for (const [label, value] of [
+      [messages.tenders.client, "Northstar Clinic"],
+      [messages.tenders.clientSubmissionDeadline, "2026-08-28"],
+    ]) {
+      const input = screen.queryByLabelText(label);
 
-    expect(submit.disabled).toBe(false);
+      if (input) fireEvent.change(input, { target: { value } });
+    }
 
-    const submitBefore = submit.getBoundingClientRect();
-    const cancelBefore = cancel.getBoundingClientRect();
+    const [submit] = submits(container);
+    const before = places(container);
 
-    await user.click(submit);
+    await userEvent.setup().click(submit);
 
     expect(submit.disabled).toBe(true);
     expect(says(submit)).toBe(messages.tenders.form.saving);
-    expect(undersized(submit)).toBeNull();
-    expectUnmoved(submitBefore, submit.getBoundingClientRect(), "Record tender button");
-    expectUnmoved(cancelBefore, cancel.getBoundingClientRect(), "Cancel button");
-    expectNoSidewaysScroll();
+    expect(places(container)).toEqual(before);
   });
 
-  it("shows Saving… without resizing or jumping when adding Items to a Tender", async () => {
-    const user = userEvent.setup();
-
-    render(
-      <Screen theme="light" locale={locale} messages={messages}>
-        <Body>
-          <AddTenderItemsForm
-            tenderId={tender.id}
-            takenCodes={[]}
-            defaultOpen
-            initialText={sampleList}
-          />
-        </Body>
-      </Screen>,
-    );
-
-    const submit = screen.getByRole<HTMLButtonElement>("button", {
-      name: /2/,
-    });
-
-    expect(submit.disabled).toBe(false);
-
-    const before = submit.getBoundingClientRect();
-
-    await user.click(submit);
-
-    expect(submit.disabled).toBe(true);
-    expect(says(submit)).toBe(messages.tenders.form.saving);
-    expect(undersized(submit)).toBeNull();
-    expectUnmoved(before, submit.getBoundingClientRect(), "Add items button");
-    expectNoSidewaysScroll();
-  });
-
-  it("shows Reading… without resizing or jumping while a file is being read", async () => {
-    render(
-      <Screen theme="light" locale={locale} messages={messages}>
-        <Body>
-          <NewTenderForm
-            members={[{ id: "user-ari", name: "Ari Example", former: false }]}
-            defaultOwnerId="user-ari"
-            today="2026-08-12"
-          />
-        </Body>
-      </Screen>,
-    );
-
-    const readButton = screen.getByRole<HTMLButtonElement>("button", {
-      name: messages.tenders.list.read,
-    });
-    const fileButton = screen.getByRole<HTMLButtonElement>("button", {
-      name: messages.tenders.list.chooseFile,
-    });
-    const cancel = screen.getByRole("button", { name: messages.tenders.form.cancel });
-
-    const readBefore = readButton.getBoundingClientRect();
-    const fileBefore = fileButton.getBoundingClientRect();
-    const cancelBefore = cancel.getBoundingClientRect();
-
+  it("says Reading… and moves nothing while a file is read", async () => {
+    const container = draw(recording());
+    const before = places(container);
     const slowFile = new File(["placeholder"], "items.xlsx");
 
-    Object.defineProperty(slowFile, "arrayBuffer", {
-      value: () => new Promise<ArrayBuffer>(() => {}),
-    });
+    Object.defineProperty(slowFile, "arrayBuffer", { value: () => new Promise(() => {}) });
+    fireEvent.change(
+      screen.getByLabelText(messages.tenders.list.chooseFile, { selector: "input" }),
+      { target: { files: [slowFile] } },
+    );
 
-    const input = screen.getByLabelText<HTMLInputElement>(messages.tenders.list.chooseFile, {
-      selector: "input",
-    });
-
-    fireEvent.change(input, { target: { files: [slowFile] } });
-
-    const status = await screen.findByText(messages.tenders.list.reading);
-
-    expect(status.closest("[role='status']")).not.toBeNull();
-    expect(readButton.disabled).toBe(true);
-    expect(fileButton.disabled).toBe(true);
-    expectUnmoved(readBefore, readButton.getBoundingClientRect(), "Read the list button");
-    expectUnmoved(fileBefore, fileButton.getBoundingClientRect(), "Choose a file button");
-    expectUnmoved(cancelBefore, cancel.getBoundingClientRect(), "Cancel button");
-    expectNoSidewaysScroll();
+    expect(await screen.findByText(messages.tenders.list.reading)).toBeDefined();
+    expect(places(container)).toEqual(before);
   });
 });

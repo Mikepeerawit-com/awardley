@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/tenders";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
 import { ItemListBox } from "@/components/tenders/item-list-box";
+import { SaveLabel } from "@/components/tenders/save-label";
 import { TenderItemInputs } from "@/components/tenders/tender-item-fields";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
 import { useItemList } from "@/components/tenders/use-item-list";
@@ -257,19 +258,9 @@ export function AddTenderItemsForm({
                 type="submit"
                 disabled={isPending || waiting !== null}
                 aria-describedby={waiting === null ? undefined : waitingId}
-                className="inline-grid h-11 place-items-center"
+                className="h-11"
               >
-                <span className="col-start-1 row-start-1">
-                  {isPending ? t("form.saving") : addLabel}
-                </span>
-                {/* Holds the wider of the two labels so the button does not change size
-                    when switching to "Saving…". */}
-                <span
-                  aria-hidden="true"
-                  data-idle={addLabel}
-                  data-pending={t("form.saving")}
-                  className="invisible col-start-1 row-start-1 h-0 overflow-hidden select-none before:block before:content-[attr(data-idle)] after:block after:content-[attr(data-pending)]"
-                />
+                <SaveLabel idle={addLabel} isPending={isPending} />
               </Button>
             </div>
           )}

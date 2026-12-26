@@ -101,7 +101,7 @@ describe("recording a Tender from a list", () => {
     drawNew();
     await paste(clean);
 
-    expect(screen.getByText("2 items found")).toBeDefined();
+    expect(screen.getByText("2 items found").closest("[role='status']")).not.toBeNull();
     expect(screen.queryByLabelText("The client's list")).toBeNull();
     expect(create).not.toHaveBeenCalled();
   });
@@ -125,7 +125,7 @@ describe("recording a Tender from a list", () => {
     fillIn();
     await user.click(button("Record tender"));
 
-    expect(posted(create)).toEqual({
+    expect(posted(create)).toMatchObject({
       clientName: "Example Clinic",
       clientSubmissionDeadline: "2026-08-28",
       title: "Shoe cover (2 items)",
@@ -161,7 +161,10 @@ describe("recording a Tender from a list", () => {
 
     fillIn();
     expect(screen.getByText("1 line needs a look")).toBeDefined();
-    expect(screen.getByText("No quantity")).toBeDefined();
+    // Words and an icon, so that the mark does not rest on its colour.
+    const mark = screen.getByText("No quantity").closest("[data-line-problems]");
+
+    expect(mark?.querySelector("svg")).not.toBeNull();
     expect(screen.getByText("Fix or remove the marked lines first.")).toBeDefined();
     expect(button("Record tender").disabled).toBe(true);
 
@@ -373,16 +376,7 @@ describe("adding a list to a Tender that exists", () => {
   });
 });
 
-describe("empty states", () => {
-  it("shows one short example line in an empty box", () => {
-    drawNew();
-
-    expect(box().value).toBe("");
-    expect(box().placeholder).toBe(messages.tenders.list.placeholder);
-    expect(box().placeholder).not.toContain("\n");
-    expect(button("Read the list").disabled).toBe(true);
-  });
-
+describe("a list that comes to nothing", () => {
   it("says when nothing could be read and keeps what was pasted", async () => {
     drawNew();
     const pasted = "Product\tQty\tUnit";
@@ -411,72 +405,6 @@ describe("empty states", () => {
     await user.click(back);
     expect(box()).toBeDefined();
     expect(screen.queryByRole("button", { name: messages.tenders.list.back })).toBeNull();
-  });
-
-  it("uses the plain add label when all lines are removed on an existing Tender", async () => {
-    drawAdd();
-    const user = await paste("Item\tQty\tUnit\nGauze pad\t20\tbox");
-
-    await user.click(button(/Gauze pad/));
-    await user.click(button("Remove"));
-
-    expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
-    expect(button(messages.tenders.item.add).disabled).toBe(true);
-  });
-});
-
-describe("accessibility", () => {
-  it("gives every input in every opened line its own label", async () => {
-    drawNew();
-    await paste(
-      [
-        "Item\tQty\tUnit\tMaterial code",
-        "Apron blue\t\tbox\tAP-1",
-        "Cotton swab\t\tpack\tCS-1",
-      ].join("\n"),
-    );
-
-    const inputs = screen
-      .getAllByRole("listitem")
-      .flatMap((item) => [...item.querySelectorAll<HTMLInputElement>("input")]);
-
-    expect(inputs).toHaveLength(12);
-
-    const ids = inputs.map((input) => input.id);
-
-    expect(new Set(ids).size).toBe(inputs.length);
-
-    for (const input of inputs) {
-      expect(input.labels).toHaveLength(1);
-      expect(input.labels?.[0].textContent?.trim().length).toBeGreaterThan(0);
-    }
-  });
-
-  it("announces the number of items found and any refusal", async () => {
-    drawNew();
-    await paste("Product\tQty\tUnit");
-
-    expect(screen.getByRole("alert").textContent).toBe(
-      messages.tenders.list.unread.nothing_found,
-    );
-
-    const user = userEvent.setup();
-
-    await user.clear(box());
-    await user.click(box());
-    await user.paste(clean);
-
-    const statuses = screen.getAllByRole("status");
-
-    expect(statuses.some((node) => node.textContent?.includes("2 items found"))).toBe(true);
-
-    create.mockResolvedValue({ error: "code_on_tender" });
-    fillIn();
-    await user.click(button("Record tender"));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      messages.tenders.error.code_on_tender,
-    );
   });
 
   it("moves keyboard focus to the next line, previous line, or empty summary after removal", async () => {

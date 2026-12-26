@@ -297,8 +297,8 @@ function Lines({
 /**
  * One line, shut or open.
  *
- * Redrawn only when it changed: with 500 on screen, a keystroke in one of them is
- * otherwise 500 rows of work on a phone. The list's functions are left out of the
+ * Redrawn only when it changed: with 150 on screen, a keystroke in one of them is
+ * otherwise 150 rows of work on a phone. The list's functions are left out of the
  * comparison because each works on the state as it is when it runs.
  */
 const Line = memo(

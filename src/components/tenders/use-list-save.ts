@@ -45,20 +45,7 @@ export function useListSave(action: SaveAction, list: ItemList) {
 
     for (const [name, value] of Object.entries(fields)) formData.set(name, value);
 
-    formData.set(
-      listField,
-      JSON.stringify(
-        list.lines.map((line) => ({
-          productName: line.productName,
-          description: line.description,
-          quantity: line.quantity,
-          unit: line.unit,
-          materialCode: line.materialCode,
-          clientRequestNumber: line.clientRequestNumber,
-        })),
-      ),
-    );
-
+    formData.set(listField, JSON.stringify(list.lines));
     startTransition(() => post(formData));
   }
 

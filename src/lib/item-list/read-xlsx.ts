@@ -50,9 +50,9 @@ function firstSheetWithContent(data: Uint8Array): Grid {
   if (!startsWith(data, [0x50, 0x4b])) throw new Refused("unreadable_file");
 
   const open = opener(data);
-  const workbookPath = target(open("_rels/.rels"), "", (type) =>
+  const workbookPath = relationsIn(open("_rels/.rels"), "").find(({ type }) =>
     type.endsWith("/officeDocument"),
-  )[0]?.path;
+  )?.path;
 
   if (workbookPath === undefined) throw new Refused("unreadable_file");
 
@@ -61,10 +61,9 @@ function firstSheetWithContent(data: Uint8Array): Grid {
   if (workbook === null) throw new Refused("unreadable_file");
 
   const folder = workbookPath.slice(0, workbookPath.lastIndexOf("/") + 1);
-  const relations = target(
+  const relations = relationsIn(
     open(`${folder}_rels/${workbookPath.slice(folder.length)}.rels`),
     folder,
-    () => true,
   );
   const part = (kind: string) =>
     relations.find(({ type }) => type.endsWith(`/${kind}`))?.path ?? null;
@@ -164,18 +163,12 @@ function elements(parent: Document | Element | null, name: string): Element[] {
 
 type Relation = { id: string; type: string; path: string };
 
-function target(
-  relations: Document | null,
-  folder: string,
-  wanted: (type: string) => boolean,
-): Relation[] {
-  return elements(relations, "Relationship")
-    .map((relation) => ({
-      id: relation.getAttribute("Id") ?? "",
-      type: relation.getAttribute("Type") ?? "",
-      path: resolved(relation.getAttribute("Target") ?? "", folder),
-    }))
-    .filter(({ type }) => wanted(type));
+function relationsIn(document: Document | null, folder: string): Relation[] {
+  return elements(document, "Relationship").map((relation) => ({
+    id: relation.getAttribute("Id") ?? "",
+    type: relation.getAttribute("Type") ?? "",
+    path: resolved(relation.getAttribute("Target") ?? "", folder),
+  }));
 }
 
 function resolved(path: string, folder: string): string {

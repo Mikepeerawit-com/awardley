@@ -28,6 +28,13 @@ export type SettingsResult =
 /** The sender is fixed rather than configured: #183 names the address in the spec. */
 export const sender = "Awardley <hello@awardley.com>";
 
+/**
+ * The address search engines are given, fixed for the same reason. Not `SITE_ORIGIN`:
+ * `robots.txt` and `sitemap.xml` are generated at build time, where that variable may be
+ * unset or name a preview, and neither is an address to hand a crawler.
+ */
+export const publicOrigin = "https://awardley.com";
+
 export function readSettings(): SettingsResult {
   const names = [
     "RESEND_API_KEY",

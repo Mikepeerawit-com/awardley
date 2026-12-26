@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { recordingEmail, unreachableEmail } from "@/lib/email/email-stub";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import { createSessionClient, memoryCookieStore } from "@/lib/supabase/session-client";
 
 import { signIn } from "./session";
-import { signUp, signupIsOpen } from "./signup";
+import { pendingSignUp, requestSignUp, signUp, signupIsOpen } from "./signup";
 
 /**
  * Signing up, exercised against the real local Postgres.
@@ -30,18 +31,53 @@ const service = createServiceClient();
 const createdUsers: string[] = [];
 const createdOrgs: string[] = [];
 
-function attempt(overrides: Partial<Parameters<typeof signUp>[0]> = {}) {
-  return signUp({
+/** The run instant every request here is made at, and the link's last working moment. */
+const instant = new Date("2026-12-27T09:00:00Z");
+const hoursLater = (hours: number) => new Date(instant.getTime() + hours * 60 * 60 * 1000);
+
+const refused = (reason: string) => ({ ok: false, reason });
+
+type Typed = Parameters<typeof requestSignUp>[0];
+
+function form(overrides: Partial<Typed> = {}): Typed {
+  return {
     email: `founder-${run}-${crypto.randomUUID().slice(0, 8)}@example.test`,
     name: "Founder",
-    password,
     organisation: `Org ${run}`,
     // Not the column's THB default, so that the value read back can only have come from
     // the form (ADR-0036).
     reportingCurrency: "SGD",
     code,
+    locale: "en",
     ...overrides,
-  });
+  };
+}
+
+/** Submits the form and hands back the token, read out of the email as its reader would. */
+async function requested(overrides: Partial<Typed> = {}): Promise<string> {
+  const boundary = recordingEmail();
+  const result = await requestSignUp(form(overrides), instant, boundary);
+
+  if (!result.ok) throw new Error(`the request was refused: ${result.reason}`);
+
+  const link = /https:\S+/.exec(boundary.sent[0].payload.text)?.[0];
+
+  return new URL(link!).searchParams.get("token")!;
+}
+
+/** The whole way through: the form, the email, and the page its link opens. */
+async function attempt(overrides: Partial<Typed> = {}) {
+  const token = await requested(overrides);
+
+  return signUp({ token, password }, hoursLater(1));
+}
+
+async function rowsFor(email: string) {
+  return (await service.from("signup_requests").select().eq("email", email).throwOnError()).data;
+}
+
+async function accountsFor(email: string) {
+  return (await service.from("users").select("id").eq("email", email).throwOnError()).data.length;
 }
 
 async function kept(result: Awaited<ReturnType<typeof signUp>>) {
@@ -65,11 +101,14 @@ async function orgsNamed(name: string): Promise<number> {
 }
 
 beforeAll(() => {
-  process.env.SIGNUP_CODE = code;
+  vi.stubEnv("SIGNUP_CODE", code);
+  vi.stubEnv("APP_ORIGIN", "https://app.example.test");
 });
 
 afterAll(async () => {
-  delete process.env.SIGNUP_CODE;
+  vi.unstubAllEnvs();
+
+  await service.from("signup_requests").delete().like("email", `%${run}%`);
 
   // The profile goes before the org it points at; the Membership goes with the profile.
   await service.from("users").delete().in("id", createdUsers);
@@ -80,60 +119,171 @@ afterAll(async () => {
 });
 
 describe("the door", () => {
-  it("is shut when no code is configured", async () => {
-    delete process.env.SIGNUP_CODE;
-
-    try {
-      expect(signupIsOpen()).toBe(false);
-      expect(await attempt()).toEqual({ ok: false, reason: "closed" });
-    } finally {
-      process.env.SIGNUP_CODE = code;
-    }
-  });
-
-  it("is open when one is", () => {
+  it("is open when a code is configured", () => {
     expect(signupIsOpen()).toBe(true);
   });
 
-  it("refuses a code that does not match", async () => {
-    expect(await attempt({ code: "not-the-code" })).toEqual({
-      ok: false,
-      reason: "wrong_code",
-    });
+  it("is shut when none is, on the form and on the link alike", async () => {
+    const email = `closed-${run}@example.test`;
+    const token = await requested({ email });
+
+    vi.stubEnv("SIGNUP_CODE", "");
+
+    try {
+      expect(signupIsOpen()).toBe(false);
+      expect(await requestSignUp(form(), instant, recordingEmail())).toEqual(refused("closed"));
+      expect(await signUp({ token, password }, instant)).toEqual(refused("closed"));
+    } finally {
+      vi.stubEnv("SIGNUP_CODE", code);
+    }
+
+    expect(await accountsFor(email)).toBe(0);
   });
 
-  it("refuses an empty code, which is what an unset field submits as", async () => {
-    expect(await attempt({ code: "" })).toEqual({ ok: false, reason: "wrong_code" });
+  it.each([
+    ["a code that does not match", { code: "not-the-code" }, "wrong_code"],
+    ["an empty code, which is what an unset field submits as", { code: "" }, "wrong_code"],
+    ["a currency nothing could convert into", { reportingCurrency: "XXX" }, "unknown_currency"],
+  ])("refuses %s, storing nothing and mailing nobody", async (_name, wrong, reason) => {
+    const email = `refused-${run}@example.test`;
+    const boundary = recordingEmail();
+
+    expect(await requestSignUp(form({ email, ...wrong }), instant, boundary)).toEqual(refused(reason));
+    expect(boundary.sent).toEqual([]);
+    expect(await rowsFor(email)).toEqual([]);
   });
+});
 
-  it("writes nothing until the code has matched", async () => {
-    // Asked through the one observable the refusal leaves: an address that was refused
-    // for its code has to be still free afterwards. If the account had been created
-    // first and the code checked second, the retry below would come back `email_taken`
-    // — and the person holding the right code would be locked out of their own address
-    // by their own typo.
-    const email = `retry-${run}@example.test`;
-    const organisation = `Retry ${run}`;
+describe("the emailed link", () => {
+  it("is all the form produces: one email, and no account or organisation", async () => {
+    const email = `Asked-${run}@example.test`;
+    const organisation = `Asked ${run}`;
+    const boundary = recordingEmail();
+    const typed = form({ email, organisation, name: "Typed Name" });
 
-    expect(await attempt({ email, organisation, code: "typo" })).toEqual({
-      ok: false,
-      reason: "wrong_code",
+    expect(await requestSignUp(typed, instant, boundary)).toEqual({
+      ok: true,
+      email: email.toLowerCase(),
     });
+
+    expect(boundary.sent).toHaveLength(1);
+
+    const { to, subject, text } = boundary.sent[0].payload;
+    const token = /https:\/\/app\.example\.test\/signup\/confirm\?token=(\S{43})$/.exec(text)?.[1];
+
+    expect(to).toBe(email.toLowerCase());
+    expect(token).toBeDefined();
+    // Nobody can use the form to send a stranger their own words from this domain.
+    expect(subject + text).not.toContain("Typed Name");
+    expect(subject + text).not.toContain(organisation);
+
+    const rows = await rowsFor(email.toLowerCase());
+
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows)).not.toContain(token);
+    expect(Object.keys(rows[0]).join()).not.toContain("password");
+    expect(await accountsFor(email.toLowerCase())).toBe(0);
     expect(await orgsNamed(organisation)).toBe(0);
-
-    const retry = await kept(await attempt({ email, organisation }));
-
-    expect(retry.ok).toBe(true);
   });
 
-  it("refuses a currency nothing could convert into, before touching the database", async () => {
-    const organisation = `Unconvertible ${run}`;
+  it("is written in the language the form was read in", async () => {
+    const boundary = recordingEmail();
 
-    expect(await attempt({ organisation, reportingCurrency: "XXX" })).toEqual({
-      ok: false,
-      reason: "unknown_currency",
-    });
-    expect(await orgsNamed(organisation)).toBe(0);
+    await requestSignUp(form({ locale: "zh-Hans" }), instant, boundary);
+
+    expect(boundary.sent[0].payload.text).toContain("请");
+  });
+
+  it("survives being opened, so a mail scanner cannot use it up", async () => {
+    const email = `scanned-${run}@example.test`;
+    const token = await requested({ email });
+    const before = await rowsFor(email);
+
+    expect(await pendingSignUp(token, instant)).toBe(email);
+    expect(await pendingSignUp(token, instant)).toBe(email);
+    expect(await rowsFor(email)).toEqual(before);
+
+    expect((await kept(await signUp({ token, password }, instant))).ok).toBe(true);
+  });
+
+  it("makes exactly one organisation when followed twice at once", async () => {
+    const organisation = `Twice ${run}`;
+    const token = await requested({ organisation });
+
+    const results = await Promise.all([
+      signUp({ token, password }, instant),
+      signUp({ token, password }, instant),
+    ]);
+
+    for (const result of results) await kept(result);
+
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(results).toContainEqual(refused("link_invalid"));
+    expect(await orgsNamed(organisation)).toBe(1);
+
+    // And not afterwards either: the row went with the organisation it became.
+    expect(await pendingSignUp(token, instant)).toBeNull();
+    expect(await signUp({ token, password }, instant)).toEqual(refused("link_invalid"));
+  });
+
+  it("stops working after 24 hours, or when it was never sent", async () => {
+    const email = `expired-${run}@example.test`;
+    const token = await requested({ email });
+
+    expect(await pendingSignUp(token, hoursLater(24))).toBeNull();
+
+    for (const [dead, at] of [[token, hoursLater(24)], ["made-up", instant]] as const) {
+      expect(await signUp({ token: dead, password }, at)).toEqual(refused("link_invalid"));
+    }
+
+    expect(await accountsFor(email)).toBe(0);
+  });
+
+  it("is replaced by asking again", async () => {
+    const email = `again-${run}@example.test`;
+    const first = await requested({ email });
+    const second = await requested({ email });
+
+    expect(await signUp({ token: first, password }, instant)).toEqual(refused("link_invalid"));
+    expect((await kept(await signUp({ token: second, password }, instant))).ok).toBe(true);
+  });
+
+  it("works again after a failure that left nothing behind", async () => {
+    // Over the auth server's 72-byte limit, which is the one way to fail the first write
+    // without breaking the database.
+    const token = await requested();
+
+    expect(await signUp({ token, password: "x".repeat(100) }, instant)).toEqual(refused("create_failed"));
+    expect((await kept(await signUp({ token, password }, instant))).ok).toBe(true);
+  });
+
+  it("leaves no row behind when it could not be sent", async () => {
+    const email = `unsent-${run}@example.test`;
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await requestSignUp(form({ email }), instant, recordingEmail(500))).toEqual(refused("send_failed"));
+    expect(await requestSignUp(form({ email }), instant, unreachableEmail())).toEqual(refused("send_failed"));
+
+    for (const [name, value] of [["APP_ORIGIN", ""], ["RESEND_API_KEY", ""]]) {
+      const before = process.env[name];
+
+      vi.stubEnv(name, value);
+      expect(await requestSignUp(form({ email }), instant, recordingEmail())).toEqual(refused("send_failed"));
+      vi.stubEnv(name, before);
+    }
+
+    expect(await rowsFor(email)).toEqual([]);
+  });
+
+  it("goes to one bare address only", async () => {
+    const boundary = recordingEmail();
+
+    for (const email of [`a-${run}@example.test,b@example.test`, `Hi <a-${run}@example.test>`]) {
+      expect(await requestSignUp(form({ email }), instant, boundary)).toEqual(refused("send_failed"));
+    }
+
+    expect(boundary.sent).toEqual([]);
   });
 });
 
@@ -184,8 +334,7 @@ describe("the organisation it creates", () => {
     // than inferring, and the signup form has no language question on it.
     expect(profile!.locale).toBeNull();
 
-    // `email_confirm` is set at creation, so there is no confirmation mail standing
-    // between typing the password and using it.
+    // Confirmed at creation, because following the link was the confirmation.
     expect(await signIn({ email, password }, memoryCookieStore())).toEqual({ ok: true });
   });
 
@@ -227,6 +376,10 @@ describe("the organisation it creates", () => {
     const client = createSessionClient(store);
     const { data: orgs } = await client.from("orgs").select("id");
     const { data: memberships } = await client.from("memberships").select("org_id, user_id");
+    const requests = await client.from("signup_requests").select("email");
+
+    // Other people's addresses, so refused by the grant rather than answered with nothing.
+    expect(requests.error?.code).toBe("42501");
 
     expect(orgs).toEqual([{ id: third.orgId }]);
     expect(memberships).toEqual([{ org_id: third.orgId, user_id: third.userId }]);
@@ -240,10 +393,13 @@ describe("the organisation it creates", () => {
 
     const organisation = `Second ${run}`;
 
+    // The form does not say so — it would tell a stranger who has an account here — and
+    // the person reading that inbox is told by the page the link opens.
     expect(await attempt({ email, organisation })).toEqual({
       ok: false,
       reason: "email_taken",
     });
+    expect(await rowsFor(email)).toEqual([]);
 
     // The account is refused before the organisation is written, so there is nothing to
     // undo — and nothing left over. An empty organisation nobody holds a place in would

@@ -69,8 +69,18 @@
     "reportingCurrencyHint": "The currency your comparisons and totals are shown in. Suppliers can still quote in any currency.",
     "code": "Invitation code",
     "codeHint": "From the invitation you received.",
-    "submit": "Create organisation",
-    "submitting": "Creating…",
+    "submit": "Send confirmation link",
+    "submitting": "Sending…",
+    "sent": {
+      "title": "Check your email",
+      "description": "We sent a link to {email}. Open it within 24 hours to choose a password and create your organisation."
+    },
+    "confirm": {
+      "title": "Choose a password",
+      "description": "For {email}. Your organisation is created when you save it.",
+      "submit": "Create organisation",
+      "submitting": "Creating…"
+    },
     "closed": {
       "title": "Signing up is by invitation",
       "description": "This app is not accepting new organisations right now. Sign in if you already have an account, or ask your Administrator to invite you.",
@@ -79,6 +89,8 @@
     "error": {
       "closed": "This app is not accepting new organisations right now.",
       "wrong_code": "That invitation code is not right.",
+      "send_failed": "The email could not be sent. Check the address and try again.",
+      "link_invalid": "This link has expired or has already been used. If you have already created your organisation, sign in. Otherwise, sign up again.",
       "email_taken": "That email already has an account. Sign in instead, or use a different address.",
       "create_failed": "The organisation could not be created. Nothing was saved — try again, or check the server logs.",
       "incomplete": "Fill in every field, including the invitation code.",
@@ -569,6 +581,7 @@
         "sent": "Invitation sent. They set their own password from the link.",
         "not_admin": "Only an Administrator can invite.",
         "plan_limit": "Your plan's limit of members is reached. Disable somebody who has left, or upgrade.",
+        "rate_limit": "Your organisation has sent 20 invitations in the last 24 hours. Try again later.",
         "already_invited": "That address already has an account.",
         "send_failed": "The invitation could not be sent. Check the email settings.",
         "incomplete": "Enter both a name and an email address."
@@ -740,6 +753,10 @@
         "unselected": "Your quote was not selected, and no quote was recorded as used for this bid.",
         "action": "Please open the item in the app to review your own quotes."
       }
+    },
+    "signup": {
+      "subject": "[Awardley] Confirm your email address",
+      "body": "Please open the link below to choose a password and create your organisation. It works for 24 hours. If you did not ask for this, ignore this email."
     }
   }
 }

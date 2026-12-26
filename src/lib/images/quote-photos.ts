@@ -15,6 +15,7 @@ import {
   signUploads,
   signedReadUrls,
 } from "@/lib/images/stored-images";
+import { inBatches } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -186,7 +187,11 @@ export async function listQuotePhotosByQuote(
 
   if (quoteIds.length === 0) return byQuote;
 
-  for (const photo of await photosOf({ column: "quote_id", value: quoteIds }, store)) {
+  const photos = await inBatches(quoteIds, async (batch) => ({
+    data: await photosOf({ column: "quote_id", value: batch }, store),
+  }));
+
+  for (const photo of photos) {
     byQuote.set(photo.quoteId, [...(byQuote.get(photo.quoteId) ?? []), photo]);
   }
 

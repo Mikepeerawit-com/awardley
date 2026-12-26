@@ -5,6 +5,7 @@ import { isCalendarDate } from "@/lib/calendar-date";
 import { isConvertibleCurrency } from "@/lib/fx/currencies";
 import { freezeRate, type FrozenRate, type FxBoundary } from "@/lib/fx/rates";
 import { getOrgSettings } from "@/lib/org/org";
+import { inBatches } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -725,18 +726,21 @@ export async function listQuotesByItem(
 
   if (itemIds.length === 0) return byItem;
 
-  const { data } = await createSessionClient(store)
-    .from("quotes")
-    .select(
-      `${quoteColumns}, supplier:suppliers(name), ` +
-        "sourcedBy:users!quotes_created_by_user_id_fkey(name)",
-    )
-    .in("tender_item_id", itemIds)
-    .order("created_at")
-    .order("id")
-    .overrideTypes<QuoteDbRow[], { merge: false }>();
+  const supabase = createSessionClient(store);
+  const rows = await inBatches(itemIds, (batch) =>
+    supabase
+      .from("quotes")
+      .select(
+        `${quoteColumns}, supplier:suppliers(name), ` +
+          "sourcedBy:users!quotes_created_by_user_id_fkey(name)",
+      )
+      .in("tender_item_id", batch)
+      .order("created_at")
+      .order("id")
+      .overrideTypes<QuoteDbRow[], { merge: false }>(),
+  );
 
-  for (const row of data ?? []) {
+  for (const row of rows) {
     const quote = asQuote(row);
 
     byItem.set(quote.tenderItemId, [...(byItem.get(quote.tenderItemId) ?? []), quote]);
@@ -776,25 +780,26 @@ export async function listItemSourcing(
     return existing;
   };
 
-  const { data: quotes } = await supabase
-    .from("quotes")
-    .select("tender_item_id")
-    .in("tender_item_id", itemIds);
+  const quotes = await inBatches(itemIds, (batch) =>
+    supabase.from("quotes").select("tender_item_id").in("tender_item_id", batch),
+  );
 
-  for (const quote of quotes ?? []) entry(quote.tender_item_id).quoteCount += 1;
+  for (const quote of quotes) entry(quote.tender_item_id).quoteCount += 1;
 
-  const { data: refusals } = await supabase
-    .from("no_supplier_found")
-    .select("tender_item_id, user_id, note, created_at, user:users(name)")
-    .in("tender_item_id", itemIds)
-    // Oldest first, so the refusals read in the order they were entered. `no_supplier_found`
-    // has no `id`; `user_id` is the other half of its key, and it is what settles two
-    // colleagues who answered inside the same clock tick.
-    .order("created_at")
-    .order("user_id")
-    .overrideTypes<NoSupplierFoundDbRow[], { merge: false }>();
+  const refusals = await inBatches(itemIds, (batch) =>
+    supabase
+      .from("no_supplier_found")
+      .select("tender_item_id, user_id, note, created_at, user:users(name)")
+      .in("tender_item_id", batch)
+      // Oldest first, so the refusals read in the order they were entered. `no_supplier_found`
+      // has no `id`; `user_id` is the other half of its key, and it is what settles two
+      // colleagues who answered inside the same clock tick.
+      .order("created_at")
+      .order("user_id")
+      .overrideTypes<NoSupplierFoundDbRow[], { merge: false }>(),
+  );
 
-  for (const refusal of refusals ?? []) {
+  for (const refusal of refusals) {
     entry(refusal.tender_item_id).noSupplierFound.push({
       userId: refusal.user_id,
       name: refusal.user?.name ?? "",
@@ -866,16 +871,20 @@ export async function countItemSourcing(
 
   // Independent of each other, so they go together rather than one after the other.
   const [quotes, refusals] = await Promise.all([
-    supabase.from("quotes").select("tender_item_id").in("tender_item_id", itemIds),
-    supabase
-      .from("no_supplier_found")
-      .select("tender_item_id")
-      .in("tender_item_id", itemIds),
+    inBatches(itemIds, (batch) =>
+      supabase.from("quotes").select("tender_item_id").in("tender_item_id", batch),
+    ),
+    inBatches(itemIds, (batch) =>
+      supabase
+        .from("no_supplier_found")
+        .select("tender_item_id")
+        .in("tender_item_id", batch),
+    ),
   ]);
 
-  for (const quote of quotes.data ?? []) entry(quote.tender_item_id).quoteCount += 1;
+  for (const quote of quotes) entry(quote.tender_item_id).quoteCount += 1;
 
-  for (const refusal of refusals.data ?? []) {
+  for (const refusal of refusals) {
     entry(refusal.tender_item_id).noSupplierFoundCount += 1;
   }
 
@@ -909,21 +918,25 @@ export async function answeredBy(
   const supabase = createSessionClient(store);
   // Independent of each other, so they go together rather than one after the other.
   const [quotes, refusals] = await Promise.all([
-    supabase
-      .from("quotes")
-      .select("tender_item_id")
-      .in("tender_item_id", itemIds)
-      .eq("created_by_user_id", userId),
-    supabase
-      .from("no_supplier_found")
-      .select("tender_item_id")
-      .in("tender_item_id", itemIds)
-      .eq("user_id", userId),
+    inBatches(itemIds, (batch) =>
+      supabase
+        .from("quotes")
+        .select("tender_item_id")
+        .in("tender_item_id", batch)
+        .eq("created_by_user_id", userId),
+    ),
+    inBatches(itemIds, (batch) =>
+      supabase
+        .from("no_supplier_found")
+        .select("tender_item_id")
+        .in("tender_item_id", batch)
+        .eq("user_id", userId),
+    ),
   ]);
 
   return new Set([
-    ...(quotes.data ?? []).map((quote) => quote.tender_item_id),
-    ...(refusals.data ?? []).map((refusal) => refusal.tender_item_id),
+    ...quotes.map((quote) => quote.tender_item_id),
+    ...refusals.map((refusal) => refusal.tender_item_id),
   ]);
 }
 

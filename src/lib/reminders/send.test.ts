@@ -808,6 +808,34 @@ describe("who a reminder @s", () => {
   });
 });
 
+describe("a Tender recorded from a long list", () => {
+  it("still finds the one Assignee who owes an answer", async () => {
+    // Every Item's id goes into the request that asks who is on it. Refused for its
+    // length, that request reads as nobody being on anything, and nobody is chased.
+    const { id, itemIds } = await aTender({
+      internalQuoteDeadline: "2026-08-11",
+      clientSubmissionDeadline: "2026-08-20",
+      items: Array.from({ length: 500 }, (_unused, index) => `Example cap ${index}`),
+    });
+    const { error } = await service
+      .from("tender_item_assignees")
+      .insert({ tender_item_id: itemIds[499], user_id: anong.id, org_id: orgId });
+
+    expect(error).toBeNull();
+
+    const robot = recordingRobot();
+
+    await sendDailyPosts(runInstant, { robot, email: recordingEmail() });
+
+    const reference = await referenceOf(id);
+    const message = mine(robot).find((sent) =>
+      sent.payload.text.content.includes(reference),
+    );
+
+    expect(message?.payload.text.mentioned_list).toEqual([anong.wecom]);
+  });
+});
+
 describe("the in-app notifications the bell will read", () => {
   it("writes one per Item for the internal quote deadline", async () => {
     // The WeCom message collapses to one per Tender; the deep links must not collapse

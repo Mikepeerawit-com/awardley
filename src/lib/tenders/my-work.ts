@@ -6,6 +6,7 @@ import {
   sourcingDeadlineStatus,
   type SourcingDeadlineStatus,
 } from "@/lib/tenders/progress";
+import { inBatches } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -109,19 +110,21 @@ export async function listMyWork(
 
   if (itemIds.length === 0) return [];
 
-  const { data: items } = await supabase
-    .from("tender_items")
-    .select(
-      "id, product_name, ordinal, outcome, " +
-        "tender:tenders!inner(id, reference, client_name, internal_quote_deadline, submitted_at)",
-    )
-    .in("id", itemIds)
-    .overrideTypes<MyWorkDbRow[], { merge: false }>();
+  const items = await inBatches(itemIds, (batch) =>
+    supabase
+      .from("tender_items")
+      .select(
+        "id, product_name, ordinal, outcome, " +
+          "tender:tenders!inner(id, reference, client_name, internal_quote_deadline, submitted_at)",
+      )
+      .in("id", batch)
+      .overrideTypes<MyWorkDbRow[], { merge: false }>(),
+  );
 
   // An Item that is decided, or that sits on a Tender already bid, is not work anybody
   // can do. Dropped before the reader's own answers are looked up rather than after, so
   // that the question below is asked about the Items actually in play.
-  const answerable = (items ?? []).filter(
+  const answerable = items.filter(
     (item) => item.outcome === null && item.tender.submitted_at === null,
   );
 

@@ -122,7 +122,7 @@ vi.mock("@/app/actions/theme", () => ({ switchTheme: () => new Promise(() => {})
 vi.mock("@/app/actions/tenders", () => ({
   createTenderAction: () => new Promise(() => {}),
   updateTenderAction: () => new Promise(() => {}),
-  addTenderItemAction: () => new Promise(() => {}),
+  addTenderItemsAction: () => new Promise(() => {}),
   updateTenderItemAction: () => new Promise(() => {}),
   removeTenderItemAction: () => new Promise(() => {}),
   addAssigneeAction: () => new Promise(() => {}),

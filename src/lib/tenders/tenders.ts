@@ -2,6 +2,15 @@ import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
 import { isCalendarDate, todayIn } from "@/lib/calendar-date";
+import {
+  charactersIn,
+  checkLines,
+  codeKey,
+  fieldLimits,
+  isStorableQuantity,
+  listLimits,
+  type LineFields,
+} from "@/lib/item-list/lines";
 import { getOrgSettings } from "@/lib/org/org";
 import { rescheduleReminders, scheduleReminders } from "@/lib/reminders/reminders";
 import type { Deadlines } from "@/lib/reminders/schedule";
@@ -29,6 +38,10 @@ export type TenderItemFields = {
   description: string | null;
   quantity: number;
   unit: string;
+  /** The client's own code for the product. Left alone by an edit that does not name it. */
+  materialCode?: string | null;
+  /** The client's own number for the request this Item came from — per Item, because one list can hold several. */
+  clientRequestNumber?: string | null;
 };
 
 export type TenderFields = {
@@ -57,6 +70,10 @@ export const tenderProblems = [
   "deadlines_out_of_order",
   "no_items",
   "invalid_quantity",
+  "too_long",
+  "too_many_items",
+  "code_on_tender",
+  "repeated_item",
   "last_item",
   "invalid_outcome",
   "plan_limit",
@@ -67,7 +84,16 @@ export type TenderProblem = (typeof tenderProblems)[number];
 
 export type TenderResult<T = Record<never, never>> =
   | ({ ok: true } & T)
-  | { ok: false; reason: TenderProblem };
+  | {
+      ok: false;
+      reason: TenderProblem;
+      /**
+       * With `code_on_tender`: the material codes that were already there. A colleague can
+       * add the same list while this one is on screen, and "one of these 200 lines" is not
+       * a refusal anybody can act on.
+       */
+      codes?: string[];
+    };
 
 /** A Tender without what hangs off it — everything both reads return. */
 export type TenderSummary = TenderFields & {
@@ -123,7 +149,7 @@ export type TenderListRow = TenderSummary & {
  * because the Tender-level Outcome is a reading of *all* of them (ADR-0001) and a
  * per-Item read would make the derivation depend on how many round trips a caller made.
  */
-export type TenderItem = { id: string } & TenderItemFields & {
+export type TenderItem = { id: string } & Required<TenderItemFields> & {
     outcome: ItemOutcome | null;
     /** When it was decided. Always set with the Outcome and cleared with it. */
     outcomeAt: string | null;
@@ -144,7 +170,9 @@ const tenderColumns =
   "client_submission_deadline, expected_decision_date, submitted_at, notes, " +
   "owner_user_id, reporting_currency";
 
-const itemColumns = "id, product_name, description, quantity, unit, outcome, outcome_at";
+const itemColumns =
+  "id, product_name, description, quantity, unit, material_code, " +
+  "client_request_number, outcome, outcome_at";
 
 /**
  * The database shapes the two read queries come back as, written out rather than
@@ -161,6 +189,8 @@ type TenderItemDbRow = {
   description: string | null;
   quantity: number;
   unit: string;
+  material_code: string | null;
+  client_request_number: string | null;
   outcome: ItemOutcome | null;
   outcome_at: string | null;
   assignees: { user: { id: string; name: string } | null }[];
@@ -199,7 +229,7 @@ export async function createTender(
   const problem =
     (await assignableProblem(input.ownerUserId, supabase)) ??
     fieldProblem(input) ??
-    itemsProblem(input.items);
+    listProblem(input.items);
 
   if (problem) return { ok: false, reason: problem };
 
@@ -231,7 +261,7 @@ export async function createTender(
   if (itemsError) {
     // PostgREST has no transaction across the two inserts, and a Tender with no Items
     // is a shape the rest of the app is entitled to assume cannot exist.
-    await supabase.from("tenders").delete().eq("id", data.id);
+    await takeBack(data.id, supabase);
 
     return { ok: false, reason: "failed" };
   }
@@ -249,7 +279,7 @@ export async function createTender(
   );
 
   if (!scheduled) {
-    await supabase.from("tenders").delete().eq("id", data.id);
+    await takeBack(data.id, supabase);
 
     return { ok: false, reason: "failed" };
   }
@@ -326,19 +356,37 @@ export async function updateTender(
   return rescheduled ? { ok: true } : { ok: false, reason: "failed" };
 }
 
-export async function addTenderItem(
-  { tenderId, ...item }: TenderItemFields & { tenderId: string },
+/**
+ * How many Items one Tender may come to hold, over however many lists.
+ *
+ * Every read of a Tender asks for its Items in one go, and the database answers with a
+ * thousand rows at most (`max_rows`). The thousand and first Item would be saved and then
+ * missing from every screen.
+ */
+export const itemsPerTender = 1000;
+
+/**
+ * Add a client's list to a Tender that already exists — all of it, or none.
+ *
+ * Adding Items opens no Tender, so no plan cap is asked (ADR-0040). They arrive with
+ * nobody assigned, as any Item does (ADR-0033).
+ */
+export async function addTenderItems(
+  { tenderId, items }: { tenderId: string; items: TenderItemFields[] },
   store: SessionCookieStore,
-): Promise<TenderResult<{ itemId: string }>> {
+): Promise<TenderResult<{ added: number }>> {
   const caller = await currentUser(store);
 
   if (!caller) return { ok: false, reason: "forbidden" };
 
-  const problem = itemProblem(item);
+  const problem = listProblem(items);
 
   if (problem) return { ok: false, reason: problem };
 
   const supabase = createSessionClient(store);
+
+  // RLS turns another org's Tender into no row, and this read is what ties the two ids
+  // together: the org comes from the caller, and the Tender is one that org can see.
   const { data: tender } = await supabase
     .from("tenders")
     .select("id")
@@ -347,27 +395,42 @@ export async function addTenderItem(
 
   if (!tender) return { ok: false, reason: "not_found" };
 
-  // An Item added later belongs at the end of the list, not wherever the heap puts it.
+  const { data: existing } = await supabase
+    .from("tender_items")
+    .select("ordinal, material_code")
+    .eq("tender_id", tenderId);
+
+  // Without this read there is no saying whether a code is already here, or where the
+  // list goes.
+  if (existing === null) return { ok: false, reason: "failed" };
+
+  if (existing.length + items.length > itemsPerTender) {
+    return { ok: false, reason: "too_many_items" };
+  }
+
+  const taken = new Set(existing.map((item) => codeKey(item.material_code ?? "")));
+  const codes = items
+    .map((item) => item.materialCode ?? "")
+    .filter((code) => codeKey(code) !== "" && taken.has(codeKey(code)));
+
+  if (codes.length > 0) return { ok: false, reason: "code_on_tender", codes };
+
+  // Items added later belong at the end of the list, not wherever the heap puts them.
   // Two adds racing can read the same last place; readers break the tie on `id`, so the
   // worst case is two Items whose order between themselves is arbitrary but stable —
   // not a list that reshuffles on every read.
-  const { data: last } = await supabase
+  const next = Math.max(-1, ...existing.map((item) => item.ordinal)) + 1;
+
+  // One statement, so the database keeps every row or none of them.
+  const { error } = await supabase
     .from("tender_items")
-    .select("ordinal")
-    .eq("tender_id", tenderId)
-    .order("ordinal", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .insert(
+      items.map((item, index) => itemRow(item, caller.orgId, tenderId, next + index)),
+    );
 
-  const { data, error } = await supabase
-    .from("tender_items")
-    .insert(itemRow(item, caller.orgId, tenderId, (last?.ordinal ?? -1) + 1))
-    .select("id")
-    .single();
-
-  if (error !== null || !data) return { ok: false, reason: "failed" };
-
-  return { ok: true, itemId: data.id };
+  return error === null
+    ? { ok: true, added: items.length }
+    : { ok: false, reason: "failed" };
 }
 
 export async function updateTenderItem(
@@ -688,6 +751,8 @@ export async function getTender(
       // will ever hold. Narrowing here keeps the coercion out of every caller.
       quantity: Number(item.quantity),
       unit: item.unit,
+      materialCode: item.material_code,
+      clientRequestNumber: item.client_request_number,
       outcome: item.outcome,
       outcomeAt: item.outcome_at,
       assignees: item.assignees
@@ -717,6 +782,26 @@ export function byNameThenId(
   b: { id: string; name: string },
 ): number {
   return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+}
+
+/**
+ * Undo a Tender whose Items or reminders could not be written.
+ *
+ * Asked twice if it has to be: the failure being cleaned up after is often the connection,
+ * and a Tender left behind here has no Items, holds a place under the plan's cap and is
+ * recorded a second time by the person who was told it was not saved.
+ */
+async function takeBack(
+  tenderId: string,
+  supabase: ReturnType<typeof createSessionClient>,
+): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { error } = await supabase.from("tenders").delete().eq("id", tenderId);
+
+    if (error === null) return;
+  }
+
+  console.warn(`Tender ${tenderId} could not be saved whole, and could not be removed.`);
 }
 
 /** snake_case off the wire to the camelCase the app speaks, in one place for both reads. */
@@ -759,7 +844,15 @@ function itemFields(item: TenderItemFields) {
     description: blankToNull(item.description),
     quantity: item.quantity,
     unit: item.unit.trim(),
+    // `undefined` is not sent at all, so an edit that says nothing about a code leaves
+    // the one that is there; blank is the instruction to take it off.
+    material_code: optional(item.materialCode),
+    client_request_number: optional(item.clientRequestNumber),
   };
+}
+
+function optional(value: string | null | undefined): string | null | undefined {
+  return value === undefined ? undefined : blankToNull(value);
 }
 
 function itemRow(
@@ -962,8 +1055,16 @@ function fieldProblem(input: TenderFields): TenderProblem | null {
   return null;
 }
 
-function itemsProblem(items: TenderItemFields[]): TenderProblem | null {
+/**
+ * Whether a list may be saved, asked again of what arrived rather than of what the screen
+ * showed: a Server Action is a public endpoint.
+ *
+ * The first line that fails fails all of them. A list saved in part leaves somebody
+ * working out which half of the client's request the app is holding.
+ */
+function listProblem(items: TenderItemFields[]): TenderProblem | null {
   if (items.length === 0) return "no_items";
+  if (items.length > listLimits.lines) return "too_many_items";
 
   for (const item of items) {
     const problem = itemProblem(item);
@@ -971,12 +1072,39 @@ function itemsProblem(items: TenderItemFields[]): TenderProblem | null {
     if (problem) return problem;
   }
 
-  return null;
+  const lines = items.map(asLine);
+
+  if (charactersIn(lines) > listLimits.characters) return "too_long";
+
+  const problems = new Set(checkLines(lines).flat());
+
+  if (problems.has("too_long")) return "too_long";
+
+  return problems.has("repeated_line") ? "repeated_item" : null;
+}
+
+function asLine(item: TenderItemFields): LineFields {
+  return {
+    productName: item.productName,
+    description: item.description ?? "",
+    quantity: String(item.quantity),
+    unit: item.unit,
+    materialCode: item.materialCode ?? "",
+    clientRequestNumber: item.clientRequestNumber ?? "",
+  };
 }
 
 function itemProblem(item: TenderItemFields): TenderProblem | null {
   if (!item.productName.trim() || !item.unit.trim()) return "incomplete";
-  if (!Number.isFinite(item.quantity) || item.quantity <= 0) return "invalid_quantity";
+  // The column keeps three decimals and would round a fourth away without a word.
+  if (!isStorableQuantity(item.quantity)) return "invalid_quantity";
+
+  if (
+    (item.materialCode ?? "").length > fieldLimits.materialCode ||
+    (item.clientRequestNumber ?? "").length > fieldLimits.clientRequestNumber
+  ) {
+    return "too_long";
+  }
 
   return null;
 }

@@ -10,7 +10,7 @@ import { EditTenderForm } from "@/components/tenders/edit-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
 import {
-  AddTenderItemForm,
+  AddTenderItemsForm,
   EditTenderItemForm,
 } from "@/components/tenders/tender-item-forms";
 import { currentUser } from "@/lib/auth/session";
@@ -101,7 +101,10 @@ export default async function EditTenderPage({
             />
           ))}
 
-          <AddTenderItemForm tenderId={tender.id} />
+          <AddTenderItemsForm
+            tenderId={tender.id}
+            takenCodes={tender.items.flatMap((item) => item.materialCode ?? [])}
+          />
         </Section>
       </Measure>
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { itemAsSubmitted, refused, submittedItems, submittedTender } from "./tender-form";
+import { itemAsSubmitted, listField, postedList, refused, submittedItems, submittedTender } from "./tender-form";
 
 /**
  * What a refused form gives back to the person who filled it in.
@@ -35,7 +35,14 @@ describe("what a refused Item form hands back", () => {
     });
 
     expect(submittedItems(formData)).toEqual([
-      { productName: "Surgical masks", description: "", quantity: "", unit: "piece" },
+      {
+        productName: "Surgical masks",
+        description: "",
+        quantity: "",
+        unit: "piece",
+        materialCode: "",
+        clientRequestNumber: "",
+      },
     ]);
   });
 });
@@ -78,12 +85,16 @@ describe("an Item that is already saved, shown in a form", () => {
         description: null,
         quantity: 500,
         unit: "box of 50",
+        materialCode: "ZX-1",
+        clientRequestNumber: null,
       }),
     ).toEqual({
       productName: "Nitrile gloves",
       description: "",
       quantity: "500",
       unit: "box of 50",
+      materialCode: "ZX-1",
+      clientRequestNumber: "",
     });
   });
 });
@@ -91,12 +102,66 @@ describe("an Item that is already saved, shown in a form", () => {
 describe("refused", () => {
   it("carries the reason and what was typed", () => {
     const submitted = {
-      items: [{ productName: "Masks", description: "", quantity: "", unit: "piece" }],
+      items: [
+        {
+          productName: "Masks",
+          description: "",
+          quantity: "",
+          unit: "piece",
+          materialCode: "",
+          clientRequestNumber: "",
+        },
+      ],
     };
 
     expect(refused("invalid_quantity", submitted)).toEqual({
       error: "invalid_quantity",
       submitted,
     });
+  });
+});
+
+describe("a posted list", () => {
+  const line = {
+    productName: " Caps ",
+    description: "",
+    quantity: "1,200",
+    unit: "box",
+    materialCode: "",
+    clientRequestNumber: "REQ-7",
+  };
+
+  it("becomes Items, with the quantity as the screen read it", () => {
+    expect(postedList(itemForm({ [listField]: JSON.stringify([line]) }))).toEqual([
+      {
+        productName: "Caps",
+        description: null,
+        quantity: 1200,
+        unit: "box",
+        materialCode: null,
+        clientRequestNumber: "REQ-7",
+      },
+    ]);
+  });
+
+  it("turns a quantity nobody can read into one nothing accepts", () => {
+    const posted = postedList(
+      itemForm({ [listField]: JSON.stringify([{ ...line, quantity: "10-20" }]) }),
+    );
+
+    expect(posted?.[0].quantity).toBeNaN();
+  });
+
+  it.each([
+    "",
+    "not json",
+    "null",
+    "{}",
+    "[null]",
+    "[[]]",
+    JSON.stringify([{ ...line, quantity: 5 }]),
+    JSON.stringify([line, { productName: "Caps" }]),
+  ])("is not read out of %j", (posted) => {
+    expect(postedList(itemForm({ [listField]: posted }))).toBeNull();
   });
 });

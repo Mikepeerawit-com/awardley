@@ -4,14 +4,17 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import {
-  addTenderItemAction,
+  addTenderItemsAction,
   removeTenderItemAction,
   updateTenderItemAction,
   type TenderFormState,
 } from "@/app/actions/tenders";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
+import { ItemListBox } from "@/components/tenders/item-list-box";
 import { TenderItemInputs } from "@/components/tenders/tender-item-fields";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
+import { useItemList } from "@/components/tenders/use-item-list";
+import { useListSave } from "@/components/tenders/use-list-save";
 import { Button } from "@/components/ui/button";
 import { Fold } from "@/components/ui/fold";
 import type { Member } from "@/lib/org/members";
@@ -42,7 +45,7 @@ function wasRefused(state: TenderFormState): boolean {
  * Reference Image gallery on this same screen already labels an Item.
  *
  * **The summary carries the product name and nothing else.** Not a completeness mark:
- * `updateTenderItem` gates this path as `addTenderItem` gates the other, so a saved Item
+ * `updateTenderItem` gates this path as `addTenderItems` gates the other, so a saved Item
  * always has a name, a unit and a positive quantity and nothing half-finished can hide
  * behind a tidy bar. Not the quantity either — {@link Fold}'s count slot means *how many
  * things are in there*, and a quantity in it would read as the number of things behind
@@ -96,7 +99,7 @@ export function EditTenderItemForm({
    * count for the same reason.
    *
    * It is also the shared screen record's way in, for the reason
-   * {@link AddTenderItemForm}'s own `defaultOpen` states in full. A refused submit opens
+   * {@link AddTenderItemsForm}'s own `defaultOpen` states in full. A refused submit opens
    * the fold regardless of it.
    */
   defaultOpen?: boolean;
@@ -194,68 +197,77 @@ export function EditTenderItemForm({
 }
 
 /**
- * A blank Item appended to a Tender that already exists — **shut until it is asked for.**
+ * More Items for a Tender that already exists, from the same box a new one is recorded
+ * with — **shut until it is asked for**, because nobody arrives at the edit screen to look
+ * at an empty box; they arrive to change an Item that is there (ADR-0031).
  *
- * Four empty inputs and a button is 422px, and it sat permanently at the foot of a screen
- * that was already 3629px of forms. Nobody arrives at the edit screen to look at a blank
- * Item; they arrive to change one that is there, and on the pass where they do want a new
- * one the fold's own summary is the button they would have scrolled to anyway. It is the
- * rule {@link Fold} was written for, applied to a form rather than to a block of facts.
- *
- * **A refused add reopens it**, which is the whole of the state handling here and needs
- * no more than the prop. React writes `open` only when its own value for it changes, so a
- * submit that comes back with a problem flips `false → true` and the panel returns with
- * what was typed still in it, while a fold the reader opened by hand stays open across a
- * successful add — React never wrote `open`, so it has nothing to undo.
+ * A refused add reopens the fold, on the terms {@link Fold} already sets: React writes
+ * `open` only when its own value for it changes. How many were added is said outside the
+ * fold, since a save that follows a refusal shuts it.
  *
  * `level={3}`: the section above already spends the `<h2>` on *Tender items*.
  */
-export function AddTenderItemForm({
+export function AddTenderItemsForm({
   tenderId,
+  takenCodes,
   defaultOpen = false,
+  initialText,
 }: {
   tenderId: string;
+  /** The Tender's Material Codes, so that a line repeating one is marked before saving. */
+  takenCodes: string[];
   /**
-   * **The shared screen record's way in, and it is here because a shut `<details>` fails
-   * `checkVisibility()`.** Every guard in the `layout` project walks what a screen drew;
-   * behind a fold, four inputs and a submit are drawn and invisible, so the contrast
-   * walk, the 44px floor and the 390px measure all stop at the summary bar. ADR-0026 met
-   * the same thing on the Tender detail and answered it the same way — a second record of
-   * the screen with the fold open — and there the folds are composed by the caller, so
-   * the caller could simply say `defaultOpen`. This one is composed in here, and so needs
-   * saying from out there.
-   *
-   * Left `false` by the page. A refused submit opens the fold regardless of it.
+   * The shared screen record's way in: a shut `<details>` fails `checkVisibility()`, so
+   * every guard in the `layout` project would stop at the summary bar.
    */
   defaultOpen?: boolean;
+  /** Likewise, a list already read. */
+  initialText?: string;
 }) {
   const t = useTranslations("tenders");
-  const [state, formAction, isPending] = useActionState(addTenderItemAction, initialState);
+  const list = useItemList({ takenCodes, initialText });
+  const { state, save, isPending } = useListSave(addTenderItemsAction, list);
+  const waiting = list.lines.length === 0 ? "empty" : list.markedCount > 0 ? "lines" : null;
+  const waitingId = `add-items-waiting-${tenderId}`;
 
   return (
-    <Fold level={3} title={t("item.add")} defaultOpen={defaultOpen || wasRefused(state)}>
-      <form action={formAction} className="flex flex-col gap-field">
-        <input type="hidden" name="tenderId" value={tenderId} />
+    <div className="flex min-w-0 flex-col gap-label">
+      <Fold level={3} title={t("item.add")} defaultOpen={defaultOpen || wasRefused(state)}>
+        <form
+          className="flex min-w-0 flex-col gap-field"
+          onSubmit={(event) => {
+            event.preventDefault();
 
-        <TenderProblemNotice error={state.error} />
-        {/* Nothing after a successful add, so the panel comes back blank for the next
-            Item; the refused row, so it does not have to be typed again. */}
-        <TenderItemInputs
-          domId={`item-new-${tenderId}`}
-          defaults={state.submitted?.items?.[0]}
-        />
+            if (waiting === null && !isPending) save({ tenderId });
+          }}
+        >
+          <ItemListBox list={list} domId={`add-items-${tenderId}`} />
+          <TenderProblemNotice error={state.error} />
 
-        <div>
-          <Button
-            type="submit"
-            variant="outline"
-            disabled={isPending}
-            className="h-11"
-          >
-            {isPending ? t("form.saving") : t("item.add")}
-          </Button>
-        </div>
-      </form>
-    </Fold>
+          {list.showBox ? null : (
+            <div className="flex min-w-0 flex-col items-start gap-label">
+              {waiting !== null ? (
+                <p id={waitingId} className="type-quiet">
+                  {t(`list.waiting.${waiting}`)}
+                </p>
+              ) : null}
+              <Button
+                type="submit"
+                disabled={isPending || waiting !== null}
+                aria-describedby={waiting === null ? undefined : waitingId}
+                className="h-11"
+              >
+                {isPending ? t("form.saving") : t("list.add", { count: list.lines.length })}
+              </Button>
+            </div>
+          )}
+        </form>
+      </Fold>
+      <p role="status" className="type-quiet empty:hidden">
+        {state.added !== undefined && !list.hasList
+          ? t("list.added", { count: state.added })
+          : null}
+      </p>
+    </div>
   );
 }

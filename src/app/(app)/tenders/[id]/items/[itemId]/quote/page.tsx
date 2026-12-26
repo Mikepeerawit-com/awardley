@@ -123,6 +123,8 @@ export default async function ItemSourcingPage({
         quantity={item.quantity}
         unit={item.unit}
         description={item.description}
+        materialCode={item.materialCode}
+        clientRequestNumber={item.clientRequestNumber}
         internalQuoteDeadline={tender.internalQuoteDeadline}
         images={
           referenceImages.length > 0 ? (

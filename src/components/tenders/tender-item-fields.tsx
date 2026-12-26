@@ -9,7 +9,7 @@ import type { SubmittedItem } from "@/lib/tenders/tender-form";
 /**
  * One Item's fields.
  *
- * The four inputs keep the same names wherever they appear, because the server action
+ * The inputs keep the same names wherever they appear, because the server action
  * reads repeated fields as parallel lists — the nth `itemProductName` belongs with the
  * nth `itemQuantity`. `domId` only keeps the label/input pairing unique on a page that
  * renders several of these.
@@ -82,6 +82,30 @@ export function TenderItemInputs({
             name="itemUnit"
             defaultValue={defaults?.unit}
             placeholder={t("unitPlaceholder")}
+            className="h-11"
+          />
+        </div>
+      </div>
+
+      {/* The client's own two codes, both optional. `items-end` because the longer label
+          takes two lines at 390px and the inputs still belong on one. */}
+      <div className="grid grid-cols-2 items-end gap-field">
+        <div className="flex min-w-0 flex-col gap-label">
+          <Label htmlFor={`${domId}-materialCode`}>{t("materialCode")}</Label>
+          <Input
+            id={`${domId}-materialCode`}
+            name="itemMaterialCode"
+            defaultValue={defaults?.materialCode}
+            className="h-11"
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-label">
+          <Label htmlFor={`${domId}-clientRequestNumber`}>{t("clientRequestNumber")}</Label>
+          <Input
+            id={`${domId}-clientRequestNumber`}
+            name="itemClientRequestNumber"
+            defaultValue={defaults?.clientRequestNumber}
             className="h-11"
           />
         </div>

@@ -19,6 +19,18 @@ export function SignupForm() {
     initialState,
   );
 
+  // In place of the form: there is nothing left to do on this screen.
+  if (state.sentTo) {
+    return (
+      <div role="status" className="flex flex-col gap-label">
+        <p className="font-medium">{t("sent.title")}</p>
+        <p className="type-quiet break-words">
+          {t("sent.description", { email: state.sentTo })}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <form action={formAction} className="flex flex-col gap-field">
       {state.error ? (
@@ -53,33 +65,6 @@ export function SignupForm() {
           autoCapitalize="none"
           autoCorrect="off"
           defaultValue={state.email}
-          required
-          className="h-11"
-        />
-      </div>
-
-      <div className="flex flex-col gap-label">
-        <Label htmlFor="password">{t("password")}</Label>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
-          required
-          className="h-11"
-        />
-        <p className="type-quiet">{t("requirement")}</p>
-      </div>
-
-      <div className="flex flex-col gap-label">
-        <Label htmlFor="confirmation">{t("confirmation")}</Label>
-        <Input
-          id="confirmation"
-          name="confirmation"
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
           required
           className="h-11"
         />

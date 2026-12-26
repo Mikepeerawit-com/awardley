@@ -1,15 +1,20 @@
 import "server-only";
 
-import { timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
+import type { Locale } from "@/i18n/config";
+import { appOrigin } from "@/lib/app-links";
+import { emailConfig, sendEmails, type EmailBoundary } from "@/lib/email/send";
 import { isConvertibleCurrency } from "@/lib/fx/currencies";
+import { signupEmail } from "@/lib/messaging/messages";
 import { createServiceClient } from "@/lib/supabase/service-client";
 
 /**
  * How an organisation comes into existence.
  *
- * One person, one form, and a new organisation with nothing in it and them as its first
- * Org Admin. Every other Membership is created by an Invite from an Org Admin of the
+ * One person fills in one form, follows the link it emails them and chooses a password;
+ * then there is a new organisation with nothing in it and them as its first Org Admin.
+ * {@link requestSignUp} is the form and {@link signUp} is the link (#227). Every other Membership is created by an Invite from an Org Admin of the
  * organisation being joined, and **nothing here can ever join an existing one** — there
  * is no org id on the form, no lookup by name, and no branch that reads `orgs` before it
  * writes. Signing up into somebody else's organisation is the bug the glossary's Invite
@@ -49,6 +54,8 @@ export const signupRefusals = [
   "closed",
   "wrong_code",
   "unknown_currency",
+  "send_failed",
+  "link_invalid",
   "email_taken",
   "create_failed",
 ] as const;
@@ -66,11 +73,27 @@ export const signupErrors = [...signupRefusals, "incomplete", "too_short", "mism
 export type SignupError = (typeof signupErrors)[number];
 
 export type SignupResult =
-  | { ok: true; userId: string; orgId: string }
+  | { ok: true; userId: string; orgId: string; email: string }
   | { ok: false; reason: SignupRefusal };
 
+type SignupDetails = Record<"email" | "name" | "organisation" | "reportingCurrency", string>;
+
+export type SignupRequestResult =
+  | { ok: true; email: string }
+  | { ok: false; reason: SignupRefusal };
+
+/** How long an emailed link works. `email.signup.body` and `signup.sent` say so too. */
+const linkLifetimeMs = 24 * 60 * 60 * 1000;
+
 /**
- * Whether the door is open at all — the one condition `signUp` enforces before touching
+ * One bare address and nothing around it. The proof is worth something only if the
+ * address mailed is exactly the one registered, and Resend would also accept a display
+ * name in that field.
+ */
+const bareAddress = /^[^\s@,;:<>()"]+@[^\s@,;:<>()"]+\.[^\s@,;:<>()"]+$/;
+
+/**
+ * Whether the door is open at all — the first condition enforced before touching
  * anything, asked ahead of time so the page can render a closed notice instead of a form
  * nobody can submit.
  *
@@ -79,6 +102,138 @@ export type SignupResult =
  */
 export function signupIsOpen(): boolean {
   return configuredCode() !== null;
+}
+
+/**
+ * Take the form, and email a link to the address on it. Nothing else is created.
+ *
+ * Whether the address already has an account is not looked up and not said: the form
+ * answers "check your email" either way, and whoever reads that inbox finds out.
+ */
+export async function requestSignUp(
+  { code, locale, ...typed }: SignupDetails & { code: string; locale: Locale },
+  instant: Date,
+  boundary: EmailBoundary = {},
+): Promise<SignupRequestResult> {
+  const expected = configuredCode();
+
+  if (!expected) return { ok: false, reason: "closed" };
+
+  if (!codeMatches(code, expected)) return { ok: false, reason: "wrong_code" };
+
+  // Refused here rather than only in the form, because this is the write that stamps
+  // every Tender the organisation will ever open: a currency ECB publishes no rate for is
+  // one nothing could ever convert a foreign Quote into. The picker offers only this
+  // list, so reaching this is a hand-built request — and still a cheap refusal, made
+  // before anything touches the database.
+  if (!isConvertibleCurrency(typed.reportingCurrency)) {
+    return { ok: false, reason: "unknown_currency" };
+  }
+
+  const email = typed.email.toLowerCase();
+  // The configured origin and never the request's Host header, which the caller writes.
+  const { origin } = appOrigin();
+
+  if (origin === null || emailConfig().error !== null || !bareAddress.test(email)) {
+    return { ok: false, reason: "send_failed" };
+  }
+
+  const service = createServiceClient();
+  const token = randomBytes(32).toString("base64url");
+  const token_hash = hashOf(token);
+
+  // Every column is written, so a second request for one address replaces the first
+  // whole and the first link stops working.
+  const { error } = await service.from("signup_requests").upsert(
+    {
+      token_hash,
+      email,
+      name: typed.name,
+      organisation: typed.organisation,
+      reporting_currency: typed.reportingCurrency,
+      created_at: instant.toISOString(),
+      expires_at: new Date(instant.getTime() + linkLifetimeMs).toISOString(),
+      claimed_at: null,
+    },
+    { onConflict: "email" },
+  );
+
+  if (error) return { ok: false, reason: "send_failed" };
+
+  const link = `${origin}/signup/confirm?token=${token}`;
+  const [outcome] = await sendEmails(
+    [{ to: email, ...signupEmail({ locale, link }) }],
+    boundary,
+  );
+
+  if (!outcome.ok) {
+    console.warn(`A signup email was not sent: ${outcome.detail}`);
+
+    // By its own hash, so a newer request for the same address is never the one removed.
+    await service.from("signup_requests").delete().eq("token_hash", token_hash);
+
+    return { ok: false, reason: "send_failed" };
+  }
+
+  return { ok: true, email };
+}
+
+/**
+ * The address a link was sent to, or `null` when the link no longer works.
+ *
+ * Reads and nothing else: a mail scanner opens every link before its reader does.
+ */
+export async function pendingSignUp(token: string, instant: Date): Promise<string | null> {
+  const { data } = await createServiceClient()
+    .from("signup_requests")
+    .select("email")
+    .eq("token_hash", hashOf(token))
+    .is("claimed_at", null)
+    .gt("expires_at", instant.toISOString())
+    .maybeSingle();
+
+  return data?.email ?? null;
+}
+
+/**
+ * Follow the link: create the organisation and its first Org Admin, or say why not.
+ *
+ * The claim is one conditional update, so of two clicks exactly one gets past it. It is
+ * given back only on `create_failed`, where trying again can help.
+ */
+export async function signUp(
+  { token, password }: { token: string; password: string },
+  instant: Date,
+): Promise<SignupResult> {
+  if (!signupIsOpen()) return { ok: false, reason: "closed" };
+
+  const service = createServiceClient();
+  const token_hash = hashOf(token);
+
+  const { data: request, error } = await service
+    .from("signup_requests")
+    .update({ claimed_at: instant.toISOString() })
+    .eq("token_hash", token_hash)
+    .is("claimed_at", null)
+    .gt("expires_at", instant.toISOString())
+    .select("email, name, organisation, reporting_currency")
+    .maybeSingle();
+
+  if (error) return { ok: false, reason: "create_failed" };
+  if (!request) return { ok: false, reason: "link_invalid" };
+
+  const { reporting_currency: reportingCurrency, ...details } = request;
+  const result = await createOrganisation(service, { ...details, reportingCurrency }, password);
+
+  const row = service.from("signup_requests");
+
+  if (!result.ok && result.reason === "create_failed") {
+    await row.update({ claimed_at: null }).eq("token_hash", token_hash);
+  } else {
+    await row.delete().eq("token_hash", token_hash);
+  }
+
+  return result;
 }
 
 /**
@@ -92,43 +247,14 @@ export function signupIsOpen(): boolean {
  * Membership is a row nobody could ever reach, and a profile with no Membership is an
  * account that can hold a password and read nothing.
  *
- * `email_confirm` is set for the reason `/setup` set it: the person typed the address and
- * the password into the same form, so a confirmation round trip would prove ownership of
- * the address and nothing else — and during the beta the Beta Code has already been
- * handed to a known person. It is named in ADR-0039 as the trade it is.
+ * `email_confirm` is set because the address *is* confirmed by now: the only way here is
+ * a token that was sent to it and nowhere else.
  */
-export async function signUp({
-  email,
-  name,
-  password,
-  organisation,
-  reportingCurrency,
-  code,
-}: {
-  email: string;
-  name: string;
-  password: string;
-  organisation: string;
-  reportingCurrency: string;
-  code: string;
-}): Promise<SignupResult> {
-  const expected = configuredCode();
-
-  if (!expected) return { ok: false, reason: "closed" };
-
-  if (!codeMatches(code, expected)) return { ok: false, reason: "wrong_code" };
-
-  // Refused here rather than only in the form, because this is the write that stamps
-  // every Tender the organisation will ever open: a currency ECB publishes no rate for is
-  // one nothing could ever convert a foreign Quote into. The picker offers only this
-  // list, so reaching this is a hand-built request — and still a cheap refusal, made
-  // before anything touches the database.
-  if (!isConvertibleCurrency(reportingCurrency)) {
-    return { ok: false, reason: "unknown_currency" };
-  }
-
-  const service = createServiceClient();
-
+async function createOrganisation(
+  service: ReturnType<typeof createServiceClient>,
+  { email, name, organisation, reportingCurrency }: SignupDetails,
+  password: string,
+): Promise<SignupResult> {
   const { data, error } = await service.auth.admin.createUser({
     email,
     password,
@@ -210,7 +336,12 @@ export async function signUp({
     return { ok: false, reason: "create_failed" };
   }
 
-  return { ok: true, userId, orgId: org.id };
+  return { ok: true, userId, orgId: org.id, email };
+}
+
+/** What is stored of a token: enough to recognise it, never enough to use it. */
+function hashOf(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 /**

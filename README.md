@@ -304,11 +304,13 @@ database holds every migration of the branch. It says nothing about the live dat
 `.github/workflows/live-migrations.yml` reports **Live migrations**, and is the one that
 stops a merge ahead of the live database: a pull request into `main` that adds a file to
 `supabase/migrations/` fails until production's `/api/health` lists that migration as
-applied. After `supabase db push` to the live project, re-run the failed job. It also
+applied. It asks once the app's own preview is up. After `supabase db push` to the live
+project, use **Re-run all jobs** on the failed run. It also
 refuses a file that reuses a version, because the database would skip it and still count it
 as applied, and any change, rename or deletion of an existing migration, because databases
 that already ran it will not run it again. It needs no secret, and it runs `main`'s copy of
-itself, so a pull request that changes the check is judged by the old one.
+the script. The workflow file itself comes from the deployed commit. The owner reads changes
+under `.github/workflows/`, and fork deployments, before approving them.
 
 Once the setup below is done `main` requires both — a red *or absent* status blocks the
 merge rather than advising against it. Absent matters as much as red: if no preview

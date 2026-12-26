@@ -17,11 +17,11 @@ on:
   deployment_status:
   workflow_dispatch:
   # The backstop, and not a nicety. Two things would otherwise leave this workflow unable
-  # to fail: the `environment` filter below silently ceasing to match if Vercel ever
-  # renames "Production", and a database that drifts with no deploy at all — a paused
-  # project, a rotated key, a migration applied by hand. A deploy-triggered check answers
-  # neither. This runs a few minutes after the app's own 01:00 UTC cron, so a failure here
-  # and a failure there point at the same morning.
+  # to fail: the `environment` filter below silently ceasing to match when Vercel renames
+  # "Production", as it did in December 2026, and a database that drifts with no deploy at
+  # all — a paused project, a rotated key, a migration applied by hand. A deploy-triggered
+  # check answers neither. This runs a few minutes after the app's own 01:00 UTC cron, so a
+  # failure here and a failure there point at the same morning.
   schedule:
     - cron: "17 2 * * *"
 
@@ -30,10 +30,16 @@ permissions:
 
 jobs:
   probe:
+    # The app's production, by the name Vercel gives it now and the one it used before (the
+    # dash is an en dash). The landing site shared the old name, so there its hostname tells
+    # it apart. Whole names, never a prefix: "Production – awardley" also begins the landing
+    # site's.
     if: >-
       github.event_name != 'deployment_status' ||
       (github.event.deployment_status.state == 'success' &&
-       github.event.deployment_status.environment == 'Production')
+       (github.event.deployment_status.environment == 'Production' ||
+        github.event.deployment_status.environment == 'Production – awardley') &&
+       !startsWith(github.event.deployment_status.environment_url, 'https://awardley-landing-'))
     runs-on: ubuntu-latest
 
     steps:

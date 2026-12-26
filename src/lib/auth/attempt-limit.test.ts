@@ -333,4 +333,10 @@ describe("the password floor", () => {
 
     expect(/^minimum_password_length = (\d+)$/m.exec(config)?.[1]).toBe("8");
   });
+
+  it("is the number the README tells the owner to set on the hosted project", () => {
+    const readme = readFileSync(join(process.cwd(), "README.md"), "utf8");
+
+    expect(/\*\*Minimum password length\*\* to `(\d+)`/.exec(readme)?.[1]).toBe("8");
+  });
 });

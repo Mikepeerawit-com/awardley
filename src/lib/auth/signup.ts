@@ -160,26 +160,38 @@ export async function requestSignUp(
 
   if (today === null || today >= signupDailyLimit) return { ok: false, reason: "send_failed" };
 
-  // An older request for this address gives it up, and its link stops working. The row
-  // stays, emptied of what was typed, because it is an email that was sent: overwriting it
-  // would hide it from the daily count. No address contains a colon (`bareAddress`), so
-  // nobody can ask for one of these.
-  const { error: replaceError } = await service
-    .from("signup_requests")
-    .update({
-      email: `replaced-by:${token_hash}`,
-      name: "",
-      organisation: "",
-      expires_at: instant.toISOString(),
-    })
-    .eq("email", email)
-    .lte("created_at", new Date(instant.getTime() - signupRepeatMinutes * minuteMs).toISOString());
+  const alreadyAsked = { ok: true, email } as const;
+  const recentAfter = new Date(instant.getTime() - signupRepeatMinutes * minuteMs).toISOString();
+  const askedRecently = () =>
+    service
+      .from("signup_requests")
+      .select("id", { count: "exact", head: true })
+      .eq("email", email)
+      .gt("created_at", recentAfter);
 
-  if (replaceError) return { ok: false, reason: "send_failed" };
+  const asked = await askedRecently();
+
+  if (asked.error || asked.count === null) return { ok: false, reason: "send_failed" };
+  if (asked.count > 0) return alreadyAsked;
+
+  // Until its email has gone, a request holds `sending:` and the address rather than the
+  // address itself, so the row before it, and the link in it, are untouched if this one is
+  // refused. The column is unique, so of two requests at once exactly one gets to send.
+  const sending = `sending:${email}`;
+
+  // One that never finished stops standing in the way. Its link is left alone, because
+  // its email may have gone.
+  const { error: staleError } = await service
+    .from("signup_requests")
+    .update({ email: `unfinished:${token_hash}:${email}` })
+    .eq("email", sending)
+    .lte("created_at", recentAfter);
+
+  if (staleError) return { ok: false, reason: "send_failed" };
 
   const { error } = await service.from("signup_requests").insert({
     token_hash,
-    email,
+    email: sending,
     name: typed.name,
     organisation: typed.organisation,
     reporting_currency: typed.reportingCurrency,
@@ -187,13 +199,23 @@ export async function requestSignUp(
     expires_at: new Date(instant.getTime() + linkLifetimeMs).toISOString(),
   });
 
-  // Whatever still holds the address is recent, or arrived at this same moment. The
-  // unique column decides, so of two requests at once exactly one sends.
-  if (error?.code === "23505") return { ok: true, email };
+  if (error?.code === "23505") return alreadyAsked;
   if (error) return { ok: false, reason: "send_failed" };
 
   // By its own hash, so a newer request for the same address is never the one removed.
   const withdraw = () => service.from("signup_requests").delete().eq("token_hash", token_hash);
+
+  // Asked again now that nobody else can be sending to this address: a request that
+  // finished since the first look has given up `sending:` and holds the address.
+  const askedMeanwhile = await askedRecently();
+
+  if (askedMeanwhile.error || askedMeanwhile.count !== 0) {
+    await withdraw();
+
+    return askedMeanwhile.error || askedMeanwhile.count === null
+      ? { ok: false, reason: "send_failed" }
+      : alreadyAsked;
+  }
 
   // Counted again now that this one is in the count, as `takeInviteSlot` does, so requests
   // arriving together can never pass the limit between them.
@@ -220,15 +242,44 @@ export async function requestSignUp(
     return { ok: false, reason: "send_failed" };
   }
 
+  // Sent, so the request before it gives up the address and its link stops working. The
+  // row stays, emptied of what was typed, because it is an email that was sent.
+  await service
+    .from("signup_requests")
+    .update({
+      email: `replaced-by:${token_hash}`,
+      name: "",
+      organisation: "",
+      expires_at: instant.toISOString(),
+    })
+    .eq("email", email);
+
+  // The email has gone whatever these writes answer, and `addressOf` reads the row either
+  // way, so a failure here is not the caller's to hear about.
+  await service.from("signup_requests").update({ email }).eq("token_hash", token_hash);
+
+  // Rows too old to be counted, whose links expired at the same moment.
+  await service
+    .from("signup_requests")
+    .delete()
+    .lte("created_at", new Date(instant.getTime() - dayMs).toISOString());
+
   return { ok: true, email };
+}
+
+/**
+ * The address a request is for. A row that does not hold the address outright holds it
+ * after a colon, and no address contains one (`bareAddress`).
+ */
+function addressOf(stored: string): string {
+  return stored.slice(stored.lastIndexOf(":") + 1);
 }
 
 /**
  * How many requests the last 24 hours hold, or `null` when the database will not say —
  * which the caller refuses on, because a limit that fails open is no limit.
  *
- * A request leaves this count when its link is followed to the end, because {@link signUp}
- * deletes the row. Only somebody who reads that inbox can do that.
+ * Every email sent keeps its row for that long, whether its link was replaced or used.
  */
 async function requestsInTheLastDay(
   service: ReturnType<typeof createServiceClient>,
@@ -256,7 +307,7 @@ export async function pendingSignUp(token: string, instant: Date): Promise<strin
     .gt("expires_at", instant.toISOString())
     .maybeSingle();
 
-  return data?.email ?? null;
+  return data ? addressOf(data.email) : null;
 }
 
 /**
@@ -287,14 +338,21 @@ export async function signUp(
   if (!request) return { ok: false, reason: "link_invalid" };
 
   const { reporting_currency: reportingCurrency, ...details } = request;
-  const result = await createOrganisation(service, { ...details, reportingCurrency }, password);
+  const email = addressOf(request.email);
+  const result = await createOrganisation(
+    service,
+    { ...details, email, reportingCurrency },
+    password,
+  );
 
   const row = service.from("signup_requests");
 
   if (!result.ok && result.reason === "create_failed") {
     await row.update({ claimed_at: null }).eq("token_hash", token_hash);
   } else {
-    await row.delete().eq("token_hash", token_hash);
+    // Kept, still claimed, because its email counts against both limits in
+    // `requestSignUp`, which deletes it once it is a day old. What was typed is not needed again.
+    await row.update({ name: "", organisation: "" }).eq("token_hash", token_hash);
   }
 
   return result;

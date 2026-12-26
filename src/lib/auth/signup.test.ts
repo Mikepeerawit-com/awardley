@@ -75,10 +75,10 @@ async function requested(overrides: Partial<Typed> = {}, at = instant): Promise<
 }
 
 /** The whole way through: the form, the email, and the page its link opens. */
-async function attempt(overrides: Partial<Typed> = {}) {
-  const token = await requested(overrides);
+async function attempt(overrides: Partial<Typed> = {}, at = instant) {
+  const token = await requested(overrides, at);
 
-  return signUp({ token, password }, hoursLater(1));
+  return signUp({ token, password }, new Date(at.getTime() + 60 * 60 * 1000));
 }
 
 /** This run's requests, and the replaced ones, which no longer carry the run in an address. */
@@ -237,7 +237,7 @@ describe("the emailed link", () => {
     expect(results).toContainEqual(refused("link_invalid"));
     expect(await orgsNamed(organisation)).toBe(1);
 
-    // And not afterwards either: the row went with the organisation it became.
+    // And not afterwards either: the row stays claimed.
     expect(await pendingSignUp(token, instant)).toBeNull();
     expect(await signUp({ token, password }, instant)).toEqual(refused("link_invalid"));
   });
@@ -342,6 +342,82 @@ describe("how often an address is emailed", () => {
     expect(await requestSignUp(form({ email }), instant, recordingEmail(500))).toEqual(refused("send_failed"));
     expect(await pendingSignUp(await requested({ email }), instant)).toBe(email);
   });
+
+  it.each([
+    ["became an organisation", false],
+    ["found the address taken", true],
+  ])("holds after a link that %s", async (_name, taken) => {
+    const email = `used-${taken}-${run}@example.test`;
+    const at = hoursLater(3);
+
+    if (taken) expect((await kept(await attempt({ email }))).ok).toBe(true);
+
+    const token = await requested({ email }, at);
+    const result = await kept(await signUp({ token, password }, at));
+
+    expect(result).toMatchObject(taken ? refused("email_taken") : { ok: true });
+
+    const boundary = recordingEmail();
+    const soon = new Date(at.getTime() + (signupRepeatMinutes - 1) * 60 * 1000);
+
+    expect(await requestSignUp(form({ email }), soon, boundary)).toEqual({ ok: true, email });
+    expect(boundary.sent).toEqual([]);
+  });
+
+  it("keeps the earlier link when a later email could not be sent", async () => {
+    const email = `kept-${run}@example.test`;
+    const later = minutesLater(signupRepeatMinutes + 1);
+    const token = await requested({ email });
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await requestSignUp(form({ email }), later, recordingEmail(500))).toEqual(refused("send_failed"));
+    expect(await pendingSignUp(token, later)).toBe(email);
+    expect((await kept(await signUp({ token, password }, later))).ok).toBe(true);
+  });
+
+  it("has both links working at the moment the later one is sent", async () => {
+    const email = `moment-${run}@example.test`;
+    const later = minutesLater(signupRepeatMinutes);
+    const first = await requested({ email });
+    const recording = recordingEmail();
+    const seen: (string | null)[] = [];
+
+    const result = await requestSignUp(form({ email }), later, {
+      ...recording,
+      fetch: async (input, init) => {
+        const second = /token=([\w-]{43})/.exec(JSON.parse(String(init?.body)).text)![1];
+
+        seen.push(await pendingSignUp(first, later), await pendingSignUp(second, later));
+
+        return recording.fetch!(input, init);
+      },
+    });
+
+    expect(result).toEqual({ ok: true, email });
+    expect(seen).toEqual([email, email]);
+    expect(await pendingSignUp(first, later)).toBeNull();
+  });
+
+  it("is not blocked for good by a request that never finished", async () => {
+    const email = `unfinished-${run}@example.test`;
+    const token = await requested({ email });
+
+    // As a process that stopped between the email and the last write leaves it.
+    await service
+      .from("signup_requests")
+      .update({ email: `sending:${email}` })
+      .eq("email", email)
+      .throwOnError();
+
+    const later = minutesLater(signupRepeatMinutes);
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    expect(await requestSignUp(form({ email }), later, recordingEmail(500))).toEqual(refused("send_failed"));
+    expect(await pendingSignUp(token, later)).toBe(email);
+    expect(await pendingSignUp(await requested({ email }, later), later)).toBe(email);
+  });
 });
 
 describe("how many requests are emailed in a day", () => {
@@ -426,6 +502,60 @@ describe("how many requests are emailed in a day", () => {
     // And being refused costs nobody the link they already have.
     expect(await pendingSignUp(olderToken, at)).toBe(older);
     expect(await pendingSignUp(recentToken, at)).toBe(recent);
+  });
+
+  it.each([
+    ["became an organisation", false],
+    ["found the address taken", true],
+  ])("counts a link that %s", async (_name, taken) => {
+    const email = `counted-${taken}-${run}@example.test`;
+
+    // An account made days earlier, so that its own request is not in the count.
+    if (taken) expect((await kept(await attempt({ email }, before(3 * 24 * 60)))).ok).toBe(true);
+
+    await logRequests(signupDailyLimit - 1, before(60));
+
+    const token = await requested({ email }, before(20));
+    const result = await kept(await signUp({ token, password }, before(19)));
+
+    expect(result).toMatchObject(taken ? refused("email_taken") : { ok: true });
+
+    const boundary = recordingEmail();
+
+    expect(await requestSignUp(form({ email }), at, boundary)).toEqual(refused("send_failed"));
+    expect(boundary.sent).toEqual([]);
+  });
+
+  it("leaves the earlier link of everybody refused when requests arrive together", async () => {
+    const emails = ["a", "b", "c"].map((n) => `resend-${n}-${run}@example.test`);
+    const asked: { email: string; token: string }[] = [];
+
+    await logRequests(signupDailyLimit - 1 - emails.length, before(60));
+
+    for (const email of emails) {
+      asked.push({ email, token: await requested({ email }, before(11)) });
+    }
+
+    // One place is left for three, so at least two are refused.
+    const results = await Promise.all(
+      asked.map(({ email }) => requestSignUp(form({ email }), at, recordingEmail())),
+    );
+    const turnedAway = asked.filter((_, index) => !results[index].ok);
+
+    expect(turnedAway.length).toBeGreaterThanOrEqual(2);
+
+    for (const { email, token } of turnedAway) {
+      expect(await pendingSignUp(token, at)).toBe(email);
+    }
+  });
+
+  it("deletes a request once it is too old to count", async () => {
+    const email = `old-${run}@example.test`;
+
+    await requested({ email }, before(24 * 60));
+    await requested({}, at);
+
+    expect(await rowsFor(email)).toEqual([]);
   });
 
   it("lets no more than the limit through when requests arrive together", async () => {
@@ -547,11 +677,19 @@ describe("the organisation it creates", () => {
 
     // The form does not say so — it would tell a stranger who has an account here — and
     // the person reading that inbox is told by the page the link opens.
-    expect(await attempt({ email, organisation })).toEqual({
+    const later = hoursLater(2);
+
+    expect(await attempt({ email, organisation }, later)).toEqual({
       ok: false,
       reason: "email_taken",
     });
-    expect(await rowsFor(email)).toEqual([]);
+
+    // The row is kept for the limits, used up and holding nothing that was typed.
+    const rows = await rowsFor(email);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: "", organisation: "" });
+    expect(rows[0].claimed_at).not.toBeNull();
 
     // The account is refused before the organisation is written, so there is nothing to
     // undo — and nothing left over. An empty organisation nobody holds a place in would

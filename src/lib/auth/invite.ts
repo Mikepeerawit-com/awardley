@@ -9,6 +9,7 @@ import { currentUser } from "./session";
 export const inviteRefusals = [
   "not_admin",
   "plan_limit",
+  "rate_limit",
   "already_invited",
   "send_failed",
 ] as const;
@@ -18,6 +19,11 @@ export type InviteRefusal = (typeof inviteRefusals)[number];
 export type InviteResult =
   | { ok: true; userId: string }
   | { ok: false; reason: InviteRefusal };
+
+/** How many Invites one organisation may send in any 24 hours (#227). */
+export const inviteDailyLimit = 20;
+
+const dayMs = 24 * 60 * 60 * 1000;
 
 /**
  * How an invitation can end, as the Org Admin sees it: the refusals, the send that
@@ -53,6 +59,7 @@ export type WecomUserIdStatus = (typeof wecomUserIdStatuses)[number];
 export async function invite(
   { email, name }: { email: string; name: string },
   store: SessionCookieStore,
+  instant: Date,
 ): Promise<InviteResult> {
   const caller = await currentUser(store);
 
@@ -79,9 +86,17 @@ export async function invite(
   }
 
   const service = createServiceClient();
+  const slot = await takeInviteSlot(service, caller.orgId, instant);
+
+  if (!slot.ok) return slot;
+
   const { data, error } = await service.auth.admin.inviteUserByEmail(email);
 
   if (error !== null || !data.user) {
+    // Nothing was sent, so nothing is counted. The later failures below keep the row:
+    // by then the email has gone.
+    await service.from("invite_sends").delete().eq("id", slot.id);
+
     // Supabase reports an already-registered address as a send failure. Tell them apart,
     // because "they already have an account" needs no action and a real send failure
     // does.
@@ -131,6 +146,44 @@ export async function invite(
   }
 
   return { ok: true, userId: data.user.id };
+}
+
+/**
+ * Log this Invite against the organisation's day, or refuse it.
+ *
+ * Written first and counted second, so parallel requests can never pass the limit
+ * between them: at worst two racing for the last place are both refused. Anything the
+ * database will not answer is a refusal, because a limit that fails open is no limit.
+ */
+async function takeInviteSlot(
+  service: ReturnType<typeof createServiceClient>,
+  orgId: string,
+  instant: Date,
+): Promise<{ ok: true; id: string } | { ok: false; reason: InviteRefusal }> {
+  const { data: slot, error } = await service
+    .from("invite_sends")
+    .insert({ org_id: orgId, sent_at: instant.toISOString() })
+    .select("id")
+    .single();
+
+  if (error !== null || !slot) return { ok: false, reason: "send_failed" };
+
+  const { count, error: countError } = await service
+    .from("invite_sends")
+    .select("id", { count: "exact", head: true })
+    .eq("org_id", orgId)
+    .gt("sent_at", new Date(instant.getTime() - dayMs).toISOString());
+
+  if (countError === null && count !== null && count <= inviteDailyLimit) {
+    return { ok: true, id: slot.id };
+  }
+
+  await service.from("invite_sends").delete().eq("id", slot.id);
+
+  return {
+    ok: false,
+    reason: countError !== null || count === null ? "send_failed" : "rate_limit",
+  };
 }
 
 /**

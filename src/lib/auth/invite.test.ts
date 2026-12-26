@@ -1,15 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createServiceClient } from "@/lib/supabase/service-client";
-import { memoryCookieStore } from "@/lib/supabase/session-client";
+import { createSessionClient, memoryCookieStore } from "@/lib/supabase/session-client";
 
-import { invite, setWecomUserid } from "./invite";
+import { invite, inviteDailyLimit, setWecomUserid } from "./invite";
 import { signIn } from "./session";
 
 const password = "correct-horse-battery-staple";
 const run = crypto.randomUUID().slice(0, 8);
 
 const service = createServiceClient();
+
+/** When every Invite here is sent. The log the daily limit counts is dated from it. */
+const instant = new Date("2026-12-27T09:00:00Z");
 
 /**
  * The plan both of this suite's orgs are on — this run's own row, never a seeded one.
@@ -52,6 +55,27 @@ async function capMembershipsAt(cap: number | null): Promise<void> {
     .eq("id", planId);
 
   if (error) throw error;
+}
+
+/** Fills an org's log with Invites sent `hoursAgo`, without sending one. */
+async function logSends(org: string, count: number, hoursAgo: number): Promise<void> {
+  const sentAt = new Date(instant.getTime() - hoursAgo * 60 * 60 * 1000).toISOString();
+  const { error } = await service
+    .from("invite_sends")
+    .insert(Array.from({ length: count }, () => ({ org_id: org, sent_at: sentAt })));
+
+  if (error) throw error;
+}
+
+async function sendsLogged(org: string): Promise<number> {
+  const { count, error } = await service
+    .from("invite_sends")
+    .select("id", { count: "exact", head: true })
+    .eq("org_id", org);
+
+  if (error) throw error;
+
+  return count ?? 0;
 }
 
 /** Ends or restores somebody's Membership behind the app's back, as a fixture. */
@@ -134,6 +158,7 @@ afterEach(async () => {
   // the plan cannot change what any later test's org looks like.
   await capMembershipsAt(null);
   await setDisabled(member, null);
+  await service.from("invite_sends").delete().in("org_id", [orgId, otherOrgId]);
 
   if (invited.length === 0) return;
 
@@ -169,6 +194,7 @@ describe("invite", () => {
     const result = await invite(
       { email: `new-${run}@example.test`, name: "Nok" },
       store,
+      instant,
     );
 
     expect(result.ok).toBe(true);
@@ -182,6 +208,7 @@ describe("invite", () => {
     const result = await invite(
       { email: `profile-${run}@example.test`, name: "Nok" },
       store,
+      instant,
     );
 
     if (!result.ok) throw new Error("invite failed");
@@ -212,6 +239,7 @@ describe("invite", () => {
     const result = await invite(
       { email: `refused-${run}@example.test`, name: "Nobody" },
       store,
+      instant,
     );
 
     expect(result).toEqual({ ok: false, reason: "not_admin" });
@@ -221,6 +249,7 @@ describe("invite", () => {
     const result = await invite(
       { email: `anon-${run}@example.test`, name: "Nobody" },
       memoryCookieStore(),
+      instant,
     );
 
     expect(result).toEqual({ ok: false, reason: "not_admin" });
@@ -230,7 +259,7 @@ describe("invite", () => {
     const email = `refused-${run}@example.test`;
     const store = await signedInAs(member.email);
 
-    await invite({ email, name: "Nobody" }, store);
+    await invite({ email, name: "Nobody" }, store, instant);
 
     const { data } = await service.from("users").select("id").eq("email", email);
 
@@ -240,7 +269,7 @@ describe("invite", () => {
   it("reports an address that already has an account", async () => {
     const store = await signedInAs(admin.email);
 
-    const result = await invite({ email: member.email, name: "Again" }, store);
+    const result = await invite({ email: member.email, name: "Again" }, store, instant);
 
     expect(result).toEqual({ ok: false, reason: "already_invited" });
   });
@@ -259,6 +288,7 @@ describe("invite", () => {
       const result = await invite(
         { email: `capped-${run}@example.test`, name: "Nok" },
         await signedInAs(admin.email),
+        instant,
       );
 
       expect(result).toEqual({ ok: false, reason: "plan_limit" });
@@ -278,7 +308,7 @@ describe("invite", () => {
       const store = await signedInAs(admin.email);
 
       await capMembershipsAt(2);
-      await invite({ email, name: "Nok" }, store);
+      await invite({ email, name: "Nok" }, store, instant);
 
       const { data } = await service.from("users").select("id").eq("email", email);
 
@@ -286,7 +316,7 @@ describe("invite", () => {
 
       await setDisabled(member, "2026-09-01T00:00:00Z");
 
-      const second = await invite({ email, name: "Nok" }, store);
+      const second = await invite({ email, name: "Nok" }, store, instant);
 
       expect(second.ok).toBe(true);
 
@@ -303,6 +333,7 @@ describe("invite", () => {
       const result = await invite(
         { email: `freed-${run}@example.test`, name: "Nok" },
         await signedInAs(admin.email),
+        instant,
       );
 
       expect(result.ok).toBe(true);
@@ -315,11 +346,84 @@ describe("invite", () => {
       const result = await invite(
         { email: `uncapped-${run}@example.test`, name: "Nok" },
         await signedInAs(admin.email),
+        instant,
       );
 
       expect(result.ok).toBe(true);
 
       if (result.ok) invited.push(result.userId);
+    });
+  });
+
+  describe("the limit on Invites in any 24 hours", () => {
+    async function inviteSomebody(name: string) {
+      const email = `${name}-${run}@example.test`;
+      const result = await invite(
+        { email, name: "Nok" },
+        await signedInAs(admin.email),
+        instant,
+      );
+
+      if (result.ok) invited.push(result.userId);
+
+      return result;
+    }
+
+    it("refuses the twenty-first, mints no account and logs nothing for it", async () => {
+      await logSends(orgId, inviteDailyLimit, 23);
+
+      expect(await inviteSomebody("over")).toEqual({ ok: false, reason: "rate_limit" });
+      expect(await sendsLogged(orgId)).toBe(20);
+
+      // An address that already had an account would answer `already_invited`.
+      await service.from("invite_sends").delete().eq("org_id", orgId);
+      expect((await inviteSomebody("over")).ok).toBe(true);
+    });
+
+    it("forgets an Invite once 24 hours have passed", async () => {
+      await logSends(orgId, inviteDailyLimit - 1, 23);
+      await logSends(orgId, 1, 24);
+
+      expect((await inviteSomebody("twentieth")).ok).toBe(true);
+    });
+
+    it("counts each organisation on its own", async () => {
+      await logSends(otherOrgId, inviteDailyLimit, 1);
+
+      expect((await inviteSomebody("own-count")).ok).toBe(true);
+    });
+
+    it("lets no more than the limit through when requests arrive together", async () => {
+      await logSends(orgId, inviteDailyLimit - 1, 1);
+
+      const results = await Promise.all(["a", "b", "c"].map((n) => inviteSomebody(`race-${n}`)));
+
+      expect(results.filter((result) => result.ok).length).toBeLessThanOrEqual(1);
+      expect(await sendsLogged(orgId)).toBeLessThanOrEqual(inviteDailyLimit);
+    });
+
+    it("logs the Invites that were sent, and only those", async () => {
+      expect((await inviteSomebody("logged")).ok).toBe(true);
+      expect(await sendsLogged(orgId)).toBe(1);
+
+      const store = await signedInAs(admin.email);
+      expect(await invite({ email: member.email, name: "Again" }, store, instant)).toEqual({
+        ok: false,
+        reason: "already_invited",
+      });
+
+      await capMembershipsAt(2);
+      expect(await inviteSomebody("capped-log")).toEqual({ ok: false, reason: "plan_limit" });
+      expect(await sendsLogged(orgId)).toBe(1);
+    });
+
+    it("keeps the log closed to everybody signed in, the Org Admin included", async () => {
+      const client = createSessionClient(await signedInAs(admin.email));
+
+      expect((await client.from("invite_sends").select("id")).error?.code).toBe("42501");
+      expect(
+        (await client.from("invite_sends").delete().eq("org_id", orgId)).error?.code,
+      ).toBe("42501");
     });
   });
 });

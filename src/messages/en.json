@@ -569,6 +569,7 @@
         "sent": "Invitation sent. They set their own password from the link.",
         "not_admin": "Only an Administrator can invite.",
         "plan_limit": "Your plan's limit of members is reached. Disable somebody who has left, or upgrade.",
+        "rate_limit": "Your organisation has sent 20 invitations in the last 24 hours. Try again later.",
         "already_invited": "That address already has an account.",
         "send_failed": "The invitation could not be sent. Check the email settings.",
         "incomplete": "Enter both a name and an email address."

@@ -366,7 +366,7 @@ export async function addTenderItem(
     .select("id")
     .single();
 
-  if (error !== null || !data) return { ok: false, reason: "failed" };
+  if (error !== null || !data) return { ok: false, reason: writeProblem(error) };
 
   return { ok: true, itemId: data.id };
 }

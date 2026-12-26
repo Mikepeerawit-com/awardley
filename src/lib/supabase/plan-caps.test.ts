@@ -251,6 +251,53 @@ describe("an Item's Outcome", () => {
     return error?.code ?? data?.length;
   }
 
+  it("checks new Items and last-Item deletion only when they reopen a Tender", async () => {
+    const open = await stagedTender();
+    const closed = await stagedTender(decided, decided);
+    const add = (tenderId: string) =>
+      answer(
+        client.from("tender_items").insert({
+          org_id: orgId,
+          tender_id: tenderId,
+          ordinal: 2,
+          product_name: "Gloves",
+          quantity: 1,
+          unit: "box",
+        }),
+      );
+    const remove = (id: string) =>
+      answer(client.from("tender_items").delete().eq("id", id));
+
+    expect(await add(open.tenderId)).toBe("ok");
+    expect(await add(closed.tenderId)).toBe(planCapRefusal);
+    expect(await remove(closed.itemIds[0])).toBe("ok");
+    expect(await remove(closed.itemIds[1])).toBe(planCapRefusal);
+    expect(await rowsIn("tender_items")).toBe(2);
+
+    expect(await answer(client.from("tenders").delete().eq("id", open.tenderId))).toBe("ok");
+    expect(await remove(closed.itemIds[1])).toBe("ok");
+    expect(await rowsIn("tender_items")).toBe(0);
+    expect(await openTender()).toBe(planCapRefusal);
+  });
+
+  it("allows a new Item to reopen a Tender with room and permits cascading delete", async () => {
+    const closed = await stagedTender(decided);
+    const result = await client.from("tender_items").insert({
+      org_id: orgId,
+      tender_id: closed.tenderId,
+      ordinal: 1,
+      product_name: "Gloves",
+      quantity: 1,
+      unit: "box",
+    });
+
+    expect(result.error).toBeNull();
+    expect(await openTender()).toBe(planCapRefusal);
+    await stagedTender(undecided);
+    expect(await answer(client.from("tenders").delete().eq("id", closed.tenderId))).toBe("ok");
+    expect(await rowsIn("tender_items")).toBe(1);
+  });
+
   it("cannot be cleared on a decided Tender when the cap is reached", async () => {
     await stagedTender(undecided);
     const { itemIds } = await stagedTender(decided);
@@ -285,6 +332,38 @@ describe("an Item's Outcome", () => {
 });
 
 describe("photos", () => {
+  it("blocks moves between parents but allows Reference Image placement", async () => {
+    const full = await stagedTender(decided);
+    const source = await stagedTender(undecided);
+    const targetQuote = await stagedQuote(full.itemIds[0]);
+    const sourceQuote = await stagedQuote(source.itemIds[0]);
+    for (let i = 0; i < 2; i += 1) {
+      await staged("quote_photos", { ...image(), quote_id: targetQuote });
+      await staged("reference_images", { ...image(), tender_id: full.tenderId });
+    }
+    const photo = await staged("quote_photos", { ...image(), quote_id: sourceQuote });
+    const reference = await staged("reference_images", {
+      ...image(),
+      tender_id: source.tenderId,
+    });
+    const move = (table: string, id: string, fields: Record<string, string>) =>
+      answer(client.from(table).update(fields).eq("id", id).select("id").single());
+
+    expect(await move("tender_items", source.itemIds[0], { tender_id: full.tenderId })).toBe(
+      "23514",
+    );
+    expect(await move("quotes", sourceQuote, { tender_item_id: full.itemIds[0] })).toBe(
+      "23514",
+    );
+    expect(await move("quote_photos", photo, { quote_id: targetQuote })).toBe("23514");
+    expect(await move("reference_images", reference, { tender_id: full.tenderId })).toBe(
+      "23514",
+    );
+    expect(
+      await move("reference_images", reference, { tender_item_id: source.itemIds[0] }),
+    ).toBe("ok");
+  });
+
   it("caps Quote Photos per Item, across every Quote on it", async () => {
     const { itemIds } = await stagedTender(undecided, undecided);
     const [first, second, elsewhere] = [

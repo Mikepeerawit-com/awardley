@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
 import { createServiceClient } from "@/lib/supabase/service-client";
@@ -335,6 +335,37 @@ describe("moving a deadline", () => {
     await editTender(tenderId, { notes: "Client rang about the gloves." });
 
     expect(await remindersOn(tenderId)).toHaveLength(8);
+  });
+
+  it("states the Org when it clears the deliveries of a re-dated reminder", async () => {
+    // The clear goes through the service client, which RLS does not bind, and the foreign
+    // keys refuse a row that would show the difference (#226). So it is read on the wire.
+    const tenderId = await aTender();
+    const deleted: URL[] = [];
+    const realFetch = globalThis.fetch;
+
+    vi.stubGlobal("fetch", ((...args: Parameters<typeof fetch>) => {
+      const [input, init] = args;
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+      if (method === "DELETE") {
+        deleted.push(new URL(input instanceof Request ? input.url : String(input)));
+      }
+
+      return realFetch(...args);
+    }) as typeof fetch);
+
+    try {
+      await editTender(tenderId, { clientSubmissionDeadline: "2026-09-08" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(
+      deleted
+        .filter((url) => url.pathname.endsWith("/rest/v1/reminder_deliveries"))
+        .map((url) => url.searchParams.get("org_id")),
+    ).toEqual([`eq.${orgId}`]);
   });
 
   it("drops the decision chase when the Owner clears the date", async () => {

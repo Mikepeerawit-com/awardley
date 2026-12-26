@@ -1151,21 +1151,23 @@ describe("the decision chase", () => {
 });
 
 describe("which Org a run reads for", () => {
-  it("states the Org on every read of a Tender, its Items and who sourced them", async () => {
+  it("states the Org on every read, and on the write that settles a reminder", async () => {
     // The service role is not bound by RLS. The foreign keys refuse a row that would show
     // the difference (#226), so what is left to observe is the question itself, on the wire.
     await aTender({ internalQuoteDeadline: today, assignees: [nok] });
 
     const asked: URL[] = [];
+    const patched: URL[] = [];
     const realFetch = globalThis.fetch;
 
     vi.stubGlobal("fetch", ((...args: Parameters<typeof fetch>) => {
       const [input, init] = args;
       const method = init?.method ?? (input instanceof Request ? input.method : "GET");
 
-      if (method === "GET") {
-        asked.push(new URL(input instanceof Request ? input.url : String(input)));
-      }
+      const url = new URL(input instanceof Request ? input.url : String(input));
+
+      if (method === "GET") asked.push(url);
+      if (method === "PATCH") patched.push(url);
 
       return realFetch(...args);
     }) as typeof fetch);
@@ -1181,20 +1183,35 @@ describe("which Org a run reads for", () => {
 
     // By id, which is the reminders' read; the Digest asks for a whole Org's open Tenders.
     const tenderReads = readsOf("tenders").filter((url) => url.searchParams.has("id"));
+    const digestReads = readsOf("tenders").filter((url) => !url.searchParams.has("id"));
 
     expect(tenderReads.map((url) => url.searchParams.get("org_id"))).toContain(`eq.${orgId}`);
+    expect(digestReads.map((url) => url.searchParams.get("org_id"))).toContain(`eq.${orgId}`);
 
-    for (const url of tenderReads) {
+    for (const url of [...tenderReads, ...digestReads]) {
       expect(url.searchParams.get("org_id")).toMatch(/^eq\./);
       expect(url.searchParams.get("items.org_id")).toBe(url.searchParams.get("org_id"));
     }
 
-    for (const table of ["tender_item_assignees", "quotes", "no_supplier_found"]) {
+    for (const table of [
+      "reminders",
+      "reminder_deliveries",
+      "tender_item_assignees",
+      "quotes",
+      "no_supplier_found",
+    ]) {
       const orgs = readsOf(table).map((url) => url.searchParams.get("org_id"));
 
       expect(orgs, table).toContain(`eq.${orgId}`);
       expect(orgs, table).not.toContain(null);
     }
+
+    const settledIn = patched
+      .filter((url) => url.pathname.endsWith("/rest/v1/reminders"))
+      .map((url) => url.searchParams.get("org_id"));
+
+    expect(settledIn).toContain(`eq.${orgId}`);
+    expect(settledIn).not.toContain(null);
   });
 });
 

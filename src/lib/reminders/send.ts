@@ -248,7 +248,7 @@ async function sendOrgPosts(
   };
   const { batches, settled } = await reminderBatches(org.id, due, today);
 
-  await settle(settled, at, report);
+  await settle(org.id, settled, at, report);
 
   // Which channels this org has, resolved before the sends rather than after them: an
   // org with no robot is no longer passed over — email is the floor — but which rows
@@ -264,6 +264,7 @@ async function sendOrgPosts(
   // partial morning (email out, robot refused) is exactly the state that must not be
   // re-sent when the other transport retries.
   const delivered = await deliveriesFor(
+    org.id,
     batches.flatMap((batch) => batch.live.map((row) => row.id)),
   );
   const doneBefore = (batch: TenderBatch, channel: Channel) =>
@@ -461,6 +462,7 @@ async function sendOrgPosts(
   );
 
   await settle(
+    org.id,
     finished.flatMap((batch) => batch.live.map((row) => row.id)),
     at,
     report,
@@ -540,6 +542,7 @@ function reminderEmailsFor(
 
 /** Which channels have already succeeded, per still-owed reminder row. */
 async function deliveriesFor(
+  orgId: string,
   reminderIds: string[],
 ): Promise<Map<string, Set<Channel>>> {
   if (reminderIds.length === 0) return new Map();
@@ -547,6 +550,7 @@ async function deliveriesFor(
   const { data } = await createServiceClient()
     .from("reminder_deliveries")
     .select("reminder_id, channel")
+    .eq("org_id", orgId)
     .in("reminder_id", reminderIds)
     .overrideTypes<{ reminder_id: string; channel: Channel }[], { merge: false }>();
 
@@ -1043,12 +1047,18 @@ function deadlines(tender: TenderRow): Deadlines {
  * deadline — but it is a real outcome, so it is counted as `retrying` rather than
  * quietly dropped from both totals.
  */
-async function settle(ids: string[], at: Date, report: OrgReport): Promise<void> {
+async function settle(
+  orgId: string,
+  ids: string[],
+  at: Date,
+  report: OrgReport,
+): Promise<void> {
   if (ids.length === 0) return;
 
   const { error } = await createServiceClient()
     .from("reminders")
     .update({ sent: true, sent_at: at.toISOString() })
+    .eq("org_id", orgId)
     .in("id", ids);
 
   if (error === null) {

@@ -26,6 +26,17 @@
 -- `tender_items_selected_quote_fk` is too: it names a Quote on this very Item, and that
 -- Quote's Org is tied to the Item's below.
 
+-- Each `alter table` below locks its tables until the file commits, so it gives up rather
+-- than queue behind a long transaction with every request queued behind it. For this file
+-- only, as in 20261226130000. A failure rolls the whole file back.
+--
+-- The statement limit covers checking the rows already there. With 600,000 Quotes on a
+-- laptop the slowest statement took 0.15 seconds, so 15 leaves ample room.
+select set_config('before_226.lock_timeout', current_setting('lock_timeout'), false),
+  set_config('before_226.statement_timeout', current_setting('statement_timeout'), false);
+set lock_timeout = '3s';
+set statement_timeout = '15s';
+
 -- ---------------------------------------------------------------------------------
 -- Rows that already disagree
 -- ---------------------------------------------------------------------------------
@@ -202,3 +213,6 @@ alter table group_robots
   add constraint group_robots_updated_by_membership_fkey
     foreign key (org_id, updated_by) references memberships (org_id, user_id)
     on delete set null (updated_by);
+
+select set_config('lock_timeout', current_setting('before_226.lock_timeout'), false),
+  set_config('statement_timeout', current_setting('before_226.statement_timeout'), false);

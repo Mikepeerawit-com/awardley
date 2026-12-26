@@ -74,6 +74,12 @@ async function paste(text: string) {
   return user;
 }
 
+function pasteNew(text: string) {
+  drawNew();
+
+  return paste(text);
+}
+
 function fillIn(due = "2026-08-28") {
   fireEvent.change(field("Client"), { target: { value: "Example Clinic" } });
   fireEvent.change(field(messages.tenders.clientSubmissionDeadline), {
@@ -92,8 +98,7 @@ const posted = (action: typeof create) => {
 
 describe("recording a Tender from a list", () => {
   it("reads a paste at once, says what it found, and saves nothing yet", async () => {
-    drawNew();
-    await paste(clean);
+    await pasteNew(clean);
 
     expect(screen.getByText("2 items found").closest("[role='status']")).not.toBeNull();
     expect(screen.queryByLabelText("The client's list")).toBeNull();
@@ -112,8 +117,7 @@ describe("recording a Tender from a list", () => {
   });
 
   it("posts the lines, the client, the date and everything it filled in", async () => {
-    drawNew();
-    const user = await paste(clean);
+    const user = await pasteNew(clean);
 
     expect(button("Record tender").disabled).toBe(true);
     fillIn();
@@ -136,8 +140,7 @@ describe("recording a Tender from a list", () => {
   });
 
   it("waits, saying why, until a marked line is fixed", async () => {
-    drawNew();
-    const user = await paste(marked);
+    const user = await pasteNew(marked);
 
     fillIn();
     expect(screen.getByText("1 line needs a look")).toBeDefined();
@@ -161,8 +164,7 @@ describe("recording a Tender from a list", () => {
   });
 
   it("waits until a marked line is removed", async () => {
-    drawNew();
-    const user = await paste(marked);
+    const user = await pasteNew(marked);
 
     fillIn();
     await user.click(button("Remove"));
@@ -172,8 +174,7 @@ describe("recording a Tender from a list", () => {
   });
 
   it("does not save when Enter is pressed in a line", async () => {
-    drawNew();
-    const user = await paste(clean);
+    const user = await pasteNew(clean);
 
     fillIn();
     await user.click(button(/Shoe cover/));
@@ -183,8 +184,7 @@ describe("recording a Tender from a list", () => {
   });
 
   it("stops filling in a field once somebody has, and starts again when it is emptied", async () => {
-    drawNew();
-    const user = await paste(clean);
+    const user = await pasteNew(clean);
     const internal = messages.tenders.internalQuoteDeadline;
 
     fillIn("2026-08-28");
@@ -202,8 +202,7 @@ describe("recording a Tender from a list", () => {
     ["the connection drops", async () => Promise.reject(new Error("offline"))],
   ])("keeps everything typed when %s", async (_case, answer) => {
     create.mockImplementation(answer);
-    drawNew();
-    const user = await paste(marked);
+    const user = await pasteNew(marked);
 
     fillIn();
     await user.type(field("Quantity"), "40");
@@ -220,8 +219,7 @@ describe("recording a Tender from a list", () => {
 
   it("opens More when the refusal is about something in it", async () => {
     create.mockResolvedValue({ error: "deadlines_out_of_order" });
-    drawNew();
-    const user = await paste(clean);
+    const user = await pasteNew(clean);
     const more = field("Title").closest("details")!;
 
     fillIn();
@@ -231,8 +229,7 @@ describe("recording a Tender from a list", () => {
   });
 
   it("goes back to the list with its corrections when the box is reopened", async () => {
-    drawNew();
-    const user = await paste(marked);
+    const user = await pasteNew(marked);
 
     await user.type(field("Quantity"), "40");
     await user.click(button("Change the list"));
@@ -243,8 +240,7 @@ describe("recording a Tender from a list", () => {
   });
 
   it("shows ten ready lines of a long list, counts them all and posts them all", async () => {
-    drawNew();
-    const user = await paste(
+    const user = await pasteNew(
       [heading, ...Array.from({ length: 40 }, (_unused, n) => `Gauze ${n}\t5\tbox\tG-${n}`)].join("\n"),
     );
 
@@ -357,16 +353,14 @@ describe("adding a list to a Tender that exists", () => {
 
 describe("a list that comes to nothing", () => {
   it("says when nothing could be read and keeps what was pasted", async () => {
-    drawNew();
-    await paste("Product\tQty\tUnit");
+    await pasteNew("Product\tQty\tUnit");
 
     expect(screen.getByRole("alert").textContent).toBe(messages.tenders.list.unread.nothing_found);
     expect(box().value).toBe("Product\tQty\tUnit");
   });
 
   it("says the list is empty when all lines are removed and offers the way back to the box", async () => {
-    drawNew();
-    const user = await paste("Item\tQty\tUnit\nGauze pad\t20\tbox");
+    const user = await pasteNew("Item\tQty\tUnit\nGauze pad\t20\tbox");
 
     await user.click(button(/Gauze pad/));
     await user.click(button("Remove"));
@@ -381,8 +375,7 @@ describe("a list that comes to nothing", () => {
   });
 
   it("hands focus to the next line, the one before, or what is said of an empty list", async () => {
-    drawNew();
-    const user = await paste("Item\tQty\tUnit\nApron\t\tbox\nSwab\t\tpack\nBandage\t\troll");
+    const user = await pasteNew("Item\tQty\tUnit\nApron\t\tbox\nSwab\t\tpack\nBandage\t\troll");
     const removeLine = (at: number) =>
       user.click(
         within(screen.getAllByRole("listitem")[at]).getByRole("button", { name: "Remove" }),

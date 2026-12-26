@@ -116,9 +116,8 @@ export const listField = "itemList";
 /**
  * The confirmed lines, or null when what was posted is not a list of them.
  *
- * Read as something a stranger sent, because a Server Action is a public endpoint: every
- * field has to be there and be text. Whether the text will do is the domain's question —
- * a quantity that cannot be read becomes `NaN`, which it refuses.
+ * A Server Action is a public endpoint, so every field has to be there and be text. A
+ * quantity that cannot be read becomes `NaN`, which the domain refuses.
  */
 export function postedList(formData: FormData): TenderItemFields[] | null {
   let posted: unknown;

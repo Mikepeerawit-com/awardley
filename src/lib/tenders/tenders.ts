@@ -87,11 +87,7 @@ export type TenderResult<T = Record<never, never>> =
   | {
       ok: false;
       reason: TenderProblem;
-      /**
-       * With `code_on_tender`: the material codes that were already there. A colleague can
-       * add the same list while this one is on screen, and "one of these lines" is not
-       * a refusal anybody can act on.
-       */
+      /** With `code_on_tender`: the material codes that were already there. */
       codes?: string[];
     };
 
@@ -777,10 +773,8 @@ export function byNameThenId(
 
 /**
  * Undo a Tender whose Items or reminders could not be written.
- *
- * Asked twice if it has to be: the failure being cleaned up after is often the connection,
- * and a Tender left behind here has no Items, holds a place under the plan's cap and is
- * recorded a second time by the person who was told it was not saved.
+ * Asked twice if it has to be: a Tender left behind has no Items, holds a place under the
+ * plan's cap and is recorded again by the person who was told it was not saved.
  */
 async function takeBack(
   tenderId: string,

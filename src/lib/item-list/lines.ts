@@ -2,12 +2,9 @@
  * One line of a client's list, and the one opinion this app has about whether it is
  * complete enough to become a Tender Item.
  *
- * The reader, the screen after every keystroke and the server all ask {@link checkLines}.
- * It is one function so that a line the screen calls ready is never one the server
- * refuses for a reason nobody was shown.
- *
- * Every field is a string, exactly as it was written. A quantity Awardley cannot read has
- * to come back as what the client typed, because that is what somebody has to correct.
+ * The reader, the screen and the server all ask {@link checkLines}, so a line the screen
+ * calls ready is never one the server refuses. Every field is a string, exactly as it was
+ * written, because that is what somebody has to correct.
  */
 export type ItemLine = {
   /** Stable while the list is on screen. Never stored. */

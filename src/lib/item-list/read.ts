@@ -348,22 +348,34 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
     all.length > 0 && countsUp(all[0].cells) && !isUnits(all[1]) ? all[0].index : null;
   const columns = all.filter(({ index }) => index !== numbering);
 
-  const figures = columns.filter(({ cells }) => cells.some(isFigure));
-  const quantity =
-    figures.length === 1 && every(figures[0].cells, isFigure) ? figures[0].index : null;
+  const mostly = (cells: string[], test: (cell: string) => boolean) => {
+    const filled = cells.filter((cell) => cell !== "");
+
+    return filled.filter(test).length * 2 > filled.length;
+  };
   const units = columns.filter(isUnits);
   const unit = units.length === 1 ? units[0].index : null;
+
+  const named = (isAmount: (cell: string) => boolean) =>
+    columns.find(
+      ({ index, cells }) =>
+        index !== unit && mostly(cells, (cell) => looksLikeWords(cell) && !isAmount(cell)),
+    );
+  // "3 ply masks" is a name only where no other column could be.
+  const name =
+    (named((cell) => isFigure(cell) || startsWithNumber(cell)) ?? named(isFigure))?.index ?? null;
+
+  const figures = columns.filter(
+    ({ index, cells }) =>
+      cells.some(isFigure) || (index !== name && mostly(cells, startsWithNumber)),
+  );
+  const quantity =
+    figures.length === 1 && every(figures[0].cells, isFigure) ? figures[0].index : null;
 
   // With no quantity to be found, even the numbering is shown: it may have been that.
   const others = (quantity === null ? all : columns).filter(
     ({ index }) => index !== quantity && index !== unit,
   );
-  const name =
-    others.find(({ cells }) => {
-      const filled = cells.filter((cell) => cell !== "");
-
-      return filled.filter(looksLikeWords).length * 2 > filled.length;
-    })?.index ?? null;
 
   return rows.map((row) => {
     const cell =
@@ -382,13 +394,52 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
   });
 }
 
-/** A cell that may be how many, readable (`50`, `50 boxes`) or not (`10-20`, `约100`, `-5`). */
+/** What may stand before a number and leave it an amount: `约100`, `-5`, `at least 20`. */
+const amountLead =
+  /^(?:[^\p{L}\p{Nd}]|x(?=\s*\d)|\b(?:at|up|to|no (?=less|more|fewer)|not|more|less|fewer|than|least|most|about|around|approx|approximately|ca|between|from|over|under|min|max|minimum|maximum|minus|qty|quantity)\b|大?[约約]|至少|最多|不少于|不超过|少于|多于|介于|上限|下限|[数數]量|负|負|ประมาณ|อย่างน้อย|ไม่เกิน|ระหว่าง|จำนวน|ลบ)+/iu;
+
+/** `10-20`, `10 to 20 bunches`, `10盒至20盒`: two numbers for one amount, whatever follows. */
+const range =
+  /^\d[\d,. ]*(?:[^\s\d,;:/()-]+\s*)??\s*(?:[-~/&+、]|to|or|and|through|至|到|或|和|ถึง|หรือ|และ)\s*\d/i;
+
+/** An amount with no figure in it: `ten boxes`, `十盒`, `TBC`. */
+const amountInWords =
+  /^(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|dozen|several|few|some|a|to|or|and|tb[acd])\b[\s-]*|[一二两兩三四五六七八九十百千几幾至到或]+|(?:หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|ยี่|ร้อย|พัน|ถึง|หรือ)+|若干|待定|\?+)+/i;
+
+/** A cell that may be how many, whether or not it can be read as a number. */
 function isFigure(cell: string): boolean {
   if (looksLikeCode(cell)) return false;
 
-  const plain = plainForms(cell).replace(/^[约約~≈<>(\s-]+/, "");
+  const plain = plainForms(cell);
+  const words = plain.replace(amountInWords, "").trim();
 
-  return splitQuantity(plain) !== null || /^\d[\d.,\s~+/)-]*$/.test(plain);
+  if (words !== plain && (words === "" || isUnit(words, { measures: true }))) return true;
+
+  const lead = amountLead.exec(plain)?.[0] ?? "";
+  const figure = plain.slice(lead.length);
+
+  return (
+    (/\p{L}/u.test(lead) && /^\d/.test(figure)) ||
+    splitQuantity(figure) !== null ||
+    range.test(figure) ||
+    /^\d[\d.,\s~+/)-]*(?:or (?:more|less|so)|max|min|k|以上|以下|以内|左右)?$/i.test(figure)
+  );
+}
+
+/**
+ * `10 till 20`, `5万`, `10 per month`: whatever the words are, a column of these may be how
+ * many. A size (`10x10 cm`, `2XL`) and a code (`4512A`) are not.
+ */
+function startsWithNumber(cell: string): boolean {
+  const plain = plainForms(cell);
+  const figure = plain.slice(amountLead.exec(plain)?.[0].length ?? 0);
+  const lastWord = figure.split(/[\s\d]+/).at(-1) ?? "";
+
+  if (!/^\d/.test(figure) || looksLikeCode(cell) || /^\d[\da-z.-]*[a-z][\da-z.-]*$/i.test(figure)) {
+    return false;
+  }
+
+  return !/^\d[\d.]*\s*(?:[a-z]+\s*)?[x×*]\s*\d/i.test(figure) || isUnit(lastWord, { measures: false });
 }
 
 /** A bare number with a leading zero, or eight digits of it, names something. */

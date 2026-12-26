@@ -10,8 +10,8 @@ import { readXlsx } from "./read-xlsx";
 
 const heading = row(["Product", "Qty", "Unit"]);
 
-function linesOf(file: Uint8Array) {
-  const result = readXlsx(file);
+function linesOf(...book: Parameters<typeof workbook>) {
+  const result = readXlsx(workbook(...book));
 
   if (!result.ok) throw new Error(`not read: ${result.problem}`);
 
@@ -26,18 +26,16 @@ describe("a workbook", () => {
       <row><c t="inlineStr"><is><t>Caps</t></is></c><c><v>0.30000000000000004</v></c><c t="s"><v>4</v></c></row>`;
 
     expect(
-      linesOf(
-        workbook([{ data }], {
-          strings: [
-            "<t>Product</t>",
-            "<t>Qty</t>",
-            "<t>Unit</t>",
-            // Two runs of one name, and a reading printed above it that is not part of it.
-            "<r><t>Blue </t></r><r><t>gloves</t></r><rPh sb=\"0\" eb=\"1\"><t>READING</t></rPh>",
-            "<t>pack</t>",
-          ],
-        }),
-      ),
+      linesOf([{ data }], {
+        strings: [
+          "<t>Product</t>",
+          "<t>Qty</t>",
+          "<t>Unit</t>",
+          // Two runs of one name, and a reading printed above it that is not part of it.
+          "<r><t>Blue </t></r><r><t>gloves</t></r><rPh sb=\"0\" eb=\"1\"><t>READING</t></rPh>",
+          "<t>pack</t>",
+        ],
+      }),
     ).toMatchObject([
       { productName: "Blue gloves", quantity: "1200", unit: "box" },
       { productName: "Caps", quantity: "0.3", unit: "pack" },
@@ -45,7 +43,7 @@ describe("a workbook", () => {
   });
 
   it("is read when every tag wears a prefix", () => {
-    const file = workbook([{ data: "" }], {
+    const lines = linesOf([{ data: "" }], {
       extra: {
         "xl/worksheets/sheet0.xml": `<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:sheetData>${[
           ["Product", "Qty", "Unit"],
@@ -56,29 +54,25 @@ describe("a workbook", () => {
       },
     });
 
-    expect(linesOf(file)).toMatchObject([{ productName: "Caps", quantity: "5" }]);
+    expect(lines).toMatchObject([{ productName: "Caps", quantity: "5" }]);
   });
 
   it("marks a formula that kept no answer instead of working one out", () => {
-    const lines = linesOf(
-      workbook([{ data: `${heading}<row><c t="str"><v>Caps</v></c><c><f>B9*2</f></c><c t="str"><v>box</v></c></row>` }]),
-    );
+    const data = `${heading}<row><c t="str"><v>Caps</v></c><c><f>B9*2</f></c><c t="str"><v>box</v></c></row>`;
 
-    expect(checkLines(lines)).toEqual([["no_quantity"]]);
+    expect(checkLines(linesOf([{ data }]))).toEqual([["no_quantity"]]);
   });
 
   it("uses the first sheet with something on it, and never a hidden one", () => {
     const sheet = (name: string) => heading + row([name, 5, "box"]);
 
     expect(
-      linesOf(
-        workbook([
-          { data: sheet("Hidden"), state: "hidden" },
-          { data: '<row r="1"><c r="A1" s="0"/></row>' },
-          { data: sheet("Shown") },
-          { data: sheet("Later") },
-        ]),
-      ),
+      linesOf([
+        { data: sheet("Hidden"), state: "hidden" },
+        { data: '<row r="1"><c r="A1" s="0"/></row>' },
+        { data: sheet("Shown") },
+        { data: sheet("Later") },
+      ]),
     ).toMatchObject([{ productName: "Shown" }]);
   });
 
@@ -100,13 +94,9 @@ describe("a workbook", () => {
       <row r="4"><c r="A4" t="str"><v>REQ-7</v></c><c r="B4" t="str"><v>Gloves</v></c><c r="C4"><v>5</v></c><c r="D4" t="str"><v>box</v></c></row>
       <row r="5"><c r="B5" t="str"><v>Caps</v></c><c r="D5" t="str"><v>box</v></c></row>`;
     const merges = ["A1:D1", "A2:A3", "B2:B3", "C2:D2", "A4:A5", "C4:C5"];
-    const lines = linesOf(
-      workbook([
-        { data, after: `<mergeCells>${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>` },
-      ]),
-    );
+    const after = `<mergeCells>${merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>`;
 
-    expect(lines).toMatchObject([
+    expect(linesOf([{ data, after }])).toMatchObject([
       { clientRequestNumber: "REQ-7", productName: "Gloves", quantity: "5", unit: "box" },
       { clientRequestNumber: "REQ-7", productName: "Caps", quantity: "", unit: "box" },
     ]);
@@ -119,7 +109,7 @@ describe("a workbook", () => {
       <row r="3"><c r="A3" t="str"><v>Caps</v></c><c r="B3"><v>5</v></c><c r="C3" t="str"><v>box</v></c><c r="D3" t="str"><v>North</v></c></row>`;
 
     expect(
-      linesOf(workbook([{ data, after: '<mergeCells><mergeCell ref="A1:D1"/></mergeCells>' }])),
+      linesOf([{ data, after: '<mergeCells><mergeCell ref="A1:D1"/></mergeCells>' }]),
     ).toMatchObject([{ productName: "Caps" }]);
   });
 
@@ -127,9 +117,7 @@ describe("a workbook", () => {
     const data = `${row(["Code", "Product", "Qty", "Unit"])}
       <row><c s="1"><v>42</v></c><c t="str"><v>Caps</v></c><c s="2"><v>46001</v></c><c t="str"><v>box</v></c></row>
       <row><c s="0"><v>100000000000000000</v></c><c t="str"><v>Gowns</v></c><c s="3"><v>12</v></c><c t="str"><v>box</v></c></row>`;
-    const lines = linesOf(
-      workbook([{ data }], { styles: ["General", "000000", "d\\-mmm", '#,##0" boxes"'] }),
-    );
+    const lines = linesOf([{ data }], { styles: ["General", "000000", "d\\-mmm", '#,##0" boxes"'] });
 
     expect(lines).toMatchObject([
       { materialCode: "000042", quantity: "2025-12-10" },
@@ -140,16 +128,10 @@ describe("a workbook", () => {
 
   it("does not mind a sheet that claims to be a million rows long", () => {
     const styled = Array.from({ length: 3000 }, (_unused, index) => `<row r="${index + 10}"><c s="0"/></row>`).join("");
-    const lines = linesOf(
-      workbook([
-        {
-          data: heading + row(["Caps", 5, "box"]) + styled,
-          after: '<mergeCells><mergeCell ref="F1:XFD1048576"/></mergeCells>',
-        },
-      ]),
-    );
+    const data = heading + row(["Caps", 5, "box"]) + styled;
+    const after = '<mergeCells><mergeCell ref="F1:XFD1048576"/></mergeCells>';
 
-    expect(lines).toHaveLength(1);
+    expect(linesOf([{ data, after }])).toHaveLength(1);
   });
 });
 

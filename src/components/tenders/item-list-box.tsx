@@ -202,8 +202,7 @@ function Lines({
   const ready = list.entries.filter((entry) => entry.place === "ready");
   const visibleReady = showAll ? ready : ready.slice(0, readyShown);
 
-  // Removing a line takes its own controls with it: move focus to the next line in view,
-  // or the previous one when the last line went, or the empty-list summary when none remain.
+  // Focus goes to the next line in view, else the one before, else what is said of no lines.
   const focusAfterRemove = (removedId: number) => {
     const buttons = [
       ...(container.current?.querySelectorAll<HTMLButtonElement>("[data-line-toggle]") ?? []),

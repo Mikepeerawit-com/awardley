@@ -199,14 +199,8 @@ export function EditTenderItemForm({
 
 /**
  * More Items for a Tender that already exists, from the same box a new one is recorded
- * with — **shut until it is asked for**, because nobody arrives at the edit screen to look
- * at an empty box; they arrive to change an Item that is there (ADR-0031).
- *
- * A refused add reopens the fold, on the terms {@link Fold} already sets: React writes
- * `open` only when its own value for it changes. How many were added is said outside the
- * fold, since a save that follows a refusal shuts it.
- *
- * `level={3}`: the section above already spends the `<h2>` on *Tender items*.
+ * with, shut until it is asked for (ADR-0031). A refused add reopens the fold, and the save
+ * that follows shuts it, so how many were added is said outside it.
  */
 export function AddTenderItemsForm({
   tenderId,
@@ -217,10 +211,7 @@ export function AddTenderItemsForm({
   tenderId: string;
   /** The Tender's Material Codes, so that a line repeating one is marked before saving. */
   takenCodes: string[];
-  /**
-   * The shared screen record's way in: a shut `<details>` fails `checkVisibility()`, so
-   * every guard in the `layout` project would stop at the summary bar.
-   */
+  /** For the shared screen record: the `layout` guards cannot see into a shut fold. */
   defaultOpen?: boolean;
   /** Likewise, a list already read. */
   initialText?: string;

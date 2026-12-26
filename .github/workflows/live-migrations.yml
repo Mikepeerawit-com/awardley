@@ -1,0 +1,96 @@
+name: Live migrations
+
+# Fail a pull request into `main` that adds a migration the live database does not hold.
+#
+# "Preview schema" used to answer this, because previews and production shared a database.
+# They no longer do (ADR-0043), so that check now speaks for the preview database only and
+# this one speaks for the live one. It needs no secret: production's `/api/health` is
+# public and lists every migration it holds.
+#
+# Going green after `supabase db push` is **Re-run all jobs** on the failed run; the
+# commit does not have to change.
+
+# **`pull_request_target`, so that the pull request cannot mark its own work.** Under
+# `pull_request` both this file and the script it runs come from the branch being checked,
+# and a branch could replace either with one that passes. This event takes the workflow from
+# the base branch, the checkout below takes the script from there too, and the pull request's
+# commit is fetched as data: its file names are read, and nothing in it is checked out or
+# run. Keep it that way — running a stranger's code under this event is how secrets leak.
+
+on:
+  pull_request_target:
+    branches: [main]
+    # `edited` is what a changed base branch arrives as. Without it a pull request opened
+    # against another branch and then pointed at `main` would never be asked.
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  # The answer is posted on the pull request's head commit by hand. This event runs on the
+  # base branch, so where its own job result is shown is GitHub's to decide.
+  statuses: write
+
+# One at a time per pull request, in order, so an older run cannot finish last and
+# overwrite a newer answer about the same commit.
+concurrency:
+  group: live-migrations-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+env:
+  # The name the ruleset on `main` matches — see `.github/scripts/require-checks.sh`.
+  STATUS_CONTEXT: Live migrations
+
+jobs:
+  probe:
+    # Deliberately not the status's name. A ruleset matches jobs and statuses alike, and
+    # two results under one name would leave it unclear which of them was required.
+    name: Ask the live database
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          # The history, to find where the pull request left `main`: only what it adds is
+          # its to answer for.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ask production whether it holds this branch's migrations
+        id: probe
+        env:
+          BASE_REVISION: origin/main
+          HEAD_REVISION: ${{ github.event.pull_request.head.sha }}
+          # The public alias, a constant, for the reasons in deployment-health.yml.
+          HEALTH_ORIGIN: https://app.awardley.com
+        run: |
+          git fetch --no-tags origin "$HEAD_REVISION"
+          .github/scripts/require-live-migrations.sh
+
+      # `always()`, and the state from `outcome`, for the reasons in preview-schema.yml: a
+      # step that died, or never ran, is reported red rather than not at all.
+      - name: Report the answer against the pull request's head commit
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS_CONTEXT: ${{ env.STATUS_CONTEXT }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          OUTCOME: ${{ steps.probe.outcome }}
+          SUMMARY: ${{ steps.probe.outputs.summary }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          state=failure
+          [ "$OUTCOME" = "success" ] && state=success
+
+          description="$SUMMARY"
+          if [ -z "$description" ]; then
+            description="The check did not finish and said nothing. Open the run."
+          fi
+
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+            -f state="$state" \
+            -f context="$STATUS_CONTEXT" \
+            -f description="$description" \
+            -f target_url="$RUN_URL"

@@ -11,6 +11,8 @@
 #                           something that is public by design.
 #   preview-schema.yml      the pull request's preview, its own deployment URL, bypass
 #                           secret. A redirect means the secret is missing or stale.
+#                           It must also say its database is the preview one: a preview on
+#                           the live database is a fault however healthy it is (ADR-0043).
 #
 # Everything after the response arrives is the same sentence in both, which is why this
 # is one file. Two copies would drift, and the copy that drifts is the one that quietly
@@ -22,6 +24,7 @@
 #
 # Inputs, all environment:
 #   HEALTH_ORIGIN                    required. Origin to ask; `/api/health` is appended.
+#                                    For a preview, only this app's own on vercel.app.
 #   PROBE_TARGET                     required. `production` or `preview`.
 #   VERCEL_AUTOMATION_BYPASS_SECRET  required when PROBE_TARGET=preview.
 #   GITHUB_OUTPUT                    optional. Gets a one-line `summary=` for the
@@ -70,12 +73,16 @@ curl_args=(-sS --max-time 30 -w '\n%{http_code}')
 case "$PROBE_TARGET" in
   production)
     label="Production"
+    own_kind="live"
     redirect_summary="Deployment Protection appears to be on."
+    push_fix="Run \`supabase db push\` against the live project — README.md, Deploying step 2."
     redirect_detail="Production is public by design — that is what lets this probe run without a credential — so a redirect to SSO here makes the check uncheckable and is a fault in its own right."
     ;;
   preview)
     label="This preview"
+    own_kind="preview"
     redirect_summary="VERCEL_AUTOMATION_BYPASS_SECRET is not getting past Deployment Protection."
+    push_fix="Run \`supabase db push\` against the preview project, not the live one — README.md, Deploying step 2."
     redirect_detail="The secret is set but wrong, rotated, or from a different Vercel project. Regenerate Protection Bypass for Automation on the project and update the repository secret."
 
     # Not a skip. A missing secret is the state this check is most likely to be in on the
@@ -84,6 +91,18 @@ case "$PROBE_TARGET" in
     if [ -z "${VERCEL_AUTOMATION_BYPASS_SECRET:-}" ]; then
       fail "No VERCEL_AUTOMATION_BYPASS_SECRET, so the preview cannot be asked anything." \
         "Previews sit behind Deployment Protection. Generate Protection Bypass for Automation on the Vercel project (Settings → Deployment Protection) and add it to this repository as the Actions secret VERCEL_AUTOMATION_BYPASS_SECRET. See README.md, Deploying step 2, under \"Previews sit behind Deployment Protection\"."
+    fi
+
+    # The secret opens every preview, so it goes to this app's own and nowhere else. The
+    # address can be typed by hand (`workflow_dispatch`), and a mistyped or pasted one must
+    # be refused before the request rather than after it. Vercel names each deployment
+    # `<project>-<part>-<account>.vercel.app`: the front says which project and the end says
+    # whose, and anybody may have a project called `awardley`. The landing site is a
+    # different project with a secret of its own.
+    if ! [[ "$HEALTH_ORIGIN" =~ ^https://awardley-[a-z0-9-]+-mikepeerawits-projects\.vercel\.app/?$ ]] ||
+      [[ "$HEALTH_ORIGIN" == https://awardley-landing-* ]]; then
+      fail "That address is not one of this app's previews, so the bypass secret was not sent." \
+        "Expected https://awardley-<part>-mikepeerawits-projects.vercel.app, with nothing after it."
     fi
 
     curl_args+=(-H "x-vercel-protection-bypass: ${VERCEL_AUTOMATION_BYPASS_SECRET}")
@@ -127,19 +146,51 @@ case "$code" in
     ;;
 esac
 
-echo "$body" | jq . || echo "$body"
+# Every answer `/api/health` gives is a JSON object, its faults included. Anything else is
+# the app falling over before it got that far, and every `jq` below would read it as empty:
+# a blank `behind` is not `0`, so it used to be reported as migrations nobody had pushed.
+if ! printf '%s' "$body" | jq -es 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1; then
+  printf '%s\n' "$body"
+  fail "${label} answered ${code} with something that is not a health report." \
+    "The app failed before /api/health could answer. Read the deployment's runtime logs, and check its environment variables are set — README.md, Deploying step 1. ${url}"
+fi
+
+echo "$body" | jq .
 
 status=$(printf '%s' "$body" | jq -r '.status // "unparseable"')
 applied=$(printf '%s' "$body" | jq -r '.schema.applied // "null"')
 
-if [ "$code" = "200" ] && [ "$status" = "ok" ]; then
-  pass "${label} is level with its build, at migration ${applied}."
+behind=$(printf '%s' "$body" | jq -r '.schema.behind // "null"')
+kind=$(printf '%s' "$body" | jq -r '.databaseKind // "null"')
+
+# Before the pass, and before every schema fault too: those end in "run `supabase db push`",
+# which is the wrong thing to tell somebody whose preview is standing on the live database.
+if [ "$PROBE_TARGET" = "preview" ] && [ "$kind" = "live" ]; then
+  fail "This preview is talking to the LIVE database." \
+    "Previews have a Supabase project of their own (ADR-0043). Set NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY for the Preview environment to the preview project's values, and redeploy — README.md, Deploying step 1."
+fi
+
+if [ "$PROBE_TARGET" = "production" ] && [ "$kind" = "preview" ]; then
+  fail "Production is talking to the PREVIEW database." \
+    "Customers are looking at made-up data. Set the Production environment's Supabase variables to the live project's and redeploy — README.md, Deploying step 1."
+fi
+
+# `ok` is the deployment's own opinion of itself, and a build is free to redefine it. Each
+# thing it is supposed to mean is asked for by name, and an absent one is not a yes.
+shown=$(printf '%s' "$body" | jq -r '
+  .database == "reachable"
+  and (.schema.expected | type == "string" and . != "")
+  and (.schema.applied | type == "string" and . != "")
+  and .schema.behind == 0
+  and .tables.readable == true')
+
+if [ "$code" = "200" ] && [ "$status" = "ok" ] && [ "$shown" = "true" ] && [ "$kind" = "$own_kind" ]; then
+  pass "${label} is on the ${kind} database, which holds all its migrations, at ${applied}."
 fi
 
 # Name the fault rather than the failure. Which of these fired decides who fixes it and
 # how — see the status table in README.md.
 expected=$(printf '%s' "$body" | jq -r '.schema.expected // "unknown"')
-behind=$(printf '%s' "$body" | jq -r '.schema.behind // "null"')
 # `tostring`, not `// "unknown"`: jq's alternative operator treats `false` as absent, so
 # `.tables.readable // "unknown"` reports "unknown" for exactly the one value this branch
 # exists to catch.
@@ -155,19 +206,26 @@ if [ "$status" = "misconfigured" ]; then
     "See README.md, Deploying step 1 — and remember env vars added after a build need a redeploy."
 fi
 
+# Asked of any body that is this endpoint's own, healthy or not. JSON without a `status` is
+# somebody else's, and falls through to the catch-all, which says so.
+if [ "$kind" != "$own_kind" ] && [ "$status" != "unparseable" ]; then
+  fail "${label} does not say it is on the ${own_kind} database, so it may be on the other one." \
+    "/api/health answered databaseKind '${kind}'. Either the build is older than ADR-0043 and needs main merged into it, or LIVE_SUPABASE_PROJECT_REF in src/lib/deploy/live-project.mts is not filled in."
+fi
+
 if [ "$database" = "unreachable" ]; then
   fail "${label} cannot reach its database at all." \
-    "Check the Supabase project is not paused."
+    "Check the Supabase project is not paused — a Free project pauses itself after about a week without use."
 fi
 
 if [ "$applied" = "null" ]; then
   fail "${label} runs against a database no migration ever reached; it expects ${expected}." \
-    "Run \`supabase db push\` — README.md, Deploying step 2."
+    "${push_fix}"
 fi
 
 if [ "$behind" != "0" ] && [ "$behind" != "null" ]; then
   fail "${label} is missing ${behind} of its migration(s): expects ${expected}, database holds ${applied}." \
-    "They need not be the newest ones: \`behind\` counts every expected version the database does not hold, including a gap in the middle. Run \`supabase db push\`."
+    "They need not be the newest ones: \`behind\` counts every expected version the database does not hold, including a gap in the middle. ${push_fix}"
 fi
 
 if [ "$readable" = "false" ]; then
@@ -194,6 +252,11 @@ if [ "$email_configured" = "false" ]; then
   email_error=$(printf '%s' "$body" | jq -r '.email.error // "unknown"')
   fail "${label} cannot send email, and email is the floor every Reminder arrives by (ADR-0034)." \
     "${email_error} Provision the Resend integration (\`vercel integration add resend/resend-email\` supplies RESEND_API_KEY), set EMAIL_FROM to a sender on the verified domain, and redeploy — env vars added after a build need one."
+fi
+
+if [ "$code" = "200" ] && [ "$status" = "ok" ]; then
+  fail "${label} says ok without showing it: the reachable, applied or readable part is missing." \
+    "/api/health has to answer database, schema and tables in full for this check to believe it."
 fi
 
 fail "${label} answered ${code} with status '${status}'." "${url}"

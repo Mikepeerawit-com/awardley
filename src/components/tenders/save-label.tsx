@@ -1,10 +1,6 @@
 import { useTranslations } from "next-intl";
 
-/**
- * A save button's words, in a box as wide as the wider of the two, so that neither the
- * button nor what stands beside it moves when it changes to "Saving…". The spare copies
- * are drawn from attributes, which keeps them out of the button's text.
- */
+/** A save button's words, in a box as wide as the wider of the two, so nothing beside it moves. */
 export function SaveLabel({ idle, isPending }: { idle: string; isPending: boolean }) {
   const saving = useTranslations("tenders.form")("saving");
 

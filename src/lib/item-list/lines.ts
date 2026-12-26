@@ -82,6 +82,8 @@ export function plainForms(text: string): string {
       String.fromCharCode(char.charCodeAt(0) - 0xfee0),
     )
     .replace(/[\u0E50-\u0E59]/g, (char) => String(char.charCodeAt(0) - 0x0e50))
+    // Every dash is one dash, or a minus sign is lost for being a prettier character.
+    .replace(/[\u2010-\u2015\u2212\uFE63]/g, "-")
     .replace(/[\u00A0\u2000-\u200A\u202F\u3000\t]/g, " ");
 }
 

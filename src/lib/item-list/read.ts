@@ -195,10 +195,6 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
   const of = (column: Column) =>
     [...columns].filter(([, named]) => named === column).map(([index]) => index);
 
-  const statedUnit = of("quantity")
-    .map((index) => unitInHeading(heading.labels.get(index) ?? ""))
-    .find((unit) => unit !== "");
-
   const lines: LineFields[] = [];
   let leftOut = hidden;
 
@@ -210,27 +206,29 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
       continue;
     }
 
-    const field = (column: Column) =>
-      distinct(
-        of(column).map((index) => {
-          const merge = row.merged?.get(index);
+    const cellAt = (index: number, column: Column) => {
+      const merge = row.merged?.get(index);
 
-          // A quantity merged over three rows is one figure for three things, and
-          // giving it to each of them would order three times as much.
-          if (merge === "across" || (merge === "down" && column === "quantity")) return "";
+      // A quantity merged over three rows is one figure for three things, and giving it
+      // to each of them would order three times as much.
+      if (merge === "across" || (merge === "down" && column === "quantity")) return "";
 
-          return row.cells[index] ?? "";
-        }),
-      );
+      return row.cells[index] ?? "";
+    };
+    const field = (column: Column) => distinct(of(column).map((index) => cellAt(index, column)));
 
     const line: LineFields = {
       productName: field("productName").filter(notAnError).join(" / "),
       description: field("description").filter(notAnError).join(" / "),
       materialCode: field("materialCode").filter(notAnError).join(" / "),
       clientRequestNumber: field("clientRequestNumber").filter(notAnError).join(" / "),
-      unit: field("unit").filter(notAnError).join(" / "),
-      // Two different quantities for one line stay two, which nothing will read as one.
-      quantity: field("quantity").join(" / "),
+      ...amount(
+        of("quantity").map((index) => ({
+          cell: cellAt(index, "quantity"),
+          stated: unitInHeading(heading.labels.get(index) ?? ""),
+        })),
+        field("unit").filter(notAnError),
+      ),
     };
 
     const typed = [...columns].some(
@@ -243,7 +241,7 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
       continue;
     }
 
-    lines.push(withUnitApart(line, statedUnit));
+    lines.push(line);
   }
 
   const unusedColumns = [...heading.labels]
@@ -261,19 +259,30 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
   return finished(lines, leftOut, distinct(unusedColumns));
 }
 
-/** `50 boxes` in the quantity column is a quantity and a unit, unless a unit column disagrees. */
-function withUnitApart(line: LineFields, statedUnit?: string): LineFields {
-  const split = splitQuantity(line.quantity);
+/**
+ * How many, and of what. A unit can stand in the quantity's cell, in its own heading or in a
+ * unit column. Where two of them disagree, or two columns hold different amounts, all of it
+ * goes into the quantity, which nothing will read as a number.
+ */
+function amount(
+  cells: { cell: string; stated: string }[],
+  unitCells: string[],
+): Pick<LineFields, "quantity" | "unit"> {
+  const filled = cells.filter(({ cell }) => cell !== "");
+  const written = distinct(
+    filled.map(({ cell, stated }) => (splitQuantity(cell) ? cell : `${cell} ${stated}`.trim())),
+  );
+  const units = distinct([
+    ...filled.flatMap(({ cell, stated }) => [splitQuantity(cell)?.unit ?? "", stated]),
+    ...unitCells,
+  ]);
+  const cell = filled[0]?.cell ?? "";
+  const quantity = splitQuantity(cell)?.quantity ?? cell;
 
-  if (split === null) {
-    return line.unit === "" && statedUnit ? { ...line, unit: statedUnit } : line;
-  }
+  if (written.length > 1) return { quantity: written.join(" / "), unit: unitCells.join(" / ") };
+  if (units.every((unit) => sameWord(unit, units[0]))) return { quantity, unit: units[0] ?? "" };
 
-  if (line.unit === "" || sameWord(line.unit, split.unit)) {
-    return { ...line, quantity: split.quantity, unit: split.unit };
-  }
-
-  return line;
+  return { quantity: `${quantity} (${units.join(" / ")})`.trim(), unit: unitCells.join(" / ") };
 }
 
 function splitQuantity(cell: string): { quantity: string; unit: string } | null {
@@ -356,29 +365,30 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
       return filled.filter(looksLikeWords).length * 2 > filled.length;
     })?.index ?? null;
 
-  return rows.map((row) =>
-    withUnitApart({
+  return rows.map((row) => {
+    const cell =
+      quantity === null || row.merged?.get(quantity) === "down" ? "" : cellAt(row, quantity);
+
+    return {
       ...blank,
       productName: name === null ? "" : cellAt(row, name),
-      quantity:
-        quantity === null || row.merged?.get(quantity) === "down"
-          ? ""
-          : cellAt(row, quantity),
-      unit: unit === null ? "" : cellAt(row, unit),
+      ...amount([{ cell, stated: "" }], unit === null ? [] : distinct([cellAt(row, unit)])),
       description: others
         .filter(({ index }) => index !== name)
         .map(({ index }) => cellAt(row, index))
-        .filter((cell) => cell !== "")
+        .filter((other) => other !== "")
         .join(" / "),
-    }),
-  );
+    };
+  });
 }
 
-/** A cell that may be how many, readable (`50`, `50 boxes`) or not (`10-20`, `约100`). */
+/** A cell that may be how many, readable (`50`, `50 boxes`) or not (`10-20`, `约100`, `-5`). */
 function isFigure(cell: string): boolean {
   if (looksLikeCode(cell)) return false;
 
-  return splitQuantity(cell) !== null || /^[约約~≈<>]?[\d.,\s–~+/-]*\d[+\s]*$/.test(plainForms(cell));
+  const plain = plainForms(cell).replace(/^[约約~≈<>(\s-]+/, "");
+
+  return splitQuantity(plain) !== null || /^\d[\d.,\s~+/)-]*$/.test(plain);
 }
 
 /** A bare number with a leading zero, or eight digits of it, names something. */
@@ -408,11 +418,11 @@ function plainLines(written: string[]): LineFields[] {
 const bareHeading =
   /^(name|items?|products?|product name|item name|description|goods|material|品名|名称|名稱|产品|產品|产品名称|產品名稱|商品名称|商品名稱|物料名称|รายการ|รายการสินค้า|สินค้า|ชื่อสินค้า)$/i;
 
-/** `1.`, `2)`, `3、` and bullets — and not the `0.` of "0.5 ml". */
-const listMarker = /^(?:[-•*·–—●▪]\s*|\(?\d{1,3}(?:[.)](?!\d)|、)\s*)/;
+/** `1.`, `2)`, `3、` and bullets — and not the `0.` of "0.5 ml", or the minus of "-5 boxes". */
+const listMarker = /^(?:[•*·●▪]\s*|-(?!\d)\s*|\(?\d{1,3}(?:[.)](?!\d)|、)\s*)/;
 
 /** Words that turn the number after them into something other than a plain count. */
-const notACount = /(?:\b(?:of|per|each|about|around|approx\.?|approximately|ca\.?|up ?to|or|than|least|most|over|under|min\.?|max\.?|size|no\.?)|约|約|大约|大約|每|各|或|至少|最多|少于|多于|ประมาณ|ละ|หรือ|อย่างน้อย|[/(~≈±<>+])\s*$/i;
+const notACount = /(?:\b(?:of|per|each|about|around|approx\.?|approximately|ca\.?|up ?to|or|than|least|most|over|under|min\.?|max\.?|size|no\.?|minus|negative)|负|負|ลบ|约|約|大约|大約|每|各|或|至少|最多|少于|多于|ประมาณ|ละ|หรือ|อย่างน้อย|[/(~≈±<>+]|[,;:]\s*-)\s*$/i;
 
 /**
  * Another number right before this one: a range, a dimension, "1 200" or "10 and 20". The
@@ -437,7 +447,7 @@ function saysHowMany(text: string): boolean {
  * are numbers too, so a line whose count is not plain keeps its whole text as the name.
  */
 function readPlainLine(written: string): LineFields {
-  const text = written.replace(listMarker, "").trim();
+  const text = written.slice(listMarker.exec(plainForms(written))?.[0].length ?? 0).trim();
   // Same length as `text`, so a position found here cuts the original. A full-width comma
   // separates in a sentence; only the plain one groups digits.
   const plain = plainForms(text.replace(/[，、；：]/g, ";"));
@@ -493,7 +503,7 @@ function nameBefore(text: string): string {
   return text
     .trim()
     .replace(/\s[xX]$/, "")
-    .replace(/[\s,;:|×*=，、；：–—-]+$/u, "");
+    .replace(/[\s,;:|×*=，、；：\u2010-\u2015\u2212-]+$/u, "");
 }
 
 /** "50 boxes of nitrile gloves", "50盒 丁腈手套". */
@@ -585,7 +595,8 @@ function notAnError(cell: string): boolean {
 }
 
 function sameWord(a: string, b: string): boolean {
-  const key = (text: string) => plainForms(text).trim().toLowerCase().replace(/\.$/, "");
+  const key = (text: string) =>
+    plainForms(text).trim().toLowerCase().replace(/\.$/, "").replace(/(?<=x|ch|sh)es$|s$/, "");
 
   return key(a) === key(b);
 }

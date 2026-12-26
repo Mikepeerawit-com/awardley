@@ -6,10 +6,7 @@ import { row, workbook } from "@/test/workbook";
 import { checkLines } from "./lines";
 import { readXlsx } from "./read-xlsx";
 
-/**
- * Real workbooks, built here, read by the code that reads a client's. In the jsdom project
- * because the XML is read by the browser's own parser.
- */
+/** Real workbooks, built here. In jsdom, because the browser's own parser reads the XML. */
 
 const heading = row(["Product", "Qty", "Unit"]);
 

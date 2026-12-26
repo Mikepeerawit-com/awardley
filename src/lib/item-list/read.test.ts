@@ -3,12 +3,7 @@ import { describe, expect, it } from "vitest";
 import { checkLines, listLimits, type LineFields } from "./lines";
 import { readGrid, readText, type GridRow, type ReadList } from "./read";
 
-/**
- * What the reader makes of the lists clients really send, with invented goods in them.
- *
- * The claim under every case is the same: a line comes back right, or it comes back
- * marked. A line that came back wrong and unmarked is the only real failure here.
- */
+/** Lists clients really send, with invented goods: a line comes back right, or marked. */
 
 function read(text: string): ReadList {
   const result = readText(text);
@@ -253,10 +248,18 @@ describe("a quantity and a unit in one cell", () => {
     ]);
   });
 
-  it("stay together, and marked, when the unit column says something else", () => {
-    const list = read(table([["Product", "Qty", "Unit"], ["Blue gloves", "50 boxes", "piece"]]));
+  it.each([
+    ["the unit of the column that was filled in", ["", "500", ""], { quantity: "500", unit: "pcs" }, []],
+    ["one unit written two ways", ["5", "", "box"], { quantity: "5", unit: "boxes" }, []],
+    ["both of two amounts", ["5", "500", ""], { quantity: "5 boxes / 500 pcs" }, ["unreadable_quantity", "no_unit"]],
+    ["two units of one figure", ["5", "5", ""], { quantity: "5 boxes / 5 pcs" }, ["unreadable_quantity", "no_unit"]],
+    ["a unit column that disagrees", ["", "500", "box"], { quantity: "500 (pcs / box)", unit: "box" }, ["unreadable_quantity"]],
+    ["a cell that disagrees", ["50 packs", "", ""], { quantity: "50 (packs / boxes)" }, ["unreadable_quantity", "no_unit"]],
+  ])("keep %s", (_what, cells, kept, problems) => {
+    const list = read(table([["Name", "Qty (boxes)", "Qty (pcs)", "Unit"], ["Gloves", ...cells]]));
 
-    expect(checkLines(list.lines)).toEqual([["unreadable_quantity"]]);
+    expect(list.lines).toMatchObject([kept]);
+    expect(checkLines(list.lines)).toEqual([problems]);
   });
 
   it("stay together, and marked, when the word is not one for a unit", () => {
@@ -297,6 +300,7 @@ describe("rows with no headings", () => {
     ["1, 2 beside a price", [["Gloves", "1", "box", "100"], ["Masks", "2", "pack", "200"]], "1 / 100"],
     ["1, 2 ahead of their unit", [["1", "box", "Gloves", "100"], ["2", "pack", "Masks", "200"]], "1 / 100"],
     ["1, 2 and nothing else", [["1", "Gloves", "box"], ["2", "Masks", "pack"]], "1"],
+    ["a minus beside a price", [["Gloves", "−5", "box", "100"], ["Masks", "5", "pack", "200"]], "−5 / 100"],
     ["a range beside a price", [["Gloves", "10-20", "box", "100"], ["Masks", "5", "pack", "200"]], "10-20 / 100"],
   ])("leave %s to somebody who knows, with every figure in view", (_what, rows, shown) => {
     const list = read(table(rows));
@@ -332,6 +336,7 @@ describe("plain lines", () => {
     ["Syringe 5ml x200 pcs", "Syringe 5ml", "200", "pcs"],
     ["Latex 50 boxes", "Latex", "50", "boxes"],
     ["Gauze 10 pcs/pack, 30 packs", "Gauze 10 pcs/pack", "30", "packs"],
+    ["- 5 boxes of gloves", "gloves", "5", "boxes"],
     ["Gloves size 8, 50 boxes", "Gloves size 8", "50", "boxes"],
     ["Gloves, 2 boxes of 50", "Gloves", "2", "boxes of 50"],
     ["0.5 ml syringe, 20 pcs", "0.5 ml syringe", "20", "pcs"],
@@ -373,6 +378,11 @@ describe("plain lines", () => {
     ["a least", "Gloves, at least 20 boxes"],
     ["one of two, in brackets", "Gloves, 20 boxes (or 30)"],
     ["a point that may be a comma", "Gloves, 1.200 boxes"],
+    ["a minus for a bullet", "-5 boxes of gloves"],
+    ["a minus for a dash", "Gloves, −5 boxes"],
+    ["a minus and a space", "Gloves, - 5 boxes"],
+    ["a full-width minus", "－５ boxes of gloves"],
+    ["a minus in words", "手套，负5盒"],
     ["part of a sum", "Gloves, 10 plus 20 boxes"],
     ["a greeting", "Hello, please quote these"],
   ])("never takes %s for how many", (_what, written) => {

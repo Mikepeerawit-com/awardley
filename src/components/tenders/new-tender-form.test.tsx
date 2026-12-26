@@ -11,13 +11,7 @@ import { row, workbook } from "@/test/workbook";
 import { NewTenderForm } from "./new-tender-form";
 import { AddTenderItemsForm } from "./tender-item-forms";
 
-/**
- * From a pasted list to a saved Tender, and what survives when saving does not work.
- *
- * How a list is read is asserted in `@/lib/item-list` and what the server refuses in
- * `@/lib/tenders`. What only exists here is the screen between them: that nothing is
- * posted before the button, that the button waits, and that a refusal loses nothing.
- */
+/** From a pasted list to a saved Tender: what the button waits for, and what a refusal keeps. */
 
 type Action = (previous: TenderFormState, formData: FormData) => Promise<TenderFormState>;
 
@@ -364,14 +358,10 @@ describe("adding a list to a Tender that exists", () => {
 describe("a list that comes to nothing", () => {
   it("says when nothing could be read and keeps what was pasted", async () => {
     drawNew();
-    const pasted = "Product\tQty\tUnit";
+    await paste("Product\tQty\tUnit");
 
-    await paste(pasted);
-
-    const alert = screen.getByRole("alert");
-
-    expect(alert.textContent).toBe(messages.tenders.list.unread.nothing_found);
-    expect(box().value).toBe(pasted);
+    expect(screen.getByRole("alert").textContent).toBe(messages.tenders.list.unread.nothing_found);
+    expect(box().value).toBe("Product\tQty\tUnit");
   });
 
   it("says the list is empty when all lines are removed and offers the way back to the box", async () => {
@@ -385,9 +375,7 @@ describe("a list that comes to nothing", () => {
     expect(screen.getByText(messages.tenders.list.waiting.empty)).toBeDefined();
     expect(button("Record tender").disabled).toBe(true);
 
-    const back = button(messages.tenders.list.change);
-
-    await user.click(back);
+    await user.click(button(messages.tenders.list.change));
     expect(box()).toBeDefined();
     expect(screen.queryByRole("button", { name: messages.tenders.list.back })).toBeNull();
   });

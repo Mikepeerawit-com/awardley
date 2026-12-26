@@ -146,7 +146,16 @@ case "$code" in
     ;;
 esac
 
-echo "$body" | jq . || echo "$body"
+# Every answer `/api/health` gives is a JSON object, its faults included. Anything else is
+# the app falling over before it got that far, and every `jq` below would read it as empty:
+# a blank `behind` is not `0`, so it used to be reported as migrations nobody had pushed.
+if ! printf '%s' "$body" | jq -es 'length == 1 and (.[0] | type == "object")' >/dev/null 2>&1; then
+  printf '%s\n' "$body"
+  fail "${label} answered ${code} with something that is not a health report." \
+    "The app failed before /api/health could answer. Read the deployment's runtime logs, and check its environment variables are set — README.md, Deploying step 1. ${url}"
+fi
+
+echo "$body" | jq .
 
 status=$(printf '%s' "$body" | jq -r '.status // "unparseable"')
 applied=$(printf '%s' "$body" | jq -r '.schema.applied // "null"')
@@ -197,9 +206,9 @@ if [ "$status" = "misconfigured" ]; then
     "See README.md, Deploying step 1 — and remember env vars added after a build need a redeploy."
 fi
 
-# Asked of any body that is this endpoint's own, healthy or not. A page that is not
-# (`$status` empty or unparseable) falls through to the catch-all, which says so.
-if [ "$kind" != "$own_kind" ] && [ -n "$status" ] && [ "$status" != "unparseable" ]; then
+# Asked of any body that is this endpoint's own, healthy or not. JSON without a `status` is
+# somebody else's, and falls through to the catch-all, which says so.
+if [ "$kind" != "$own_kind" ] && [ "$status" != "unparseable" ]; then
   fail "${label} does not say it is on the ${own_kind} database, so it may be on the other one." \
     "/api/health answered databaseKind '${kind}'. Either the build is older than ADR-0043 and needs main merged into it, or LIVE_SUPABASE_PROJECT_REF in src/lib/deploy/live-project.mts is not filled in."
 fi

@@ -33,7 +33,8 @@ afterEach(async () => {
   }
 });
 
-type Answer = { status: number; body?: unknown; headers?: Record<string, string> };
+/** `text` is sent as it is, for an answer that is not this endpoint's JSON. */
+type Answer = { status: number; body?: unknown; text?: string; headers?: Record<string, string> };
 
 /** A server that answers every request the same way, and remembers what it was asked. */
 async function serving(
@@ -44,10 +45,10 @@ async function serving(
   const server = createServer((request, response) => {
     requests.push(request);
 
-    const { status, body, headers } = typeof answer === "function" ? answer(request) : answer;
+    const { status, body, text, headers } = typeof answer === "function" ? answer(request) : answer;
 
     response.writeHead(status, { "content-type": "application/json", ...headers });
-    response.end(body === undefined ? "" : JSON.stringify(body));
+    response.end(text ?? (body === undefined ? "" : JSON.stringify(body)));
   });
 
   running = server;
@@ -475,6 +476,30 @@ describe("the six faults stay apart", () => {
     await probe({ PROBE_TARGET: "production", HEALTH_ORIGIN: origin });
 
     expect(requests).toHaveLength(1);
+  });
+});
+
+describe("an answer that is not a health report", () => {
+  // The first is what a deployment without its Supabase variables says: `src/proxy.ts`
+  // throws before the route is reached. It was reported as "missing  of its migration(s)".
+  it.each([
+    ["the app falling over", 500, "Internal Server Error"],
+    ["a page", 200, "<!DOCTYPE html><title>Hello</title>"],
+    ["nothing", 500, ""],
+    ["JSON that is not an object", 200, "[]"],
+  ])("says so for %s, and never blames a migration", async (_answer, status, text) => {
+    const { origin } = await serving({ status, text });
+
+    for (const target of [
+      { PROBE_TARGET: "production" },
+      { PROBE_TARGET: "preview", VERCEL_AUTOMATION_BYPASS_SECRET: "a-secret" },
+    ]) {
+      const run = await probe({ ...target, HEALTH_ORIGIN: origin });
+
+      expect(run.code).toBe(1);
+      expect(run.summary).toContain(`answered ${status} with something that is not a health report`);
+      expect(run.output).not.toMatch(/migration|db push|jq:/);
+    }
   });
 });
 

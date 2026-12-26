@@ -63,11 +63,14 @@ async function signedInAs(email: string): Promise<SupabaseClient> {
  * THB says nothing about where the value came from, and the guarantee the stamp exists
  * for — ADR-0036's, that the organisation answers this and the caller does not — is only
  * visible when the two possible answers differ.
+ *
+ * On `paid`, which caps nothing: the database holds a member to the plan's caps (#225),
+ * and this suite is about the org boundary rather than about how many Tenders fit.
  */
 async function createOrg(name: string, reportingCurrency: string): Promise<string> {
   const { data, error } = await service
     .from("orgs")
-    .insert({ name, reporting_currency: reportingCurrency })
+    .insert({ name, reporting_currency: reportingCurrency, plan_id: "paid" })
     .select("id")
     .single();
 

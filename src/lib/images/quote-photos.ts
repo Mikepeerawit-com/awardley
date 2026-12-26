@@ -15,6 +15,7 @@ import {
   signUploads,
   signedReadUrls,
 } from "@/lib/images/stored-images";
+import { writeProblem } from "@/lib/supabase/plan-cap-refusal";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -67,12 +68,11 @@ export type QuotePhoto = {
  * of that Item's Quotes, and the batch is refused whole the way {@link pendingProblem}
  * already refuses one.
  *
- * **Only signing is capped; `recordQuotePhotos` never asks again.** The count was made
- * when the token was minted, and by the time the phone reports back the bytes are in
- * Storage — a refusal there would leave objects paid for and unreachable, and would
- * report a plan limit to somebody who has already done the uploading. A batch signed
- * just under the cap by two people at once can therefore land one over it, which is the
- * side to be wrong on: a cap refuses the next act and never destroys what exists.
+ * **Signing is where the app asks, and the database asks again as the rows are written**
+ * (#225). Asking here is what refuses a batch before the phone has uploaded anything. The
+ * insert in `recordQuotePhotos` is held to the same cap by a trigger, because a member can
+ * reach that table without this function — so when two people sign the last place at once,
+ * the second to record is answered `plan_limit` and none of that batch is recorded.
  */
 export async function signQuotePhotoUploads(
   { quoteId, images }: { quoteId: string; images: PendingImage[] },
@@ -151,7 +151,7 @@ export async function recordQuotePhotos(
     )
     .select("id");
 
-  if (error !== null || !data) return { ok: false, reason: "failed" };
+  if (error !== null || !data) return { ok: false, reason: writeProblem(error) };
 
   return { ok: true, photoIds: data.map((row) => row.id) };
 }

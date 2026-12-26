@@ -5,6 +5,7 @@ import { isCalendarDate, todayIn } from "@/lib/calendar-date";
 import { getOrgSettings } from "@/lib/org/org";
 import { rescheduleReminders, scheduleReminders } from "@/lib/reminders/reminders";
 import type { Deadlines } from "@/lib/reminders/schedule";
+import { writeProblem } from "@/lib/supabase/plan-cap-refusal";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -220,7 +221,7 @@ export async function createTender(
     .select("id, reference")
     .single();
 
-  if (error !== null || !data) return { ok: false, reason: "failed" };
+  if (error !== null || !data) return { ok: false, reason: writeProblem(error) };
 
   const { error: itemsError } = await supabase
     .from("tender_items")
@@ -546,7 +547,7 @@ export async function setItemOutcome(
     .eq("id", itemId)
     .select("id");
 
-  if (error !== null) return { ok: false, reason: "failed" };
+  if (error !== null) return { ok: false, reason: writeProblem(error) };
 
   // Still checked after the write: the read above and this update are two statements, and
   // the Item can go between them.

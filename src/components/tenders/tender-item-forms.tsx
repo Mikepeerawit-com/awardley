@@ -229,6 +229,8 @@ export function AddTenderItemsForm({
   const { state, save, isPending } = useListSave(addTenderItemsAction, list);
   const waiting = list.lines.length === 0 ? "empty" : list.markedCount > 0 ? "lines" : null;
   const waitingId = `add-items-waiting-${tenderId}`;
+  const addLabel =
+    list.lines.length === 0 ? t("item.add") : t("list.add", { count: list.lines.length });
 
   return (
     <div className="flex min-w-0 flex-col gap-label">
@@ -255,9 +257,19 @@ export function AddTenderItemsForm({
                 type="submit"
                 disabled={isPending || waiting !== null}
                 aria-describedby={waiting === null ? undefined : waitingId}
-                className="h-11"
+                className="inline-grid h-11 place-items-center"
               >
-                {isPending ? t("form.saving") : t("list.add", { count: list.lines.length })}
+                <span className="col-start-1 row-start-1">
+                  {isPending ? t("form.saving") : addLabel}
+                </span>
+                {/* Holds the wider of the two labels so the button does not change size
+                    when switching to "Saving…". */}
+                <span
+                  aria-hidden="true"
+                  data-idle={addLabel}
+                  data-pending={t("form.saving")}
+                  className="invisible col-start-1 row-start-1 h-0 overflow-hidden select-none before:block before:content-[attr(data-idle)] after:block after:content-[attr(data-pending)]"
+                />
               </Button>
             </div>
           )}

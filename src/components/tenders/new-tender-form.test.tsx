@@ -372,3 +372,140 @@ describe("adding a list to a Tender that exists", () => {
     expect(box().value).toBe("");
   });
 });
+
+describe("empty states", () => {
+  it("shows one short example line in an empty box", () => {
+    drawNew();
+
+    expect(box().value).toBe("");
+    expect(box().placeholder).toBe(messages.tenders.list.placeholder);
+    expect(box().placeholder).not.toContain("\n");
+    expect(button("Read the list").disabled).toBe(true);
+  });
+
+  it("says when nothing could be read and keeps what was pasted", async () => {
+    drawNew();
+    const pasted = "Product\tQty\tUnit";
+
+    await paste(pasted);
+
+    const alert = screen.getByRole("alert");
+
+    expect(alert.textContent).toBe(messages.tenders.list.unread.nothing_found);
+    expect(box().value).toBe(pasted);
+  });
+
+  it("says the list is empty when all lines are removed and offers the way back to the box", async () => {
+    drawNew();
+    const user = await paste("Item\tQty\tUnit\nGauze pad\t20\tbox");
+
+    await user.click(button(/Gauze pad/));
+    await user.click(button("Remove"));
+
+    expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
+    expect(screen.getByText(messages.tenders.list.waiting.empty)).toBeDefined();
+    expect(button("Record tender").disabled).toBe(true);
+
+    const back = button(messages.tenders.list.change);
+
+    await user.click(back);
+    expect(box()).toBeDefined();
+    expect(screen.queryByRole("button", { name: messages.tenders.list.back })).toBeNull();
+  });
+
+  it("uses the plain add label when all lines are removed on an existing Tender", async () => {
+    drawAdd();
+    const user = await paste("Item\tQty\tUnit\nGauze pad\t20\tbox");
+
+    await user.click(button(/Gauze pad/));
+    await user.click(button("Remove"));
+
+    expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
+    expect(button(messages.tenders.item.add).disabled).toBe(true);
+  });
+});
+
+describe("accessibility", () => {
+  it("gives every input in every opened line its own label", async () => {
+    drawNew();
+    await paste(
+      [
+        "Item\tQty\tUnit\tMaterial code",
+        "Apron blue\t\tbox\tAP-1",
+        "Cotton swab\t\tpack\tCS-1",
+      ].join("\n"),
+    );
+
+    const inputs = screen
+      .getAllByRole("listitem")
+      .flatMap((item) => [...item.querySelectorAll<HTMLInputElement>("input")]);
+
+    expect(inputs).toHaveLength(12);
+
+    const ids = inputs.map((input) => input.id);
+
+    expect(new Set(ids).size).toBe(inputs.length);
+
+    for (const input of inputs) {
+      expect(input.labels).toHaveLength(1);
+      expect(input.labels?.[0].textContent?.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("announces the number of items found and any refusal", async () => {
+    drawNew();
+    await paste("Product\tQty\tUnit");
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      messages.tenders.list.unread.nothing_found,
+    );
+
+    const user = userEvent.setup();
+
+    await user.clear(box());
+    await user.click(box());
+    await user.paste(clean);
+
+    const statuses = screen.getAllByRole("status");
+
+    expect(statuses.some((node) => node.textContent?.includes("2 items found"))).toBe(true);
+
+    create.mockResolvedValue({ error: "code_on_tender" });
+    fillIn();
+    await user.click(button("Record tender"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      messages.tenders.error.code_on_tender,
+    );
+  });
+
+  it("moves keyboard focus to the next line, previous line, or empty summary after removal", async () => {
+    drawNew();
+    const user = await paste(
+      [
+        "Item\tQty\tUnit",
+        "Apron blue\t\tbox",
+        "Cotton swab\t\tpack",
+        "Bandage roll\t\troll",
+      ].join("\n"),
+    );
+
+    // Removing the first line moves focus to the next remaining line's button.
+    const firstItem = screen.getAllByRole("listitem")[0];
+
+    await user.click(within(firstItem).getByRole("button", { name: "Remove" }));
+    expect(document.activeElement).toBe(button(/Cotton swab/));
+
+    // Removing the last line moves focus to the previous remaining line's button.
+    const lastItem = screen.getAllByRole("listitem")[1];
+
+    await user.click(within(lastItem).getByRole("button", { name: "Remove" }));
+    expect(document.activeElement).toBe(button(/Cotton swab/));
+
+    // Removing the final line moves focus to the empty-list summary, never to document.body.
+    const onlyItem = screen.getAllByRole("listitem")[0];
+
+    await user.click(within(onlyItem).getByRole("button", { name: "Remove" }));
+    expect(document.activeElement).toBe(screen.getByText(messages.tenders.list.empty));
+  });
+});

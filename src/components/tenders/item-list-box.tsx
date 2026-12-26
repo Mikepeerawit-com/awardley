@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import { FileSpreadsheet } from "lucide-react";
+import { CircleAlert, FileSpreadsheet } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { Entry, ItemList } from "@/components/tenders/use-item-list";
@@ -30,11 +30,15 @@ export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) 
   const boxWasShown = useRef(list.showBox);
 
   // The box somebody was in has gone, and focus with it: put them at what replaced it.
+  // Going the other way puts them back in the box to edit or paste again.
   useEffect(() => {
     if (boxWasShown.current && !list.showBox) summary.current?.focus();
+    else if (!boxWasShown.current && list.showBox) {
+      document.getElementById(`${domId}-list`)?.focus();
+    }
 
     boxWasShown.current = list.showBox;
-  }, [list.showBox]);
+  }, [domId, list.showBox]);
 
   // A file let go a centimetre beside the box would otherwise be opened by the browser in
   // place of this page, and everything on it would be gone.
@@ -58,26 +62,31 @@ export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) 
 
       {/* Always in the document, so that a screen reader hears it fill. */}
       <div role="status" className="flex min-w-0 flex-col gap-1 empty:hidden">
-        {list.reading ? <p className="type-quiet">{t("reading")}</p> : null}
         {!list.showBox && !list.reading ? (
-          <>
-            <p ref={summary} tabIndex={-1} className="type-subhead outline-none">{t("found", { count: list.lines.length })}</p>
-            {list.lines.length > 0 ? (
+          list.lines.length === 0 ? (
+            <p ref={summary} tabIndex={-1} className="type-subhead outline-none">
+              {t("empty")}
+            </p>
+          ) : (
+            <>
+              <p ref={summary} tabIndex={-1} className="type-subhead outline-none">
+                {t("found", { count: list.lines.length })}
+              </p>
               <p className="type-quiet">
                 {list.markedCount > 0
                   ? t("needLook", { count: list.markedCount })
                   : t("ready")}
               </p>
-            ) : null}
-            {list.leftOut > 0 ? (
-              <p className="type-quiet">{t("leftOut", { count: list.leftOut })}</p>
-            ) : null}
-            {list.unusedColumns.length > 0 ? (
-              <p className="type-quiet min-w-0 break-words">
-                {t("unused", { columns: list.unusedColumns.join(" · ") })}
-              </p>
-            ) : null}
-          </>
+              {list.leftOut > 0 ? (
+                <p className="type-quiet">{t("leftOut", { count: list.leftOut })}</p>
+              ) : null}
+              {list.unusedColumns.length > 0 ? (
+                <p className="type-quiet min-w-0 break-words">
+                  {t("unused", { columns: list.unusedColumns.join(" · ") })}
+                </p>
+              ) : null}
+            </>
+          )
         ) : null}
       </div>
 
@@ -126,9 +135,24 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
           }
         }}
       />
-      <p id={`${domId}-list-hint`} className="type-quiet">
-        {t("hint")}
-      </p>
+      {/* The hint holds the row's height while "Reading…" takes its place, so nothing
+          underneath jumps when a file starts being read. */}
+      <div className="grid min-w-0">
+        <p
+          id={`${domId}-list-hint`}
+          aria-hidden={list.reading || undefined}
+          className={
+            list.reading
+              ? "type-quiet invisible col-start-1 row-start-1 min-w-0 break-words"
+              : "type-quiet col-start-1 row-start-1 min-w-0 break-words"
+          }
+        >
+          {t("hint")}
+        </p>
+        <p role="status" className="type-quiet col-start-1 row-start-1 min-w-0 break-words">
+          {list.reading ? t("reading") : null}
+        </p>
+      </div>
 
       {list.problem ? (
         <p
@@ -158,7 +182,7 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
           <FileSpreadsheet aria-hidden="true" />
           {t("chooseFile")}
         </Button>
-        {list.hasList ? (
+        {list.lines.length > 0 ? (
           <Button type="button" variant="ghost" className="h-11" onClick={list.closeBox}>
             {t("back")}
           </Button>
@@ -197,12 +221,34 @@ function Lines({
 }) {
   const t = useTranslations("tenders.list");
   const [showAll, setShowAll] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
   const marked = list.entries.filter((entry) => entry.place === "marked");
   const ready = list.entries.filter((entry) => entry.place === "ready");
+  const visibleReady = showAll ? ready : ready.slice(0, readyShown);
+
+  // Removing a line takes its own controls with it: move focus to the next line in view,
+  // or the previous one when the last line went, or the empty-list summary when none remain.
+  const focusAfterRemove = (removedId: number) => {
+    const buttons = [
+      ...(container.current?.querySelectorAll<HTMLButtonElement>("[data-line-toggle]") ?? []),
+    ];
+    const index = buttons.findIndex(
+      (button) => button.id === `${domId}-line-${removedId}-toggle`,
+    );
+    const next = buttons[index + 1] ?? buttons[index - 1];
+
+    if (next) {
+      next.focus({ preventScroll: true });
+
+      return;
+    }
+
+    onSettled();
+  };
 
   return (
-    <>
-      {[marked, showAll ? ready : ready.slice(0, readyShown)].map((entries, half) =>
+    <div ref={container} className="flex min-w-0 flex-col gap-field">
+      {[marked, visibleReady].map((entries, half) =>
         entries.length === 0 ? null : (
           <ul
             key={half}
@@ -218,6 +264,7 @@ function Lines({
                 place={entry.place}
                 list={list}
                 onSettled={onSettled}
+                onRemoved={focusAfterRemove}
               />
             ))}
           </ul>
@@ -234,11 +281,16 @@ function Lines({
             {t("showAll", { count: ready.length })}
           </Button>
         ) : null}
-        <Button type="button" variant="ghost" className="h-11" onClick={list.openBox}>
+        <Button
+          type="button"
+          variant={list.lines.length === 0 ? "outline" : "ghost"}
+          className="h-11"
+          onClick={list.openBox}
+        >
           {t("change")}
         </Button>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -258,6 +310,7 @@ const Line = memo(
     place,
     list,
     onSettled,
+    onRemoved,
   }: {
     domId: string;
     line: ItemLine;
@@ -267,6 +320,7 @@ const Line = memo(
     place: Entry["place"];
     list: ItemList;
     onSettled: () => void;
+    onRemoved: (id: number) => void;
   }) {
     const t = useTranslations("tenders");
     const wrong = problems === "" ? [] : (problems.split(" ") as LineProblem[]);
@@ -280,6 +334,8 @@ const Line = memo(
     return (
       <li className="border-hairline-soft min-w-0 not-first:border-t">
         <button
+          id={`${domId}-toggle`}
+          data-line-toggle=""
           type="button"
           aria-expanded={open}
           onClick={() => list.toggle(line.id, place)}
@@ -294,8 +350,14 @@ const Line = memo(
             </span>
           ) : null}
           {wrong.length > 0 ? (
-            <span className="text-destructive max-w-full min-w-0 text-xs font-medium break-words">
-              {wrong.map((problem) => t(`list.problem.${problem}`)).join(" · ")}
+            <span
+              data-line-problems=""
+              className="text-destructive flex max-w-full min-w-0 items-start gap-1.5 text-xs font-medium break-words"
+            >
+              <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+              <span className="min-w-0 break-words">
+                {wrong.map((problem) => t(`list.problem.${problem}`)).join(" · ")}
+              </span>
             </span>
           ) : null}
         </button>
@@ -321,7 +383,7 @@ const Line = memo(
                 className="h-11"
                 onClick={() => {
                   list.remove(line.id);
-                  onSettled();
+                  onRemoved(line.id);
                 }}
               >
                 {t("item.remove")}

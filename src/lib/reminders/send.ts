@@ -13,7 +13,6 @@ import {
   type DueMilestone,
 } from "@/lib/messaging/messages";
 import { tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
-import { inBatches } from "@/lib/supabase/in-batches";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import { webhookFor } from "@/lib/wecom/group-robot";
 import { sendGroupMessages, type GroupMessage, type RobotBoundary } from "@/lib/wecom/robot";
@@ -1102,27 +1101,29 @@ async function loadSourcing(tenders: Map<string, TenderRow>): Promise<Sourcing> 
     tender.items.map((item) => item.id),
   );
 
-  // A batch at a time: a whole organisation's Items do not fit in one request's URL, and a
-  // refused request here reads as "nobody is on anything" — a morning with no reminders in
-  // it. No Items is no batches, so an empty `.in()` is never sent either.
+  // `.in()` on an empty list is a query with no answer worth asking for, and PostgREST
+  // rejects it outright rather than returning nothing.
+  const overItems = <T>(query: () => PromiseLike<{ data: T[] | null }>) =>
+    itemIds.length === 0 ? Promise.resolve({ data: [] as T[] }) : query();
+
   const [assigneeRows, quoteRows, refusalRows] = await Promise.all([
-    inBatches<{ tender_item_id: string; user_id: string }>(itemIds, (batch) =>
+    overItems<{ tender_item_id: string; user_id: string }>(() =>
       service
         .from("tender_item_assignees")
         .select("tender_item_id, user_id")
-        .in("tender_item_id", batch),
+        .in("tender_item_id", itemIds),
     ),
-    inBatches<{ tender_item_id: string; created_by_user_id: string }>(itemIds, (batch) =>
+    overItems<{ tender_item_id: string; created_by_user_id: string }>(() =>
       service
         .from("quotes")
         .select("tender_item_id, created_by_user_id")
-        .in("tender_item_id", batch),
+        .in("tender_item_id", itemIds),
     ),
-    inBatches<{ tender_item_id: string; user_id: string }>(itemIds, (batch) =>
+    overItems<{ tender_item_id: string; user_id: string }>(() =>
       service
         .from("no_supplier_found")
         .select("tender_item_id, user_id")
-        .in("tender_item_id", batch),
+        .in("tender_item_id", itemIds),
     ),
   ]);
 
@@ -1130,21 +1131,21 @@ async function loadSourcing(tenders: Map<string, TenderRow>): Promise<Sourcing> 
   const quotedBy = new Map<string, Set<string>>();
   const noSupplierFound = new Map<string, Set<string>>();
 
-  for (const row of assigneeRows) {
+  for (const row of assigneeRows.data ?? []) {
     assignees.set(row.tender_item_id, [
       ...(assignees.get(row.tender_item_id) ?? []),
       row.user_id,
     ]);
   }
 
-  for (const row of quoteRows) {
+  for (const row of quoteRows.data ?? []) {
     quotedBy.set(
       row.tender_item_id,
       (quotedBy.get(row.tender_item_id) ?? new Set()).add(row.created_by_user_id),
     );
   }
 
-  for (const row of refusalRows) {
+  for (const row of refusalRows.data ?? []) {
     noSupplierFound.set(
       row.tender_item_id,
       (noSupplierFound.get(row.tender_item_id) ?? new Set()).add(row.user_id),

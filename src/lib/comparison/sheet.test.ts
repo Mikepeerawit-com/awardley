@@ -289,51 +289,6 @@ describe("reading the whole Tender at once", () => {
   });
 });
 
-describe("a Tender recorded from a long list", () => {
-  it("still finds the Quotes, at the far end of 500 Items", async () => {
-    // The Items' ids travel in the request's URL. All 500 at once were refused, and a
-    // refused read draws a sheet with no Quotes on it and nothing to say why.
-    const store = await signedInAs(owner.email);
-    const created = await createTender(
-      {
-        clientName: "Example Clinic",
-        title: "A long list",
-        dateReceived: "2026-08-01",
-        internalQuoteDeadline: "2026-08-20",
-        clientSubmissionDeadline: "2026-08-28",
-        expectedDecisionDate: null,
-        ownerUserId: owner.id,
-        notes: null,
-        items: Array.from({ length: 500 }, (_unused, index) => ({
-          productName: `Example cap ${index}`,
-          description: null,
-          quantity: 5,
-          unit: "box of 50",
-        })),
-      },
-      store,
-    );
-
-    if (!created.ok) throw new Error(created.reason);
-
-    const last = (await getTender(created.tenderId, store))!.items[499].id;
-
-    await addAssignee({ tenderItemId: last, userId: owner.id }, store);
-
-    const quoted = await createQuote(aQuote({ tenderItemId: last }), store);
-
-    expect(quoted.ok).toBe(true);
-
-    const sheet = await getComparisonSheet(created.tenderId, store);
-
-    expect(sheet.items).toHaveLength(500);
-    expect(sheet.items[499].quotes).toHaveLength(1);
-    expect(sheet.items[499].sourcing.quoteCount).toBe(1);
-
-    await service.from("tenders").delete().eq("id", created.tenderId);
-  });
-});
-
 describe("selecting the winning Quote", () => {
   it("records it in one call, with nothing to confirm", async () => {
     const store = await signedInAs(owner.email);

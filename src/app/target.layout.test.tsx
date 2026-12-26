@@ -70,12 +70,8 @@ import {
  * `size="sm"` as the four this caught, and it is fixed alongside them on the strength of
  * being the same control rather than on the strength of being measured here.
  *
- * **A list somebody has just pasted was the second of that kind, and is not any more.**
- * The record-a-tender screen opens on one box, and the lines, their inputs and the buttons
- * under them are drawn only once it has been read. So the record holds that screen three
- * times — the box, a list with nothing wrong, and a list with lines to fix — and the walk
- * measures all three. What stays out of reach is what no record composes: the lightbox,
- * and the held-photo Remove that needs files a fixture cannot hand a file input.
+ * A pasted list is not one of them: the record holds the record-a-tender screen with its
+ * lines already read, ready and marked, because at rest it draws only an empty box.
  *
  * **And spacing is not a substitute measured here.** WCAG 2.2's own target rule (SC 2.5.8)
  * lets an undersized target pass if nothing else comes within 24px of it. This app's floor

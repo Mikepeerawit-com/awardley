@@ -5,12 +5,8 @@ import { readGrid, type Grid, type GridRow, type ReadResult } from "./read";
 
 /**
  * An .xlsx file, read in the browser. **The file goes nowhere**: what is saved is the
- * lines somebody confirmed, and the workbook is dropped when this returns.
- *
- * An .xlsx is a zip of XML. fflate opens the zip, the browser's own parser reads the XML,
- * and this file knows the few parts of the format a list of goods uses.
- *
- * Imported only when a file is picked, so nobody who pastes a list downloads any of it.
+ * lines somebody confirmed. Imported only when a file is picked, so nobody who pastes a
+ * list downloads any of it.
  */
 
 /**

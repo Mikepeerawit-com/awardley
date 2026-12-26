@@ -395,7 +395,7 @@ export async function addTenderItems(
   // list goes.
   if (existing === null) return { ok: false, reason: "failed" };
 
-  if (existing.length + items.length > listLimits.lines) {
+  if (existing.length + items.length > listLimits.onTender) {
     return { ok: false, reason: "too_many_items" };
   }
 
@@ -1047,11 +1047,8 @@ function fieldProblem(input: TenderFields): TenderProblem | null {
 }
 
 /**
- * Whether a list may be saved, asked again of what arrived rather than of what the screen
- * showed: a Server Action is a public endpoint.
- *
- * The first line that fails fails all of them. A list saved in part leaves somebody
- * working out which half of the client's request the app is holding.
+ * Whether a list may be saved, asked again here because a Server Action is a public
+ * endpoint. The first line that fails fails all of them.
  */
 function listProblem(items: TenderItemFields[]): TenderProblem | null {
   if (items.length === 0) return "no_items";

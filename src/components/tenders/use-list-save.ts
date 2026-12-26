@@ -12,12 +12,9 @@ type SaveAction = (previous: TenderFormState, formData: FormData) => Promise<Ten
 const initialState: TenderFormState = {};
 
 /**
- * Posting a confirmed list, and keeping it on screen when that does not work.
- *
- * A phone that loses its signal rejects the action rather than answering it, and a
- * rejection reaches the error boundary, which replaces the screen and a list somebody has
- * spent ten minutes correcting. So it is caught here and said like any other refusal.
- * A redirect arrives as a rejection too, and that one is let through.
+ * Posting a confirmed list, and keeping it on screen when that does not work. A lost
+ * signal rejects the action, and a rejection would replace the screen and every correction
+ * on it; so it is caught and said like a refusal. A redirect rejects too, and is let by.
  */
 export function useListSave(action: SaveAction, list: ItemList) {
   const [state, post, isPending] = useActionState(

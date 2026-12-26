@@ -135,22 +135,8 @@ describe("recording a Tender from a list", () => {
       ownerUserId: "user-ari",
       notes: "",
       itemList: [
-        {
-          productName: "Shoe cover",
-          description: "",
-          quantity: "300",
-          unit: "pair",
-          materialCode: "SH-1",
-          clientRequestNumber: "",
-        },
-        {
-          productName: "Surgical cap",
-          description: "",
-          quantity: "40",
-          unit: "box",
-          materialCode: "SC-1",
-          clientRequestNumber: "",
-        },
+        { productName: "Shoe cover", quantity: "300", unit: "pair", materialCode: "SH-1" },
+        { productName: "Surgical cap", quantity: "40", unit: "box", materialCode: "SC-1" },
       ],
     });
   });
@@ -293,19 +279,18 @@ describe("a file", () => {
       "list.xlsx",
     );
 
-  it("is read in the browser and posted nowhere", async () => {
+  it.each([
+    ["picked", () => pick(book())],
+    [
+      "dropped on the box",
+      () => fireEvent.drop(box(), { dataTransfer: { files: [book()], types: ["Files"] } }),
+    ],
+  ])("is read in the browser when %s, and posted nowhere", async (_how, give) => {
     drawNew();
-    pick(book());
+    give();
 
     expect(await screen.findByText("1 item found")).toBeDefined();
     expect(create).not.toHaveBeenCalled();
-  });
-
-  it("can be dropped on the box", async () => {
-    drawNew();
-    fireEvent.drop(box(), { dataTransfer: { files: [book()], types: ["Files"] } });
-
-    expect(await screen.findByText("1 item found")).toBeDefined();
   });
 
   it("does not take the page away when it is dropped beside the box", () => {
@@ -407,33 +392,19 @@ describe("a list that comes to nothing", () => {
     expect(screen.queryByRole("button", { name: messages.tenders.list.back })).toBeNull();
   });
 
-  it("moves keyboard focus to the next line, previous line, or empty summary after removal", async () => {
+  it("hands focus to the next line, the one before, or what is said of an empty list", async () => {
     drawNew();
-    const user = await paste(
-      [
-        "Item\tQty\tUnit",
-        "Apron blue\t\tbox",
-        "Cotton swab\t\tpack",
-        "Bandage roll\t\troll",
-      ].join("\n"),
-    );
+    const user = await paste("Item\tQty\tUnit\nApron\t\tbox\nSwab\t\tpack\nBandage\t\troll");
+    const removeLine = (at: number) =>
+      user.click(
+        within(screen.getAllByRole("listitem")[at]).getByRole("button", { name: "Remove" }),
+      );
 
-    // Removing the first line moves focus to the next remaining line's button.
-    const firstItem = screen.getAllByRole("listitem")[0];
-
-    await user.click(within(firstItem).getByRole("button", { name: "Remove" }));
-    expect(document.activeElement).toBe(button(/Cotton swab/));
-
-    // Removing the last line moves focus to the previous remaining line's button.
-    const lastItem = screen.getAllByRole("listitem")[1];
-
-    await user.click(within(lastItem).getByRole("button", { name: "Remove" }));
-    expect(document.activeElement).toBe(button(/Cotton swab/));
-
-    // Removing the final line moves focus to the empty-list summary, never to document.body.
-    const onlyItem = screen.getAllByRole("listitem")[0];
-
-    await user.click(within(onlyItem).getByRole("button", { name: "Remove" }));
+    await removeLine(0);
+    expect(document.activeElement).toBe(button(/Swab/));
+    await removeLine(1);
+    expect(document.activeElement).toBe(button(/Swab/));
+    await removeLine(0);
     expect(document.activeElement).toBe(screen.getByText(messages.tenders.list.empty));
   });
 });

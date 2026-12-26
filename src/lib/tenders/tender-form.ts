@@ -110,7 +110,7 @@ export function tenderAsSubmitted(tender: TenderFields): SubmittedTender {
   };
 }
 
-/** The one field a confirmed list is posted in. 150 rows of six inputs is not a form. */
+/** The one field a confirmed list is posted in. 500 rows of six inputs is not a form. */
 export const listField = "itemList";
 
 /**

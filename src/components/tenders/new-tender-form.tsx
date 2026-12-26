@@ -30,14 +30,10 @@ const aboutMore: ReadonlySet<TenderFormState["error"]> = new Set([
 ]);
 
 /**
- * Recording a Tender from the client's own list.
+ * Recording a Tender from the client's own list: one box, then the two things no list says,
+ * then one button. Everything else is filled in and kept behind *More*.
  *
- * One box first. Once it has been read, the two things no list says — who the client is
- * and when it has to be back with them — and one button. Everything else a Tender needs
- * is filled in from those and kept behind *More*, where it can be changed.
- *
- * Every value is state rather than an uncontrolled input, so a refused save has nothing to
- * restore: what was typed never left.
+ * Every value is state rather than an uncontrolled input, so a refused save loses nothing.
  */
 export function NewTenderForm({
   members,

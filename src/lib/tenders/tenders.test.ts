@@ -671,17 +671,8 @@ describe("a list of Items", () => {
   });
   const caps = (count: number) => Array.from({ length: count }, (_unused, index) => cap(index));
 
-  /** Postgres will not store this character, and nothing above the database looks for it. */
-  const unstorable: TenderItemFields = { ...cap(1), productName: "Example \u0000 cap" };
-
   async function itemsOf(tenderId: string) {
     return (await getTender(tenderId, await signedInAs(owner.email)))?.items ?? [];
-  }
-
-  async function tendersNamed(clientName: string) {
-    const { data } = await service.from("tenders").select("id").eq("client_name", clientName);
-
-    return data ?? [];
   }
 
   it("keeps the client's own codes, on a new Tender and on an old one", async () => {
@@ -716,23 +707,23 @@ describe("a list of Items", () => {
     ]);
   });
 
-  it("fills a Tender to 150, in the client's order, and refuses one more", async () => {
-    const tenderId = await aTender({ items: [{ ...cap(500), productName: "First" }] });
+  it("takes 500 at a time, in the client's order, and 1,000 on one Tender", async () => {
     const store = await signedInAs(owner.email);
+    const tenderId = await aTender({ items: caps(500) });
+    const more = caps(501).map((item) => ({ ...item, materialCode: null }));
     const tooMany = { ok: false, reason: "too_many_items" };
+    const add = (items: TenderItemFields[]) => addTenderItems({ tenderId, items }, store);
 
-    expect(await addTenderItems({ tenderId, items: caps(150) }, store)).toEqual(tooMany);
-    expect(await addTenderItems({ tenderId, items: caps(149) }, store)).toEqual({
-      ok: true,
-      added: 149,
-    });
-    expect((await itemsOf(tenderId)).map((item) => item.productName)).toEqual([
-      "First",
-      ...caps(149).map((item) => item.productName),
-    ]);
-    expect(await createTender(tenderInput({ items: caps(151) }), store)).toEqual(tooMany);
+    expect(await createTender(tenderInput({ items: caps(501) }), store)).toEqual(tooMany);
+    expect(await add(more)).toEqual(tooMany);
+    expect(await add(more.slice(0, 500))).toEqual({ ok: true, added: 500 });
+    expect(await add(more.slice(0, 1))).toEqual(tooMany);
+    expect((await itemsOf(tenderId)).map((item) => item.productName)).toEqual(
+      [...caps(500), ...caps(500)].map((item) => item.productName),
+    );
   });
 
+  // The last is refused by the database itself, from the middle of the list.
   it.each([
     ["no name", { productName: " " }, "incomplete"],
     ["no unit", { unit: "" }, "incomplete"],
@@ -742,6 +733,7 @@ describe("a list of Items", () => {
     ["a name as long as a page", { productName: "a".repeat(501) }, "too_long"],
     ["a code as long as a line", { materialCode: "a".repeat(101) }, "too_long"],
     ["the line above it again", { materialCode: "zx-0" }, "repeated_item"],
+    ["a character Postgres will not store", { productName: "Example \u0000 cap" }, "failed"],
   ])("saves nothing at all when one line has %s", async (_what, change, reason) => {
     const tenderId = await aTender();
     const store = await signedInAs(owner.email);
@@ -750,31 +742,14 @@ describe("a list of Items", () => {
 
     expect(await addTenderItems({ tenderId, items }, store)).toEqual({ ok: false, reason });
     expect(await itemsOf(tenderId)).toHaveLength(1);
-
     expect(await createTender(tenderInput({ clientName, items }), store)).toEqual({
       ok: false,
       reason,
     });
-    expect(await tendersNamed(clientName)).toEqual([]);
-  });
 
-  it("saves nothing at all when the database refuses a line in the middle", async () => {
-    const tenderId = await aTender();
-    const store = await signedInAs(owner.email);
-    const items = [cap(0), unstorable, cap(2)];
-    const clientName = `Example clinic ${crypto.randomUUID()}`;
+    const { data } = await service.from("tenders").select("id").eq("client_name", clientName);
 
-    expect(await addTenderItems({ tenderId, items }, store)).toEqual({
-      ok: false,
-      reason: "failed",
-    });
-    expect(await itemsOf(tenderId)).toHaveLength(1);
-
-    expect(await createTender(tenderInput({ clientName, items }), store)).toEqual({
-      ok: false,
-      reason: "failed",
-    });
-    expect(await tendersNamed(clientName)).toEqual([]);
+    expect(data).toEqual([]);
   });
 
   it("refuses a code already on the Tender and says which, however it is typed", async () => {

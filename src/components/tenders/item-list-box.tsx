@@ -17,12 +17,8 @@ import {
 } from "@/lib/item-list/lines";
 
 /**
- * One box for a client's list, and then what Awardley understood of it.
- *
- * Paste, drop or pick, and it is read at once; type, and there is one button to press.
- * What comes back is said in a sentence and listed a line at a time, with the lines that
- * need somebody first and the reason beside each. Nothing is saved from here — the form
- * around it owns the button that does that.
+ * One box for a client's list, and then what Awardley understood of it, with the lines
+ * that need somebody first. Nothing is saved from here: the form around it does that.
  */
 export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) {
   const t = useTranslations("tenders.list");
@@ -62,31 +58,25 @@ export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) 
 
       {/* Always in the document, so that a screen reader hears it fill. */}
       <div role="status" className="flex min-w-0 flex-col gap-1 empty:hidden">
-        {!list.showBox && !list.reading ? (
-          list.lines.length === 0 ? (
-            <p ref={summary} tabIndex={-1} className="type-subhead outline-none">
-              {t("empty")}
+        {list.showBox ? null : (
+          <p ref={summary} tabIndex={-1} className="type-subhead outline-none">
+            {list.lines.length === 0 ? t("empty") : t("found", { count: list.lines.length })}
+          </p>
+        )}
+        {!list.showBox && list.lines.length > 0 ? (
+          <>
+            <p className="type-quiet">
+              {list.markedCount > 0 ? t("needLook", { count: list.markedCount }) : t("ready")}
             </p>
-          ) : (
-            <>
-              <p ref={summary} tabIndex={-1} className="type-subhead outline-none">
-                {t("found", { count: list.lines.length })}
+            {list.leftOut > 0 ? (
+              <p className="type-quiet">{t("leftOut", { count: list.leftOut })}</p>
+            ) : null}
+            {list.unusedColumns.length > 0 ? (
+              <p className="type-quiet min-w-0 break-words">
+                {t("unused", { columns: list.unusedColumns.join(" · ") })}
               </p>
-              <p className="type-quiet">
-                {list.markedCount > 0
-                  ? t("needLook", { count: list.markedCount })
-                  : t("ready")}
-              </p>
-              {list.leftOut > 0 ? (
-                <p className="type-quiet">{t("leftOut", { count: list.leftOut })}</p>
-              ) : null}
-              {list.unusedColumns.length > 0 ? (
-                <p className="type-quiet min-w-0 break-words">
-                  {t("unused", { columns: list.unusedColumns.join(" · ") })}
-                </p>
-              ) : null}
-            </>
-          )
+            ) : null}
+          </>
         ) : null}
       </div>
 
@@ -135,24 +125,10 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
           }
         }}
       />
-      {/* The hint holds the row's height while "Reading…" takes its place, so nothing
-          underneath jumps when a file starts being read. */}
-      <div className="grid min-w-0">
-        <p
-          id={`${domId}-list-hint`}
-          aria-hidden={list.reading || undefined}
-          className={
-            list.reading
-              ? "type-quiet invisible col-start-1 row-start-1 min-w-0 break-words"
-              : "type-quiet col-start-1 row-start-1 min-w-0 break-words"
-          }
-        >
-          {t("hint")}
-        </p>
-        <p role="status" className="type-quiet col-start-1 row-start-1 min-w-0 break-words">
-          {list.reading ? t("reading") : null}
-        </p>
-      </div>
+      {/* One row for both, so nothing underneath jumps when a file starts being read. */}
+      <p id={`${domId}-list-hint`} role="status" className="type-quiet min-w-0 break-words">
+        {list.reading ? t("reading") : t("hint")}
+      </p>
 
       {list.problem ? (
         <p
@@ -237,13 +213,8 @@ function Lines({
     );
     const next = buttons[index + 1] ?? buttons[index - 1];
 
-    if (next) {
-      next.focus({ preventScroll: true });
-
-      return;
-    }
-
-    onSettled();
+    if (next) next.focus({ preventScroll: true });
+    else onSettled();
   };
 
   return (
@@ -258,10 +229,7 @@ function Lines({
               <Line
                 key={entry.line.id}
                 domId={`${domId}-line-${entry.line.id}`}
-                line={entry.line}
-                problems={entry.problems.join(" ")}
-                open={entry.open}
-                place={entry.place}
+                entry={entry}
                 list={list}
                 onSettled={onSettled}
                 onRemoved={focusAfterRemove}
@@ -295,35 +263,24 @@ function Lines({
 }
 
 /**
- * One line, shut or open.
- *
- * Redrawn only when it changed: with 150 on screen, a keystroke in one of them is
- * otherwise 150 rows of work on a phone. The list's functions are left out of the
- * comparison because each works on the state as it is when it runs.
+ * One line, shut or open. Redrawn only when it changed, or a keystroke is 500 rows of work
+ * on a phone. The functions are not compared: each works on the state as it then is.
  */
 const Line = memo(
   function Line({
     domId,
-    line,
-    problems,
-    open,
-    place,
+    entry: { line, problems: wrong, open, place },
     list,
     onSettled,
     onRemoved,
   }: {
     domId: string;
-    line: ItemLine;
-    /** Joined, so that the comparison below sees a change and not a new array. */
-    problems: string;
-    open: boolean;
-    place: Entry["place"];
+    entry: Entry;
     list: ItemList;
     onSettled: () => void;
     onRemoved: (id: number) => void;
   }) {
     const t = useTranslations("tenders");
-    const wrong = problems === "" ? [] : (problems.split(" ") as LineProblem[]);
     const quantity = parseQuantity(line.quantity);
     const amount =
       quantity === null || line.unit === ""
@@ -394,9 +351,9 @@ const Line = memo(
       </li>
     );
   },
-  (before, after) =>
+  ({ entry: before }, { entry: after }) =>
     before.line === after.line &&
-    before.problems === after.problems &&
+    before.problems.join() === after.problems.join() &&
     before.open === after.open &&
     before.place === after.place,
 );

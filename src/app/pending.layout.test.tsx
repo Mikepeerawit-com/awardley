@@ -431,11 +431,7 @@ const places = (container: HTMLElement) =>
     return [x, y, width, height].map(Math.round);
   });
 
-/**
- * **The item-list forms while they wait**: saving a new Tender, whose button the walk
- * above skips because it starts disabled, adding Items, and reading a file. The words
- * change and nothing on a 390px phone moves.
- */
+/** The item-list forms while they wait: the words change and nothing on the phone moves. */
 describe.each(locales)(`item-list loading states, read in %s at ${phone.width}px`, (locale, messages) => {
   const draw = (form: ReactNode) =>
     render(

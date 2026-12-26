@@ -290,11 +290,11 @@ describe("reading the whole Tender at once", () => {
   });
 });
 
-it("still finds the Quotes on a Tender as long as one may be", async () => {
-  // The Items' ids travel in one URL. Too many are refused, and a refused read draws a
-  // sheet with no Quotes on it and nothing to say why.
+it("still finds the Quotes at the far end of 500 Items", async () => {
+  // Asked for in one URL, so many Items are refused, and the sheet draws without a Quote.
   const store = await signedInAs(owner.email);
   const count = listLimits.lines;
+  const aCap = { productName: "Example cap", description: null, quantity: 5, unit: "box of 50" };
   const created = await createTender(
     {
       clientName: "Example Clinic",
@@ -305,12 +305,7 @@ it("still finds the Quotes on a Tender as long as one may be", async () => {
       expectedDecisionDate: null,
       ownerUserId: owner.id,
       notes: null,
-      items: Array.from({ length: count }, (_unused, index) => ({
-        productName: `Example cap ${index}`,
-        description: null,
-        quantity: 5,
-        unit: "box of 50",
-      })),
+      items: Array.from({ length: count }, () => aCap),
     },
     store,
   );

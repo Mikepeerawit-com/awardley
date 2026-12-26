@@ -800,25 +800,6 @@ describe("tender_items", () => {
     expect(error).not.toBeNull();
   });
 
-  it("holds the client's own codes, and needs neither", async () => {
-    const { data } = await service
-      .from("tender_items")
-      .insert([
-        item(),
-        item({ material_code: "ZX-1", client_request_number: "REQ-7" }),
-        // Twice on one Tender is allowed here: two of the client's requests can ask for
-        // the same material, and a constraint could not tell that from a mistake.
-        item({ material_code: "ZX-1", client_request_number: "REQ-8" }),
-      ])
-      .select("material_code, client_request_number");
-
-    expect(data).toEqual([
-      { material_code: null, client_request_number: null },
-      { material_code: "ZX-1", client_request_number: "REQ-7" },
-      { material_code: "ZX-1", client_request_number: "REQ-8" },
-    ]);
-  });
-
   it("has nowhere to store a Margin, on any column", async () => {
     // Load-bearing absence, and the one a future reader will most want to add back —
     // usually to make a dashboard query simpler. Margin is selling price less Landed

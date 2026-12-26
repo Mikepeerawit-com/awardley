@@ -303,7 +303,7 @@
       "plan_limit": "Your plan's limit of open tenders is reached. Record an outcome on one, or upgrade.",
       "failed": "That could not be saved. Try again.",
       "too_long": "Something here is too long. Shorten it and save again.",
-      "too_many_items": "A tender holds up to 150 items.",
+      "too_many_items": "Too many items: 500 at a time, 1,000 on one tender.",
       "code_on_tender": "A material code here is already on this tender.",
       "repeated_item": "Two items have the same material code and request number."
     },
@@ -380,7 +380,7 @@
       },
       "unread": {
         "nothing_found": "No items found. Check the list and try again.",
-        "too_many_lines": "More than 150 lines. A tender holds up to 150 items.",
+        "too_many_lines": "More than 500 lines. Add the list in parts.",
         "list_too_long": "This list is too long. Add it in parts.",
         "file_too_big": "This file is too big. The limit is 5 MB.",
         "old_file": "This is an old .xls or a locked file. Save it as .xlsx without a password.",

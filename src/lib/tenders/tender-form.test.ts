@@ -25,6 +25,15 @@ function itemForm(fields: Record<string, string>): FormData {
   return formData;
 }
 
+const masks = {
+  productName: "Surgical masks",
+  description: "",
+  quantity: "",
+  unit: "piece",
+  materialCode: "",
+  clientRequestNumber: "",
+};
+
 describe("what a refused Item form hands back", () => {
   it("keeps a blank quantity blank, rather than the 0 it parses to", () => {
     const formData = itemForm({
@@ -34,16 +43,7 @@ describe("what a refused Item form hands back", () => {
       itemUnit: "piece",
     });
 
-    expect(submittedItems(formData)).toEqual([
-      {
-        productName: "Surgical masks",
-        description: "",
-        quantity: "",
-        unit: "piece",
-        materialCode: "",
-        clientRequestNumber: "",
-      },
-    ]);
+    expect(submittedItems(formData)).toEqual([masks]);
   });
 });
 
@@ -101,18 +101,7 @@ describe("an Item that is already saved, shown in a form", () => {
 
 describe("refused", () => {
   it("carries the reason and what was typed", () => {
-    const submitted = {
-      items: [
-        {
-          productName: "Masks",
-          description: "",
-          quantity: "",
-          unit: "piece",
-          materialCode: "",
-          clientRequestNumber: "",
-        },
-      ],
-    };
+    const submitted = { items: [masks] };
 
     expect(refused("invalid_quantity", submitted)).toEqual({
       error: "invalid_quantity",

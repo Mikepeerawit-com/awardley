@@ -48,12 +48,10 @@ export const listProblems = [
 export type ListProblem = (typeof listProblems)[number];
 
 export const listLimits = {
-  /**
-   * Items in one list, and on one Tender. The reads behind the Working Sheet put every
-   * Item's id in one URL, which the gateway refuses at 200 of them, and a
-   * refused read draws as no Quotes. Raise this only once those reads ask in parts.
-   */
-  lines: 150,
+  /** Items in one list. */
+  lines: 500,
+  /** Items on one Tender. The database answers a read of them with 1,000 rows at most. */
+  onTender: 1000,
   /** Bytes of one .xlsx file. */
   fileBytes: 5 * 1024 * 1024,
   /** Characters in the whole list. Next refuses a Server Action over 1 MB, before any of our code runs. */

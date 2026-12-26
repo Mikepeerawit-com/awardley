@@ -12,12 +12,7 @@ import {
 } from "@/lib/item-list/lines";
 import { readText, type ReadList, type ReadResult } from "@/lib/item-list/read";
 
-/**
- * A client's list between arriving and being confirmed.
- *
- * All of it is state here and none of it is in a form's inputs, which is what keeps it
- * through a refused save: there is nothing for a form reset to empty.
- */
+/** A client's list between arriving and being confirmed: state, so no form reset empties it. */
 export type ItemList = ReturnType<typeof useItemList>;
 
 /** Which half of the list a line is drawn in. */
@@ -29,11 +24,7 @@ const openAtOnce = 5;
 const none: string[] = [];
 
 type Found = ReadList & {
-  /**
-   * Where a line stays while somebody is working on it, whatever its problems do. A line
-   * that jumped to the other half at the keystroke that fixed it would take the cursor
-   * with it.
-   */
+  /** Where a line stays while it is worked on, or the fix that moves it takes the cursor. */
   places: ReadonlyMap<number, Place>;
   open: ReadonlySet<number>;
 };

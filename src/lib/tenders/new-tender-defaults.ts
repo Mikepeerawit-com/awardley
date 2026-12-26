@@ -4,12 +4,8 @@ import { isCalendarDate, plusDays } from "@/lib/calendar-date";
 const daysToPrepare = 2;
 
 /**
- * The Internal Quote Deadline offered for a Client Submission Deadline: two days before
- * it, but never a day already gone and never after the deadline itself.
- *
- * Empty until there is a deadline to count back from. For one already past, the last rule
- * wins — the server refuses an internal deadline behind the client's, and a Tender
- * recorded late is still a Tender.
+ * The Internal Quote Deadline offered for a Client Submission Deadline: two days before it,
+ * never a day already gone, and above all never after the deadline, which the server refuses.
  */
 export function internalQuoteDeadlineFor(due: string, today: string): string {
   if (!isCalendarDate(due)) return "";

@@ -12,9 +12,7 @@ import {
   columnNamed,
   isTotal,
   isUnit,
-  mayHoldCodes,
   mayNumberRows,
-  saysDescription,
   unitInHeading,
   type Column,
 } from "./words";
@@ -185,74 +183,23 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
     }
   }
 
-  const of = (column: Column) =>
-    [...columns].filter(([, named]) => named === column).map(([index]) => index);
-  const described = of("description").find(
-    (index) =>
-      saysDescription(heading.labels.get(index) ?? "") &&
-      data.some((row) => (row.cells[index] ?? "") !== "" && !isRepeatedHeading(row, heading)),
-  );
-
-  // "Material, Material description": the first is the client's code, and the second is what
-  // the thing is called. Unless it only numbers the rows, with gaps where some were taken out.
-  if (described !== undefined) {
-    const items = data.filter(
-      (row) =>
-        filledColumns(row).length > 1 &&
-        !isRepeatedHeading(row, heading) &&
-        !isTotalsRow(withoutMerged(row), of("productName")),
-    );
-
-    const label = (index: number) => heading.labels.get(index) ?? "";
-    const cellsIn = (index: number) =>
-      items
-        .map((row) => withoutMerged(row)[index] ?? "")
-        .filter((cell) => cell !== "" && notAnError(cell));
-    const numbersRows = (index: number) =>
-      mayNumberRows(label(index)) && numbersWithGaps(cellsIn(index));
-
-    const bare = of("productName").filter(
-      (index) =>
-        mayHoldCodes(label(index)) && cellsIn(index).length > 0 && cellsIn(index).every(isBareCode),
-    );
-    // "Material" before "Item", which is the likelier of the two to be a name such as N95.
-    const candidates = bare
-      .filter((index) => !numbersRows(index))
-      .sort((a, b) => Number(mayNumberRows(label(a))) - Number(mayNumberRows(label(b))));
-
-    for (const index of bare.filter(numbersRows)) columns.set(index, "ignored");
-
-    // "Item no. 10, 20" beside a material's own code is a numbering, and not half of the code.
-    if (candidates.length > 0) {
-      for (const index of of("materialCode").filter(numbersRows)) columns.set(index, "ignored");
-    }
-
-    let hasCode = of("materialCode").some((index) => cellsIn(index).length > 0);
-
-    // One column gives the code. Two joined would match no code already on the Tender.
-    for (const index of candidates) {
-      if (!hasCode) columns.set(index, "materialCode");
-      // A bare number is still no name. It is kept in view.
-      else if (cellsIn(index).every((cell) => /^\d+$/.test(plainForms(cell)))) {
-        columns.set(index, "description");
-      }
-
-      hasCode = true;
-    }
-  }
+  const has = (column: Column) => [...columns.values()].includes(column);
 
   // "Description, Qty, Unit" is a whole list. The description is the name.
-  if (of("productName").length === 0) {
-    const index = described ?? of("description")[0];
+  if (!has("productName")) {
+    const [index] = [...columns].find(([, column]) => column === "description") ?? [];
 
     if (index !== undefined) columns.set(index, "productName");
   }
+
+  const of = (column: Column) =>
+    [...columns].filter(([, named]) => named === column).map(([index]) => index);
 
   const lines: LineFields[] = [];
   let leftOut = hidden;
 
   for (const row of data) {
-    const own = withoutMerged(row);
+    const own = row.cells.map((cell, index) => (row.merged?.has(index) ? "" : cell));
 
     if (isRepeatedHeading(row, heading) || isTotalsRow(own, of("productName"))) {
       leftOut += 1;
@@ -345,18 +292,12 @@ function splitQuantity(cell: string): { quantity: string; unit: string } | null 
   if (
     !match ||
     parseQuantity(match[1]) === null ||
-    isPackSize(match[2]) ||
     !isUnit(match[2], { measures: true })
   ) {
     return null;
   }
 
   return { quantity: match[1], unit: cell.slice(plain.length - match[2].length).trim() };
-}
-
-/** `双/盒`, `pcs / box`: how they come, and not how many are wanted. */
-function isPackSize(unit: string): boolean {
-  return /^\s*[^\s\d,;:()/]+\s*\//.test(plainForms(unit));
 }
 
 function isRepeatedHeading(row: GridRow, heading: Heading): boolean {
@@ -400,32 +341,11 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
     cells.filter((cell) => cell !== "").every(test);
   const isUnits = (column?: { cells: string[] }) =>
     column !== undefined && every(column.cells, (cell) => isUnit(cell, { measures: true }));
-  const isLetters = ({ cells }: { cells: string[] }) =>
-    every(cells, (cell) => /^[ml]$/i.test(plainForms(cell)));
-  const hasPlainUnits = all.some((column) => isUnits(column) && !isLetters(column));
-
-  // M and L are sizes, though each is also a metre or a litre: beside a column of units, or
-  // where both appear as capitals. Otherwise `5 m` and `2 L` are read as they are written, and
-  // away from a figure a small letter alone is still a unit.
-  const isSizes = (column: { cells: string[] }) => {
-    if (!isLetters(column)) return false;
-    if (hasPlainUnits) return true;
-
-    const written = new Set(column.cells.map(plainForms).filter((cell) => cell !== ""));
-    const before = all[all.findIndex(({ cells }) => cells === column.cells) - 1];
-
-    if (written.size === 2 && written.has("M") && written.has("L")) return true;
-    if (before !== undefined && every(before.cells, isFigure)) return false;
-
-    return written.size > 1 || !/^[ml]$/.test([...written][0]);
-  };
 
   // The client's own numbering: 1, 2, 3 down the first column. Anywhere else, or right
-  // beside a unit, the same figures may well be how many — and M or L may be one, unless the
-  // units have a column of their own.
-  const besideUnits = isUnits(all[1]) && !(hasPlainUnits && isLetters(all[1]));
+  // beside a unit, the same figures may well be how many.
   const numbering =
-    all.length > 0 && countsUp(all[0].cells) && !besideUnits ? all[0].index : null;
+    all.length > 0 && countsUp(all[0].cells) && !isUnits(all[1]) ? all[0].index : null;
   const columns = all.filter(({ index }) => index !== numbering);
 
   const mostly = (cells: string[], test: (cell: string) => boolean) => {
@@ -433,7 +353,7 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
 
     return filled.filter(test).length * 2 > filled.length;
   };
-  const units = columns.filter((column) => isUnits(column) && !isSizes(column));
+  const units = columns.filter(isUnits);
   const unit = units.length === 1 ? units[0].index : null;
 
   const named = (isAmount: (cell: string) => boolean) =>
@@ -588,7 +508,7 @@ function readPlainLine(written: string): LineFields {
     const after = plain.slice(start + match[0].length);
     const before = plain.slice(0, start);
 
-    if (!isUnit(after, { measures: false }) || isPackSize(after)) continue;
+    if (!isUnit(after, { measures: false })) continue;
     // "1.200" is twelve hundred to half the world, and little over one to the rest.
     if (!mayBeCount(before) || /^[1-9]\d{0,2}\.\d{3}$/.test(match[0])) continue;
 
@@ -639,7 +559,7 @@ function nameBefore(text: string): string {
 
 /** "50 boxes of nitrile gloves", "50盒 丁腈手套". */
 function countFirst(text: string, plain: string): LineFields | null {
-  const match = /^(\d(?:[\d,.]*\d)?)\s*([^\s\d,;:/()]+)(?:\s+of\s+|[\s,;:]+)(?=[^\s\d/])/i.exec(plain);
+  const match = /^(\d(?:[\d,.]*\d)?)\s*([^\s\d,;:/()]+)(?:\s+of\s+|[\s,;:]+)(?=[^\s\d])/i.exec(plain);
 
   if (!match || !isUnit(match[2], { measures: false })) return null;
   if (saysHowMany(plain.slice(match[0].length))) return null;
@@ -707,11 +627,6 @@ function ownCells(row: GridRow): string[] {
   return row.cells.filter((_cell, index) => !row.merged?.has(index));
 }
 
-/** The row with only what was typed in it, each cell still in its own column. */
-function withoutMerged(row: GridRow): string[] {
-  return row.cells.map((cell, index) => (row.merged?.has(index) ? "" : cell));
-}
-
 function filledColumns(row: GridRow): number[] {
   return row.cells.flatMap((cell, index) => (cell === "" ? [] : [index]));
 }
@@ -723,28 +638,6 @@ function countsUp(cells: string[]): boolean {
   return (
     filled.length > 1 &&
     filled.every((cell, index) => plainForms(cell).replace(/\.$/, "") === String(index + 1))
-  );
-}
-
-/** `10002345`, `ZX-01`: a figure in it and no words. */
-function isBareCode(cell: string): boolean {
-  return /^(?=.*\d)[\w./#-]+$/.test(plainForms(cell));
-}
-
-/**
- * 1, 2, 4 or 00010, 00020, 00040: rows numbered in ones or in tens, with some taken out. One
- * figure alone, or figures far beyond the number of rows, are codes, which the screen shows.
- */
-function numbersWithGaps(cells: string[]): boolean {
-  const figures = cells.map((cell) => plainForms(cell).replace(/\.$/, ""));
-  const numbers = figures.map(Number);
-  const step = numbers.every((number) => number % 10 === 0) ? 10 : 1;
-
-  return (
-    figures.length > 1 &&
-    figures.every((figure) => /^\d+$/.test(figure)) &&
-    numbers.every((number, index) => index === 0 || number > numbers[index - 1]) &&
-    numbers[numbers.length - 1] / step <= figures.length * 10
   );
 }
 

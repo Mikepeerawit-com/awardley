@@ -130,21 +130,6 @@ export function mayNumberRows(label: string): boolean {
   return /^(?:(?:items?|no|number|#|项目|項目|编号|編號|รายการ|ที่)[\s/]*)+$/.test(headingKey(label));
 }
 
-/**
- * Headings that stand over a client's codes as often as over names. One that says "name" or
- * "product" means it, even where every name is an N95.
- */
-export function mayHoldCodes(label: string): boolean {
-  return /^(?:(?:items?|materials?|article|no|number|#|物料|项目|項目|รายการ|วัสดุ)[\s/]*)+$/.test(
-    headingKey(label),
-  );
-}
-
-/** A heading that says "description" itself, and not only one detail such as a size or a brand. */
-export function saysDescription(label: string): boolean {
-  return /\bdesc(?:ription)?\b|描述|说明|說明|รายละเอียด/.test(headingKey(label));
-}
-
 /** Latin words are matched whole; Chinese and Thai are written without spaces. */
 function contains(text: string, word: string): boolean {
   if (!/^[\x20-\x7E]+$/.test(word)) return text.includes(word);

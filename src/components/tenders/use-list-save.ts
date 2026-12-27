@@ -16,7 +16,7 @@ const initialState: TenderFormState = {};
  * signal rejects the action, and a rejection would replace the screen and every correction
  * on it; so it is caught and said like a refusal. A redirect rejects too, and is let by.
  *
- * With no answer from the server the list may have been saved already, and saving it again
+ * With no answer the list may have been saved already, and saving it again
  * would record it twice. `unanswered` is the sentence that says where to look first.
  */
 export function useListSave(

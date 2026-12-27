@@ -78,8 +78,8 @@ export const tenderProblems = [
   "invalid_outcome",
   "plan_limit",
   "failed",
-  // The two the browser says for itself: no answer came, so the save may have worked. One
-  // for recording a Tender, one for adding Items to a Tender that was there already.
+  // No answer came, from the server or from the database behind it, so the save may have
+  // worked. One for recording a Tender, one for adding Items to one that was there already.
   "connection_lost",
   "connection_lost_adding",
 ] as const;
@@ -244,11 +244,21 @@ export async function createTender(
 
   // `reference` is deliberately absent from the payload: a trigger issues it from the
   // org's counter, and anything sent here would be overwritten anyway.
+  //
+  // The id is chosen here so that a Tender whose reply was lost can still be taken back: it
+  // has no Items yet, and would look saved to whoever checks the list for it.
+  const id = crypto.randomUUID();
   const { data, error } = await supabase
     .from("tenders")
-    .insert({ org_id: caller.orgId, ...tenderRow(input) })
+    .insert({ id, org_id: caller.orgId, ...tenderRow(input) })
     .select("id, reference")
     .single();
+
+  if (isUnconfirmed(error)) {
+    await takeBack(id, supabase);
+
+    return { ok: false, reason: "connection_lost" };
+  }
 
   if (error !== null || !data) return { ok: false, reason: "failed" };
 
@@ -261,9 +271,12 @@ export async function createTender(
   if (itemsError) {
     // PostgREST has no transaction across the two inserts, and a Tender with no Items
     // is a shape the rest of the app is entitled to assume cannot exist.
-    await takeBack(data.id, supabase);
+    const gone = await takeBack(data.id, supabase);
 
-    return { ok: false, reason: "failed" };
+    return {
+      ok: false,
+      reason: gone && !isUnconfirmed(itemsError) ? "failed" : "connection_lost",
+    };
   }
 
   // A Tender nobody will be reminded about is the failure this product exists to
@@ -279,9 +292,9 @@ export async function createTender(
   );
 
   if (!scheduled) {
-    await takeBack(data.id, supabase);
+    const gone = await takeBack(data.id, supabase);
 
-    return { ok: false, reason: "failed" };
+    return { ok: false, reason: gone ? "failed" : "connection_lost" };
   }
 
   return { ok: true, tenderId: data.id, reference: data.reference };
@@ -418,6 +431,8 @@ export async function addTenderItems(
     .insert(
       items.map((item, index) => itemRow(item, caller.orgId, tenderId, next + index)),
     );
+
+  if (isUnconfirmed(error)) return { ok: false, reason: "connection_lost_adding" };
 
   return error === null
     ? { ok: true, added: items.length }
@@ -776,21 +791,34 @@ export function byNameThenId(
 }
 
 /**
- * Undo a Tender whose Items or reminders could not be written.
+ * Whether a write may have been carried out although it came back as an error.
+ *
+ * The client resolves a lost reply instead of throwing, and a gateway that gave up waiting
+ * answers for the database. Neither carries the code a real refusal always has. The two
+ * codes named are PostgREST and Postgres saying the connection between them was lost.
+ */
+function isUnconfirmed(error: { code?: string } | null): boolean {
+  return error !== null && (!error.code || /^(PGRST001|08)/.test(error.code));
+}
+
+/**
+ * Undo a Tender whose Items or reminders could not be written, and say whether it is gone.
  * Asked twice if it has to be: a Tender left behind has no Items, holds a place under the
  * plan's cap and is recorded again by the person who was told it was not saved.
  */
 async function takeBack(
   tenderId: string,
   supabase: ReturnType<typeof createSessionClient>,
-): Promise<void> {
+): Promise<boolean> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const { error } = await supabase.from("tenders").delete().eq("id", tenderId);
 
-    if (error === null) return;
+    if (error === null) return true;
   }
 
   console.warn(`Tender ${tenderId} could not be saved whole, and could not be removed.`);
+
+  return false;
 }
 
 /** snake_case off the wire to the camelCase the app speaks, in one place for both reads. */

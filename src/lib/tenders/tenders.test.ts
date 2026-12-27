@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
 import { createServiceClient } from "@/lib/supabase/service-client";
@@ -783,6 +783,82 @@ describe("a list of Items", () => {
     expect(
       await addTenderItems({ tenderId, items: [] }, await signedInAs(owner.email)),
     ).toEqual({ ok: false, reason: "no_items" });
+  });
+});
+
+describe("a save whose reply is lost", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const dropped = () => {
+    throw new TypeError("fetch failed");
+  };
+  const gatewayTimeout = () => new Response("<html>504</html>", { status: 504 });
+  const databaseGone = () => Response.json({ code: "PGRST001", message: "" }, { status: 503 });
+
+  /** Carries out every request, and loses the answer to the ones named. */
+  function lose(requests: string[], answer: () => Response = dropped) {
+    const realFetch = globalThis.fetch;
+
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+      const [input, init] = args;
+      const request = input instanceof Request ? input : new Request(String(input), init);
+      const name = `${request.method} ${new URL(request.url).pathname.split("/").at(-1)}`;
+      const response = await realFetch(...args);
+
+      return requests.includes(name) ? answer() : response;
+    }) as typeof fetch);
+  }
+
+  const itemNames = async (tenderId: string) => {
+    const { data } = await service
+      .from("tender_items")
+      .select("product_name")
+      .eq("tender_id", tenderId)
+      .order("ordinal");
+
+    return data?.map((item) => item.product_name);
+  };
+
+  it.each([
+    ["dropped", dropped],
+    ["given up on by a gateway", gatewayTimeout],
+    ["cut off behind PostgREST", databaseGone],
+  ])("says to check the Tender before adding Items again when it is %s", async (_how, answer) => {
+    const tenderId = await aTender();
+    const store = await signedInAs(owner.email);
+    const items = [{ productName: "Example cap", description: null, quantity: 1, unit: "box" }];
+
+    lose(["POST tender_items"], answer);
+
+    expect(await addTenderItems({ tenderId, items }, store)).toEqual({
+      ok: false,
+      reason: "connection_lost_adding",
+    });
+    // They are there, which is what made "try again" the wrong thing to say.
+    expect(await itemNames(tenderId)).toEqual(["Nitrile gloves", "Example cap"]);
+  });
+
+  it.each([
+    ["the Tender's", ["POST tenders"], "connection_lost"],
+    ["the Items'", ["POST tender_items"], "connection_lost"],
+    // Known to be gone again, so trying again is safe.
+    ["the reminders'", ["POST reminders"], "failed"],
+    ["the reminders' and the removal's", ["POST reminders", "DELETE tenders"], "connection_lost"],
+  ])("leaves no half a Tender behind when %s is lost", async (_whose, requests, reason) => {
+    const store = await signedInAs(owner.email);
+    const clientName = `Example clinic ${crypto.randomUUID()}`;
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    lose(requests);
+
+    expect(await createTender(tenderInput({ clientName }), store)).toEqual({ ok: false, reason });
+
+    const { data } = await service.from("tenders").select("id").eq("client_name", clientName);
+
+    expect(data).toEqual([]);
   });
 });
 

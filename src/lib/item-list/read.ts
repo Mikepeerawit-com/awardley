@@ -384,20 +384,20 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
     every(cells, (cell) => /^[ml]$/i.test(plainForms(cell)));
   const hasPlainUnits = all.some((column) => isUnits(column) && !isLetters(column));
 
-  // M and L are sizes, though each is also a metre or a litre: where both appear, or beside
-  // a column of units. One of them alone is a unit in small letters, or right after a figure.
+  // M and L are sizes, though each is also a metre or a litre: beside a column of units, or
+  // where both appear as capitals. Otherwise `5 m` and `2 L` are read as they are written, and
+  // away from a figure a small letter alone is still a unit.
   const isSizes = (column: { cells: string[] }) => {
     if (!isLetters(column)) return false;
+    if (hasPlainUnits) return true;
 
-    const written = column.cells.map(plainForms).filter((cell) => cell !== "");
+    const written = new Set(column.cells.map(plainForms).filter((cell) => cell !== ""));
     const before = all[all.findIndex(({ cells }) => cells === column.cells) - 1];
 
-    return (
-      new Set(written.map((cell) => cell.toUpperCase())).size === 2 ||
-      hasPlainUnits ||
-      (written.some((cell) => /[ML]/.test(cell)) &&
-        !(before !== undefined && every(before.cells, isFigure)))
-    );
+    if (written.size === 2 && written.has("M") && written.has("L")) return true;
+    if (before !== undefined && every(before.cells, isFigure)) return false;
+
+    return written.size > 1 || !/^[ml]$/.test([...written][0]);
   };
 
   // The client's own numbering: 1, 2, 3 down the first column. Anywhere else, or right
@@ -712,18 +712,19 @@ function isBareCode(cell: string): boolean {
 }
 
 /**
- * 1, 2, 4 or 00010, 00020, 00040: rows numbered in ones or in tens, with some taken out.
- * Larger figures are left to be codes, which the screen shows.
+ * 1, 2, 4 or 00010, 00020, 00040: rows numbered in ones or in tens, with some taken out. One
+ * figure alone, or figures far beyond the number of rows, are codes, which the screen shows.
  */
 function numbersWithGaps(cells: string[]): boolean {
   const figures = cells.map((cell) => plainForms(cell).replace(/\.$/, ""));
   const numbers = figures.map(Number);
+  const step = numbers.every((number) => number % 10 === 0) ? 10 : 1;
 
   return (
+    figures.length > 1 &&
     figures.every((figure) => /^\d+$/.test(figure)) &&
     numbers.every((number, index) => index === 0 || number > numbers[index - 1]) &&
-    (numbers.every((number) => number < 1000) ||
-      numbers.every((number) => number < 10_000 && number % 10 === 0))
+    numbers[numbers.length - 1] / step <= figures.length * 10
   );
 }
 

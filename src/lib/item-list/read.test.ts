@@ -134,6 +134,7 @@ describe("headings", () => {
     ["物料", "物料描述", ["ZX-01", "ZX-07"], ["ZX-01", "ZX-07"], []],
     ["Material", "Description", ["10", "20"], ["10", "20"], []],
     ["Item", "Description", ["100234", "100240"], ["100234", "100240"], []],
+    ["Item", "Description", ["742", "815"], ["742", "815"], []],
     ["Item", "Description", ["1", "4"], ["", ""], ["Item"]],
     ["Item", "Material Description", ["00010", "00030"], ["", ""], ["Item"]],
   ])("takes the name from the description when %s, %s holds %j", (first, second, cells, codes, unused) => {
@@ -151,6 +152,14 @@ describe("headings", () => {
     ]);
     // A column of figures that is not used is said, in case it was more than a numbering.
     expect(list.unusedColumns).toEqual(unused);
+  });
+
+  it("keeps the code of a list of one, where nothing shows a numbering", () => {
+    const list = readRows([["Item", "Description", "Qty", "Unit"], ["742", "Blue gloves", "5", "box"]]);
+
+    expect(fieldsOf(list)).toEqual([
+      line({ materialCode: "742", productName: "Blue gloves", quantity: "5", unit: "box" }),
+    ]);
   });
 
   it("tells a numbering, a code, a size and a description apart in one list", () => {
@@ -361,6 +370,15 @@ describe("rows with no headings", () => {
       line({ productName: "Sugar", quantity: "20", unit }),
     ]);
     expect(checkLines(list.lines)).toEqual([[], []]);
+  });
+
+  it.each([["m", "l"], ["m", "L"]])("take %s and %s after a figure for metres and litres", (first, second) => {
+    const list = readRows([["Tubing", "5", first], ["Water", "2", second]]);
+
+    expect(fieldsOf(list)).toEqual([
+      line({ productName: "Tubing", quantity: "5", unit: first }),
+      line({ productName: "Water", quantity: "2", unit: second }),
+    ]);
   });
 
   it.each([["M", "L"], ["L", "L"], ["m", "m"]])(

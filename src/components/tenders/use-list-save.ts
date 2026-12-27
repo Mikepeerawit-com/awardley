@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState } from "react";
-import { unstable_rethrow } from "next/navigation";
+import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 
 import type { TenderFormState } from "@/app/actions/tenders";
 import type { ItemList } from "@/components/tenders/use-item-list";
@@ -15,6 +15,9 @@ const initialState: TenderFormState = {};
  * Posting a confirmed list, and keeping it on screen when that does not work. A lost
  * signal rejects the action, and a rejection would replace the screen and every correction
  * on it; so it is caught and said like a refusal. A redirect rejects too, and is let by.
+ *
+ * With no answer from the server the list may have been saved already, and saving it again
+ * would record it twice. That gets a sentence of its own.
  */
 export function useListSave(action: SaveAction, list: ItemList) {
   const [state, post, isPending] = useActionState(
@@ -26,7 +29,7 @@ export function useListSave(action: SaveAction, list: ItemList) {
       } catch (error) {
         unstable_rethrow(error);
 
-        return { error: "failed" };
+        return { error: serverAnswered(error) ? "failed" : "connection_lost" };
       }
 
       if (result.takenCodes) list.markTaken(result.takenCodes);
@@ -47,4 +50,11 @@ export function useListSave(action: SaveAction, list: ItemList) {
   }
 
   return { state, save, isPending };
+}
+
+/** Next puts a digest on what the action threw, and names an action the server no longer has. */
+function serverAnswered(error: unknown): boolean {
+  return (
+    unstable_isUnrecognizedActionError(error) || (error instanceof Error && "digest" in error)
+  );
 }

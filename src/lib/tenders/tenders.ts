@@ -78,6 +78,8 @@ export const tenderProblems = [
   "invalid_outcome",
   "plan_limit",
   "failed",
+  // The one the browser says for itself: no answer came, so the save may have worked.
+  "connection_lost",
 ] as const;
 
 export type TenderProblem = (typeof tenderProblems)[number];

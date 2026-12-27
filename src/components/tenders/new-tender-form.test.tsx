@@ -217,6 +217,19 @@ describe("recording a Tender from a list", () => {
     expect(button("Record tender").disabled).toBe(false);
   });
 
+  it.each([
+    ["no answer came", new TypeError("Failed to fetch"), "connection_lost" as const],
+    ["the server answered with a failure", Object.assign(new Error("failed"), { digest: "1" }), "failed" as const],
+  ])("says whether the list may have been saved when %s", async (_case, error, said) => {
+    create.mockRejectedValue(error);
+    const user = await pasteNew(clean);
+
+    fillIn();
+    await user.click(button("Record tender"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(messages.tenders.error[said]);
+  });
+
   it("opens More when the refusal is about something in it", async () => {
     create.mockResolvedValue({ error: "deadlines_out_of_order" });
     const user = await pasteNew(clean);

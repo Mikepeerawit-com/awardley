@@ -129,6 +129,57 @@ describe("headings", () => {
     expect(checkLines(list.lines, ["1"])).toEqual(problems);
   });
 
+  it.each([
+    ["Material", "Material Description", ["10002345", "10002399"], ["10002345", "10002399"], []],
+    ["物料", "物料描述", ["ZX-01", "ZX-07"], ["ZX-01", "ZX-07"], []],
+    ["Material", "Description", ["10", "20"], ["10", "20"], []],
+    ["Item", "Description", ["100234", "100240"], ["100234", "100240"], []],
+    ["Item", "Description", ["1", "4"], ["", ""], ["Item"]],
+    ["Item", "Material Description", ["00010", "00030"], ["", ""], ["Item"]],
+  ])("takes the name from the description when %s, %s holds %j", (first, second, cells, codes, unused) => {
+    const list = readRows([
+      [first, second, "Quantity", "Unit"],
+      [cells[0], "Blue gloves", "5", "box"],
+      [first, second, "Quantity", "Unit"],
+      [cells[1], "White masks", "8", "pack"],
+      ["Total", "", "13", ""],
+    ]);
+
+    expect(fieldsOf(list)).toEqual([
+      line({ materialCode: codes[0], productName: "Blue gloves", quantity: "5", unit: "box" }),
+      line({ materialCode: codes[1], productName: "White masks", quantity: "8", unit: "pack" }),
+    ]);
+    // A column of figures that is not used is said, in case it was more than a numbering.
+    expect(list.unusedColumns).toEqual(unused);
+  });
+
+  it("tells a numbering, a code, a size and a description apart in one list", () => {
+    const list = readRows([
+      ["Item", "Material", "Size", "Material Description", "Qty", "Unit"],
+      ["10", "10002345", "M", "Blue gloves", "5", "box"],
+      ["30", "10002399", "L", "White masks", "8", "pack"],
+    ]);
+
+    expect(fieldsOf(list)[0]).toEqual(
+      line({ materialCode: "10002345", productName: "Blue gloves", description: "M", quantity: "5", unit: "box" }),
+    );
+  });
+
+  it.each([
+    ["one of them is words", "Description", ["N95", "Blue gloves"]],
+    ["the other column is only a detail", "Size", ["N95", "KN95"]],
+    ["nothing is described", "Description", ["N95", "KN95"], ["", ""]],
+  ])("keeps the names when %s", (_what, second, names, details = ["White", "Large"]) => {
+    const list = readRows([
+      ["Item", second, "Qty", "Unit"],
+      [names[0], details[0], "5", "box"],
+      [names[1], details[1], "8", "pack"],
+    ]);
+
+    expect(list.lines.map((entry) => entry.productName)).toEqual(names);
+    expect(list.lines.map((entry) => entry.description)).toEqual(details);
+  });
+
   it("reads headings written in two rows", () => {
     const list = readRows([
       ["品名", "数量", "单位"],
@@ -220,8 +271,8 @@ describe("a quantity and a unit in one cell", () => {
     expect(checkLines(list.lines)).toEqual([problems]);
   });
 
-  it("stay together, and marked, when the word is not one for a unit", () => {
-    const list = readRows([["Product", "Qty"], ["Blue gloves", "50 or so"]]);
+  it.each(["50 or so", "50 pcs/box", "50 双/盒"])("stay together, and marked, in %s", (cell) => {
+    const list = readRows([["Product", "Qty"], ["Blue gloves", cell]]);
 
     expect(checkLines(list.lines)[0]).toContain("unreadable_quantity");
   });
@@ -286,6 +337,19 @@ describe("rows with no headings", () => {
     },
   );
 
+  it("take a column of M and L for sizes, and not for metres and litres", () => {
+    const sizes = readRows([["Blue gloves", "M", "50"], ["Blue gloves", "L", "20"]]);
+    const both = readRows([["Blue gloves", "M", "50", "box"], ["Blue gloves", "L", "20", "box"]]);
+    const measures = readRows([["Tubing", "5", "m"], ["Plaster", "20", "kg"]]);
+
+    expect(fieldsOf(sizes)[0]).toEqual(
+      line({ productName: "Blue gloves", description: "M", quantity: "50" }),
+    );
+    expect(checkLines(sizes.lines)).toEqual([["no_unit"], ["no_unit"]]);
+    expect(both.lines[1]).toMatchObject({ description: "L", quantity: "20", unit: "box" });
+    expect(measures.lines.map((entry) => entry.unit)).toEqual(["m", "kg"]);
+  });
+
   it("still find a name that starts with a number", () => {
     for (const rows of [
       [["3 ply masks", "50", "box"], ["75% alcohol", "20", "bottle"]],
@@ -328,6 +392,8 @@ describe("plain lines", () => {
     ["- 5 boxes of gloves", "gloves", "5", "boxes"],
     ["Gloves size 8, 50 boxes", "Gloves size 8", "50", "boxes"],
     ["Gloves, 2 boxes of 50", "Gloves", "2", "boxes of 50"],
+    ["Gloves, 2 boxes (50 pcs/box)", "Gloves", "2", "boxes (50 pcs/box)"],
+    ["手套 50 双/盒，30盒", "手套 50 双/盒", "30", "盒"],
     ["0.5 ml syringe, 20 pcs", "0.5 ml syringe", "20", "pcs"],
     ["50 boxes of nitrile gloves", "nitrile gloves", "50", "boxes"],
     ["1、丁腈手套 M码，50盒", "丁腈手套 M码", "50", "盒"],
@@ -350,6 +416,10 @@ describe("plain lines", () => {
     ["a model number", "Pump A-10"],
     ["a pack size", "Gloves box of 50 pcs"],
     ["a rate", "Gloves, 50 pcs per box"],
+    ["a pack size with a stroke", "Gloves 50 pcs/box"],
+    ["a pack size with a spaced stroke", "Gloves 50 pcs / box"],
+    ["a pack size in Chinese", "手套 50 双/盒"],
+    ["a pack size that comes first", "50 pcs / box of gloves"],
     ["a range", "Gloves, 10-20 boxes"],
     ["a guess", "Gloves, about 50 boxes"],
     ["a guess in Chinese", "手套，约50盒"],

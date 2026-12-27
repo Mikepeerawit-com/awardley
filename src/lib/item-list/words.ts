@@ -130,6 +130,11 @@ export function mayNumberRows(label: string): boolean {
   return /^(?:(?:items?|no|number|#|项目|項目|编号|編號|รายการ|ที่)[\s/]*)+$/.test(headingKey(label));
 }
 
+/** A heading that says "description" itself, and not only one detail such as a size or a brand. */
+export function saysDescription(label: string): boolean {
+  return /\bdesc(?:ription)?\b|描述|说明|說明|รายละเอียด/.test(headingKey(label));
+}
+
 /** Latin words are matched whole; Chinese and Thai are written without spaces. */
 function contains(text: string, word: string): boolean {
   if (!/^[\x20-\x7E]+$/.test(word)) return text.includes(word);

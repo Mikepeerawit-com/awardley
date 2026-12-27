@@ -6,6 +6,13 @@
 -- and is not a commercial term of any plan (ADR-0040).
 --
 -- It names no address, because the count is the only question asked of it.
+--
+-- The key to `orgs` locks that table against writes until the file commits, so this gives
+-- up rather than queue behind a long transaction with every request queued behind it. For
+-- this file only, as in 20261226120000. A failure rolls the whole file back.
+select set_config('before_invite_sends.lock_timeout', current_setting('lock_timeout'), false);
+set lock_timeout = '3s';
+
 create table invite_sends (
   id      uuid        primary key default gen_random_uuid(),
   org_id  uuid        not null references orgs(id) on delete cascade,
@@ -23,3 +30,5 @@ comment on table invite_sends is
 alter table invite_sends enable row level security;
 revoke all on table public.invite_sends from anon, authenticated;
 grant select, insert, delete on table public.invite_sends to service_role;
+
+select set_config('lock_timeout', current_setting('before_invite_sends.lock_timeout'), false);

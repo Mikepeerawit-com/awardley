@@ -1,0 +1,100 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import postgres from "postgres";
+import { describe, expect, it } from "vitest";
+
+import { reportUnlessRoutine } from "@/test/postgres-notices";
+
+/**
+ * A migration that locks a table people are using gives up after three seconds, and puts
+ * the session's own limit back when it is through.
+ *
+ * Every transaction here is rolled back. It is an exclusive suite because each run of a
+ * migration locks its table for everybody until then.
+ */
+
+const migrations = [
+  {
+    file: "20261226000000_an_item_carries_the_clients_own_codes.sql",
+    busy: "tender_items",
+    // The schema as the file expects to find it.
+    makeRoom: "select 1",
+    undo: "alter table tender_items drop column material_code, drop column client_request_number",
+  },
+  {
+    file: "20261227000000_an_organisation_sends_so_many_invites_a_day.sql",
+    busy: "orgs",
+    makeRoom: "alter table invite_sends rename to invite_sends_before",
+    undo: "drop table invite_sends",
+  },
+];
+
+const read = (file: string) =>
+  readFileSync(
+    fileURLToPath(new URL(`../../../supabase/migrations/${file}`, import.meta.url)),
+    "utf8",
+  );
+
+class RollBack extends Error {}
+
+const rolledBack = (error: unknown) => {
+  if (!(error instanceof RollBack)) throw error;
+};
+
+describe.each(migrations)("$file", ({ file, busy, makeRoom, undo }) => {
+  const connect = () =>
+    postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: reportUnlessRoutine });
+
+  it("gives up on a table somebody is writing to", async () => {
+    const writer = connect();
+    const migrator = connect();
+    let refusal: unknown;
+
+    try {
+      await writer
+        .begin(async (held) => {
+          await held.unsafe(`lock table ${busy} in row exclusive mode`);
+          refusal = await migrator
+            .begin(async (tx) => {
+              await tx.unsafe(makeRoom);
+              // Ends the wait of a file with no limit of its own, under another code.
+              await tx.unsafe("set local statement_timeout = '8s'");
+              await tx.unsafe(read(file));
+              throw new RollBack();
+            })
+            .catch((error: unknown) => error);
+
+          throw new RollBack();
+        })
+        .catch(rolledBack);
+
+      // lock_not_available
+      expect(refusal).toMatchObject({ code: "55P03" });
+    } finally {
+      await Promise.all([writer.end(), migrator.end()]);
+    }
+  }, 20_000);
+
+  it("limits the wait to three seconds, and then puts the old limit back", async () => {
+    const sql = connect();
+    let after: unknown;
+
+    try {
+      await sql
+        .begin(async (tx) => {
+          await tx.unsafe(undo);
+          await tx.unsafe("set lock_timeout = '7s'");
+          await tx.unsafe(read(file));
+          [after] = await tx`select current_setting('lock_timeout') as lock_timeout`;
+          throw new RollBack();
+        })
+        .catch(rolledBack);
+
+      expect(read(file)).toContain("set lock_timeout = '3s';");
+      expect(after).toEqual({ lock_timeout: "7s" });
+    } finally {
+      await sql.end();
+    }
+  });
+});

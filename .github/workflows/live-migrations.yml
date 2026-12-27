@@ -10,31 +10,32 @@ name: Live migrations
 # Going green after `supabase db push` is **Re-run all jobs** on the failed run; the
 # commit does not have to change.
 
-# **`pull_request_target`, so that the pull request cannot mark its own work.** Under
-# `pull_request` both this file and the script it runs come from the branch being checked,
-# and a branch could replace either with one that passes. This event takes the workflow from
-# the base branch, the checkout below takes the script from there too, and the pull request's
-# commit is fetched as data: its file names are read, and nothing in it is checked out or
-# run. Keep it that way — running a stranger's code under this event is how secrets leak.
+# **Why `deployment_status`.** `pull_request_target` would take this file from `main`, but
+# GitHub does not start it on a public repository without a policy that allows it, and this
+# check never ran once under it. So it starts when the app's own preview is up, as
+# preview-schema.yml does.
+#
+# **Which file comes from where.** The script comes from `main`, through the checkout below.
+# This workflow file comes from the deployed commit. That commit is otherwise fetched as
+# data: its file names are read, and nothing in it is checked out or run. Keep it that way.
+# The owner reads changes under `.github/workflows/`, and fork deployments, before approving
+# them. No secret belongs in this job.
+#
+# **When there is no answer.** The status is posted only after a successful app preview,
+# under an environment name listed below, on a commit that has this version of the file. The
+# ruleset on `main` treats a required status that is absent as a block;
+# `.github/scripts/require-checks.sh` is what makes "Live migrations" required.
+#
+# The question is always asked against `main`, whether or not a pull request is open, so
+# pointing one at another base changes nothing here.
 
 on:
-  pull_request_target:
-    branches: [main]
-    # `edited` is what a changed base branch arrives as. Without it a pull request opened
-    # against another branch and then pointed at `main` would never be asked.
-    types: [opened, synchronize, reopened, edited]
+  deployment_status:
 
 permissions:
   contents: read
-  # The answer is posted on the pull request's head commit by hand. This event runs on the
-  # base branch, so where its own job result is shown is GitHub's to decide.
+  # The answer is posted on the deployed commit by hand, under the name the ruleset knows.
   statuses: write
-
-# One at a time per pull request, in order, so an older run cannot finish last and
-# overwrite a newer answer about the same commit.
-concurrency:
-  group: live-migrations-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
 
 env:
   # The name the ruleset on `main` matches — see `.github/scripts/require-checks.sh`.
@@ -45,6 +46,19 @@ jobs:
     # Deliberately not the status's name. A ruleset matches jobs and statuses alike, and
     # two results under one name would leave it unclear which of them was required.
     name: Ask the live database
+    # The same condition as preview-schema.yml, and explained there.
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      (github.event.deployment_status.environment == 'Preview' ||
+       github.event.deployment_status.environment == 'Preview – awardley') &&
+      !startsWith(github.event.deployment_status.environment_url, 'https://awardley-landing-')
+    # One at a time per commit, so an older run cannot finish last and overwrite a newer
+    # answer. On the job and not the workflow: every deployment event of the commit starts a
+    # run, the landing site's included, and in a shared group one that is about to be skipped
+    # would push out the real one while it waits.
+    concurrency:
+      group: live-migrations-${{ github.event.deployment.sha }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
 
     steps:
@@ -60,7 +74,7 @@ jobs:
         id: probe
         env:
           BASE_REVISION: origin/main
-          HEAD_REVISION: ${{ github.event.pull_request.head.sha }}
+          HEAD_REVISION: ${{ github.event.deployment.sha }}
           # The public alias, a constant, for the reasons in deployment-health.yml.
           HEALTH_ORIGIN: https://app.awardley.com
         run: |
@@ -69,12 +83,12 @@ jobs:
 
       # `always()`, and the state from `outcome`, for the reasons in preview-schema.yml: a
       # step that died, or never ran, is reported red rather than not at all.
-      - name: Report the answer against the pull request's head commit
+      - name: Report the answer against the deployed commit
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           STATUS_CONTEXT: ${{ env.STATUS_CONTEXT }}
-          SHA: ${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.event.deployment.sha }}
           OUTCOME: ${{ steps.probe.outcome }}
           SUMMARY: ${{ steps.probe.outputs.summary }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -313,11 +313,9 @@ describe("live-migrations.yml", () => {
   }
 
   const asking = shellOf("Ask production whether it holds this branch's migrations");
-  const reporting = shellOf("Report the answer against the pull request's head commit");
+  const reporting = shellOf("Report the answer against the deployed commit");
 
-  it("takes itself and its checkout from the base branch", () => {
-    expect(workflow).toMatch(/^ {2}pull_request_target:$/m);
-    expect(workflow).not.toMatch(/^ {2}pull_request:$/m);
+  it("takes its checkout from the default branch, and holds no secret", () => {
     expect(workflow.match(/^ +ref: .*$/gm)).toEqual([
       "          ref: ${{ github.event.repository.default_branch }}",
     ]);
@@ -394,7 +392,7 @@ describe("live-migrations.yml", () => {
     return readFileSync(join(repo, "posted"), "utf8").trim().split("\n");
   }
 
-  it("posts its answer on the pull request's head commit, under the name the ruleset requires", () => {
+  it("posts its answer on the deployed commit, under the name the ruleset requires", () => {
     const checks = readFileSync(new URL("./require-checks.sh", import.meta.url), "utf8");
     const required = /^live_check="(.*)"$/m.exec(checks)![1];
 
@@ -406,7 +404,8 @@ describe("live-migrations.yml", () => {
         "description=All there.",
       ]),
     );
-    expect(workflow).toContain("SHA: ${{ github.event.pull_request.head.sha }}");
+    expect(workflow).toContain(" SHA: ${{ github.event.deployment.sha }}");
+    expect(workflow).toContain(" HEAD_REVISION: ${{ github.event.deployment.sha }}");
     expect(workflow).toMatch(/^ {2}statuses: write$/m);
     // The job has a name of its own, so the ruleset has one thing to match and not two.
     expect(/^ {4}name: (.*)$/m.exec(workflow)![1]).not.toBe(required);
@@ -419,6 +418,6 @@ describe("live-migrations.yml", () => {
         "description=The check did not finish and said nothing. Open the run.",
       ]),
     );
-    expect(workflow).toMatch(/head commit\n {8}if: always\(\)\n/);
+    expect(workflow).toMatch(/deployed commit\n {8}if: always\(\)\n/);
   });
 });

@@ -33,7 +33,7 @@ Each of these looks like an oversight and is not. Each has already been got wron
 
   **Replaced by [ADR-0043](0043-a-preview-has-its-own-database.md):** previews now have their own database, and the check was given a new meaning rather than left green.
 
-- **The gate's daily schedule is a backstop, not a nicety.** Its `environment == 'Production'` filter would silently stop matching if Vercel ever renamed the environment, leaving a workflow that never runs and never says so. The schedule cannot be disabled by a rename, and catches what a deploy-triggered check structurally cannot — drift with no deploy, from a paused project or a rotated key.
+- **The gate's daily schedule is a backstop, not a nicety.** Its `environment` filter silently stops matching whenever Vercel renames the environment, leaving a workflow that never runs on a deploy and never says so. That happened in December 2026, when "Production" became "Production – awardley"; the filter now lists both names whole. The schedule cannot be disabled by a rename, and catches what a deploy-triggered check structurally cannot — drift with no deploy, from a paused project or a rotated key.
 
 ## Consequences
 

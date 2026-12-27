@@ -154,6 +154,33 @@ describe("headings", () => {
     expect(list.unusedColumns).toEqual(unused);
   });
 
+  it.each([
+    ["a name beside a code", ["Item", "SKU"], ["N95", "A-123"], { materialCode: "A-123", productName: "N95", description: "White" }],
+    ["a name beside a material", ["Item", "Material"], ["N95", "10002345"], { materialCode: "10002345", productName: "N95", description: "White" }],
+    ["a number beside a code", ["Item", "SKU"], ["742", "A-123"], { materialCode: "A-123", productName: "White", description: "742" }],
+  ])("never joins two codes into one: %s", (_what, headings, cells, fields) => {
+    const list = readRows([[...headings, "Description", "Qty", "Unit"], [...cells, "White", "5", "box"]]);
+
+    expect(fieldsOf(list)).toEqual([line({ ...fields, quantity: "5", unit: "box" })]);
+    expect(checkLines(list.lines, [fields.materialCode])).toEqual([["code_on_tender"]]);
+  });
+
+  it.each([
+    ["Item", "SKU"],
+    ["Item no.", "Material"],
+  ])("still leaves out a numbering under %s beside a code under %s", (numbering, code) => {
+    const list = readRows([
+      [numbering, code, "Description", "Qty", "Unit"],
+      ["10", "ZX-01", "Blue gloves", "5", "box"],
+      ["30", "ZX-07", "White masks", "8", "pack"],
+    ]);
+
+    expect(fieldsOf(list)).toEqual([
+      line({ materialCode: "ZX-01", productName: "Blue gloves", quantity: "5", unit: "box" }),
+      line({ materialCode: "ZX-07", productName: "White masks", quantity: "8", unit: "pack" }),
+    ]);
+  });
+
   it("keeps the code of a list of one, where nothing shows a numbering", () => {
     const list = readRows([["Item", "Description", "Qty", "Unit"], ["742", "Blue gloves", "5", "box"]]);
 

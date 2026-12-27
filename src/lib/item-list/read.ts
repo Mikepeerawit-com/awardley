@@ -203,21 +203,41 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
         !isTotalsRow(withoutMerged(row), of("productName")),
     );
 
-    for (const index of of("productName")) {
-      if (!mayHoldCodes(heading.labels.get(index) ?? "")) continue;
-
-      const cells = items
+    const label = (index: number) => heading.labels.get(index) ?? "";
+    const cellsIn = (index: number) =>
+      items
         .map((row) => withoutMerged(row)[index] ?? "")
         .filter((cell) => cell !== "" && notAnError(cell));
+    const numbersRows = (index: number) =>
+      mayNumberRows(label(index)) && numbersWithGaps(cellsIn(index));
 
-      if (cells.length === 0 || !cells.every(isBareCode)) continue;
+    const bare = of("productName").filter(
+      (index) =>
+        mayHoldCodes(label(index)) && cellsIn(index).length > 0 && cellsIn(index).every(isBareCode),
+    );
+    // "Material" before "Item", which is the likelier of the two to be a name such as N95.
+    const candidates = bare
+      .filter((index) => !numbersRows(index))
+      .sort((a, b) => Number(mayNumberRows(label(a))) - Number(mayNumberRows(label(b))));
 
-      columns.set(
-        index,
-        mayNumberRows(heading.labels.get(index) ?? "") && numbersWithGaps(cells)
-          ? "ignored"
-          : "materialCode",
-      );
+    for (const index of bare.filter(numbersRows)) columns.set(index, "ignored");
+
+    // "Item no. 10, 20" beside a material's own code is a numbering, and not half of the code.
+    if (candidates.length > 0) {
+      for (const index of of("materialCode").filter(numbersRows)) columns.set(index, "ignored");
+    }
+
+    let hasCode = of("materialCode").some((index) => cellsIn(index).length > 0);
+
+    // One column gives the code. Two joined would match no code already on the Tender.
+    for (const index of candidates) {
+      if (!hasCode) columns.set(index, "materialCode");
+      // A bare number is still no name. It is kept in view.
+      else if (cellsIn(index).every((cell) => /^\d+$/.test(plainForms(cell)))) {
+        columns.set(index, "description");
+      }
+
+      hasCode = true;
     }
   }
 

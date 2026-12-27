@@ -353,7 +353,7 @@ describe("rows with no headings", () => {
     expect(measures.lines.map((entry) => entry.unit)).toEqual(["m", "kg"]);
   });
 
-  it.each(["g", "G", "m", "l"])("take a whole column of %s for the unit it is", (unit) => {
+  it.each(["g", "G", "m", "l", "M", "L"])("take a whole column of %s for the unit it is", (unit) => {
     const list = readRows([["Salt", "50", unit], ["Sugar", "20", unit]]);
 
     expect(fieldsOf(list)).toEqual([
@@ -361,6 +361,35 @@ describe("rows with no headings", () => {
       line({ productName: "Sugar", quantity: "20", unit }),
     ]);
     expect(checkLines(list.lines)).toEqual([[], []]);
+  });
+
+  it.each([["M", "L"], ["L", "L"], ["m", "m"]])(
+    "number their rows beside the sizes %s and %s, and keep the quantity",
+    (first, second) => {
+      const list = readRows([
+        ["1", first, "Blue gloves", "50", "box"],
+        ["2", second, "Green gloves", "20", "box"],
+      ]);
+
+      expect(fieldsOf(list)).toEqual([
+        line({ productName: "Blue gloves", description: first, quantity: "50", unit: "box" }),
+        line({ productName: "Green gloves", description: second, quantity: "20", unit: "box" }),
+      ]);
+    },
+  );
+
+  it("take L alone for a size when it does not follow a figure", () => {
+    const list = readRows([["Blue gloves", "L", "50"], ["Green gloves", "L", "20"]]);
+
+    expect(list.lines[0]).toMatchObject({ description: "L", quantity: "50", unit: "" });
+  });
+
+  it.each([["L", "L"], ["M", "L"]])("do not take a price for the quantity after 1 %s and 2 %s", (first, second) => {
+    const list = readRows([["1", first, "Hose", "100"], ["2", second, "Alcohol", "200"]]);
+
+    expect(list.lines.map((entry) => entry.quantity)).toEqual(["", ""]);
+    expect(list.lines[0].description).toContain("1 / ");
+    expect(list.lines[0].description).toContain("100");
   });
 
   it("still find a name that starts with a number", () => {

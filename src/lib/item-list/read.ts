@@ -380,11 +380,32 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
     cells.filter((cell) => cell !== "").every(test);
   const isUnits = (column?: { cells: string[] }) =>
     column !== undefined && every(column.cells, (cell) => isUnit(cell, { measures: true }));
+  const isLetters = ({ cells }: { cells: string[] }) =>
+    every(cells, (cell) => /^[ml]$/i.test(plainForms(cell)));
+  const hasPlainUnits = all.some((column) => isUnits(column) && !isLetters(column));
+
+  // M and L are sizes, though each is also a metre or a litre: where both appear, or beside
+  // a column of units. One of them alone is a unit in small letters, or right after a figure.
+  const isSizes = (column: { cells: string[] }) => {
+    if (!isLetters(column)) return false;
+
+    const written = column.cells.map(plainForms).filter((cell) => cell !== "");
+    const before = all[all.findIndex(({ cells }) => cells === column.cells) - 1];
+
+    return (
+      new Set(written.map((cell) => cell.toUpperCase())).size === 2 ||
+      hasPlainUnits ||
+      (written.some((cell) => /[ML]/.test(cell)) &&
+        !(before !== undefined && every(before.cells, isFigure)))
+    );
+  };
 
   // The client's own numbering: 1, 2, 3 down the first column. Anywhere else, or right
-  // beside a unit, the same figures may well be how many.
+  // beside a unit, the same figures may well be how many — and M or L may be one, unless the
+  // units have a column of their own.
+  const besideUnits = isUnits(all[1]) && !(hasPlainUnits && isLetters(all[1]));
   const numbering =
-    all.length > 0 && countsUp(all[0].cells) && !isUnits(all[1]) ? all[0].index : null;
+    all.length > 0 && countsUp(all[0].cells) && !besideUnits ? all[0].index : null;
   const columns = all.filter(({ index }) => index !== numbering);
 
   const mostly = (cells: string[], test: (cell: string) => boolean) => {
@@ -392,7 +413,7 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
 
     return filled.filter(test).length * 2 > filled.length;
   };
-  const units = columns.filter((column) => isUnits(column) && !areSizes(column.cells));
+  const units = columns.filter((column) => isUnits(column) && !isSizes(column));
   const unit = units.length === 1 ? units[0].index : null;
 
   const named = (isAmount: (cell: string) => boolean) =>
@@ -682,20 +703,6 @@ function countsUp(cells: string[]): boolean {
   return (
     filled.length > 1 &&
     filled.every((cell, index) => plainForms(cell).replace(/\.$/, "") === String(index + 1))
-  );
-}
-
-/**
- * M and L down a whole column are sizes, though each is also a metre or a litre. Small
- * letters are sizes only where both appear: a column of `m` alone is metres.
- */
-function areSizes(cells: string[]): boolean {
-  const written = new Set(cells.map(plainForms).filter((cell) => cell !== ""));
-  const letters = new Set([...written].map((cell) => cell.toUpperCase()));
-
-  return (
-    [...letters].every((letter) => letter === "M" || letter === "L") &&
-    (letters.size === 2 || [...written].every((cell) => letters.has(cell)))
   );
 }
 

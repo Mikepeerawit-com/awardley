@@ -55,10 +55,16 @@ knew the answer.
   shows it a made-up key, because a yes from something that says yes to everything proves
   nothing. A setting that cannot be asked about, such as a bare Postgres password, is
   refused.
-- **"Live migrations" runs from `main`, on `pull_request_target`.** Under `pull_request` the
-  branch supplies both the workflow and the script, and so its own verdict. The pull
-  request's commit is only ever listed, never checked out or run. Its answer is posted as a
-  status on that commit, and the job has another name so that only one thing matches.
+- **"Live migrations" runs `main`'s script, on `deployment_status`.** The pull request's
+  commit is only ever listed, never checked out or run. Its answer is posted as a status on
+  that commit, and the job has another name so that only one thing matches.
+
+  **Amended 27 December 2026.** This was `pull_request_target`, which also took the workflow
+  file from `main`. GitHub does not start that event on a public repository by default, so the
+  check never ran. `deployment_status` takes the workflow file from the deployed commit and
+  the script still comes from `main`. The owner reads changes under `.github/workflows/`, and
+  fork deployments, before approving them, and no secret belongs in this check. The status is
+  posted once the app's preview succeeds, and the ruleset on `main` is what requires it.
 - **A migration version is used once.** The database records versions, not files: a second
   file under an applied version never runs and reads as applied. For the same reason an
   existing migration is never changed, renamed or deleted.

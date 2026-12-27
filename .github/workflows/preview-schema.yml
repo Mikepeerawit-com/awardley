@@ -44,14 +44,20 @@ env:
 jobs:
   probe:
     # Two Vercel projects deploy every commit: the app and the landing site (rootDirectory
-    # `landing`). Both report `environment: Preview`, so the only thing that tells them
-    # apart here is the deployment hostname, which Vercel prefixes with the project name.
+    # `landing`). Vercel now names the project in the environment, "Preview – awardley"
+    # (an en dash). Before, both reported "Preview", and only the deployment hostname, which
+    # Vercel prefixes with the project name, told them apart. Both forms are accepted.
     # The landing site has no `/api/health` and its own Deployment Protection secret, so
     # probing it can only ever fail; the app's own preview still posts the status.
+    #
+    # The names are listed whole. "Anything but Production" let the live app in as a preview
+    # the day Vercel renamed it. A name not listed gets no status, and `main` requires one,
+    # so the next rename blocks merges instead of passing them.
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.state == 'success' &&
-       github.event.deployment_status.environment != 'Production' &&
+       (github.event.deployment_status.environment == 'Preview' ||
+        github.event.deployment_status.environment == 'Preview – awardley') &&
        !startsWith(github.event.deployment_status.environment_url, 'https://awardley-landing-'))
     runs-on: ubuntu-latest
 
@@ -61,8 +67,10 @@ jobs:
           # **Not** the deployed commit. This job holds a secret and runs for pull
           # requests from forks; checking out the head commit would run a fork's version
           # of the probe script with `VERCEL_AUTOMATION_BYPASS_SECRET` in the environment.
-          # GitHub already takes the workflow *file* from the default branch — this is the
-          # same guarantee for everything the file then executes.
+          #
+          # The script comes from the default branch and this workflow file from the deployed
+          # commit. The owner reads changes under `.github/workflows/`, and fork deployments,
+          # before approving them.
           #
           # The cost is that a change to the script is not exercised by its own pull
           # request's preview check — that pull request runs the previous version. That is

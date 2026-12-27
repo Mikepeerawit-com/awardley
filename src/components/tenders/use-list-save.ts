@@ -17,9 +17,13 @@ const initialState: TenderFormState = {};
  * on it; so it is caught and said like a refusal. A redirect rejects too, and is let by.
  *
  * With no answer from the server the list may have been saved already, and saving it again
- * would record it twice. That gets a sentence of its own.
+ * would record it twice. `unanswered` is the sentence that says where to look first.
  */
-export function useListSave(action: SaveAction, list: ItemList) {
+export function useListSave(
+  action: SaveAction,
+  list: ItemList,
+  unanswered: "connection_lost" | "connection_lost_adding",
+) {
   const [state, post, isPending] = useActionState(
     async (previous: TenderFormState, formData: FormData): Promise<TenderFormState> => {
       let result: TenderFormState;
@@ -29,7 +33,7 @@ export function useListSave(action: SaveAction, list: ItemList) {
       } catch (error) {
         unstable_rethrow(error);
 
-        return { error: serverAnswered(error) ? "failed" : "connection_lost" };
+        return { error: serverAnswered(error) ? "failed" : unanswered };
       }
 
       if (result.takenCodes) list.markTaken(result.takenCodes);

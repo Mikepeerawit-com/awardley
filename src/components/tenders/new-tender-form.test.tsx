@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listLimits } from "@/lib/item-list/lines";
 import type { TenderFormState } from "@/lib/tenders/tender-form";
 import messages from "@/messages/en.json";
+import zhHans from "@/messages/zh-Hans.json";
 import { row, workbook } from "@/test/workbook";
 
 import { NewTenderForm } from "./new-tender-form";
@@ -349,6 +350,22 @@ describe("adding a list to a Tender that exists", () => {
     expect(within(line).getByText("Code already on this tender")).toBeDefined();
     expect(screen.getByText("2 items found")).toBeDefined();
     expect(button("Add 2 items").disabled).toBe(true);
+  });
+
+  it.each([
+    ["en", messages, "Connection lost. Reload the page and check this tender's items before adding them again."],
+    ["zh-Hans", zhHans, "连接中断。请先刷新页面，查看该招标的产品项，再重新添加。"],
+  ])("sends the reader to this Tender's items when no answer came, in %s", async (locale, words, said) => {
+    add.mockRejectedValue(new TypeError("Failed to fetch"));
+    render(
+      <NextIntlClientProvider locale={locale} messages={words}>
+        <AddTenderItemsForm tenderId="a-tender" takenCodes={[]} defaultOpen initialText={clean} />
+      </NextIntlClientProvider>,
+    );
+
+    await userEvent.setup().click(button(locale === "en" ? "Add 2 items" : "添加 2 个产品项"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(said);
   });
 
   it("empties the box once they are saved, and says how many went in", async () => {

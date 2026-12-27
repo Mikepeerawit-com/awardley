@@ -317,6 +317,7 @@
       "plan_limit": "Your plan's limit of open tenders is reached. Record an outcome on one, or upgrade.",
       "failed": "That could not be saved. Try again.",
       "connection_lost": "Connection lost. Check the tender list before saving again.",
+      "connection_lost_adding": "Connection lost. Reload the page and check this tender's items before adding them again.",
       "too_long": "Something here is too long. Shorten it and save again.",
       "too_many_items": "Too many items: 500 at a time, 1,000 on one tender.",
       "code_on_tender": "A material code here is already on this tender.",

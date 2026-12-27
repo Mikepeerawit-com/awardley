@@ -218,7 +218,11 @@ export function AddTenderItemsForm({
 }) {
   const t = useTranslations("tenders");
   const list = useItemList({ takenCodes, initialText });
-  const { state, save, isPending } = useListSave(addTenderItemsAction, list);
+  const { state, save, isPending } = useListSave(
+    addTenderItemsAction,
+    list,
+    "connection_lost_adding",
+  );
   const waiting = list.lines.length === 0 ? "empty" : list.markedCount > 0 ? "lines" : null;
   const waitingId = `add-items-waiting-${tenderId}`;
   const addLabel =

@@ -12,6 +12,7 @@ import {
   columnNamed,
   isTotal,
   isUnit,
+  mayHoldCodes,
   mayNumberRows,
   saysDescription,
   unitInHeading,
@@ -203,6 +204,8 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
     );
 
     for (const index of of("productName")) {
+      if (!mayHoldCodes(heading.labels.get(index) ?? "")) continue;
+
       const cells = items
         .map((row) => withoutMerged(row)[index] ?? "")
         .filter((cell) => cell !== "" && notAnError(cell));
@@ -389,11 +392,7 @@ function withoutHeadings(rows: GridRow[]): LineFields[] {
 
     return filled.filter(test).length * 2 > filled.length;
   };
-  // M and L down a whole column are sizes, though each is also a metre or a litre.
-  const units = columns.filter(
-    (column) =>
-      isUnits(column) && !every(column.cells, (cell) => /^[a-z]$/i.test(plainForms(cell))),
-  );
+  const units = columns.filter((column) => isUnits(column) && !areSizes(column.cells));
   const unit = units.length === 1 ? units[0].index : null;
 
   const named = (isAmount: (cell: string) => boolean) =>
@@ -683,6 +682,20 @@ function countsUp(cells: string[]): boolean {
   return (
     filled.length > 1 &&
     filled.every((cell, index) => plainForms(cell).replace(/\.$/, "") === String(index + 1))
+  );
+}
+
+/**
+ * M and L down a whole column are sizes, though each is also a metre or a litre. Small
+ * letters are sizes only where both appear: a column of `m` alone is metres.
+ */
+function areSizes(cells: string[]): boolean {
+  const written = new Set(cells.map(plainForms).filter((cell) => cell !== ""));
+  const letters = new Set([...written].map((cell) => cell.toUpperCase()));
+
+  return (
+    [...letters].every((letter) => letter === "M" || letter === "L") &&
+    (letters.size === 2 || [...written].every((cell) => letters.has(cell)))
   );
 }
 

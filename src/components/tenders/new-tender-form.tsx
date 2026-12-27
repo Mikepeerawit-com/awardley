@@ -53,7 +53,7 @@ export function NewTenderForm({
 }) {
   const t = useTranslations("tenders");
   const list = useItemList({ initialText });
-  const { state, save, isPending } = useListSave(createTenderAction, list);
+  const { state, save, isPending } = useListSave(createTenderAction, list, "connection_lost");
   const [typed, setTyped] = useState<Partial<SubmittedTender>>({});
 
   const due = typed.clientSubmissionDeadline ?? "";

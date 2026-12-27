@@ -169,9 +169,12 @@ describe("headings", () => {
     ["one of them is words", "Description", ["N95", "Blue gloves"]],
     ["the other column is only a detail", "Size", ["N95", "KN95"]],
     ["nothing is described", "Description", ["N95", "KN95"], ["", ""]],
-  ])("keeps the names when %s", (_what, second, names, details = ["White", "Large"]) => {
+    ["the heading says product name", "Description", ["N95", "KN95"], ["White", "Large"], "Product Name"],
+    ["the heading says 产品名称", "描述", ["N95", "KN95"], ["White", "Large"], "产品名称"],
+    ["one of two languages says name", "Description", ["N95", "KN95"], ["White", "Large"], "物料 Material name"],
+  ])("keeps the names when %s", (_what, second, names, details = ["White", "Large"], first = "Item") => {
     const list = readRows([
-      ["Item", second, "Qty", "Unit"],
+      [first, second, "Qty", "Unit"],
       [names[0], details[0], "5", "box"],
       [names[1], details[1], "8", "pack"],
     ]);
@@ -348,6 +351,16 @@ describe("rows with no headings", () => {
     expect(checkLines(sizes.lines)).toEqual([["no_unit"], ["no_unit"]]);
     expect(both.lines[1]).toMatchObject({ description: "L", quantity: "20", unit: "box" });
     expect(measures.lines.map((entry) => entry.unit)).toEqual(["m", "kg"]);
+  });
+
+  it.each(["g", "G", "m", "l"])("take a whole column of %s for the unit it is", (unit) => {
+    const list = readRows([["Salt", "50", unit], ["Sugar", "20", unit]]);
+
+    expect(fieldsOf(list)).toEqual([
+      line({ productName: "Salt", quantity: "50", unit }),
+      line({ productName: "Sugar", quantity: "20", unit }),
+    ]);
+    expect(checkLines(list.lines)).toEqual([[], []]);
   });
 
   it("still find a name that starts with a number", () => {

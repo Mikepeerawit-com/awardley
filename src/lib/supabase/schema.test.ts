@@ -1,4 +1,7 @@
+import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { reportUnlessRoutine } from "@/test/postgres-notices";
 
 import { createServiceClient } from "./service-client";
 
@@ -1505,5 +1508,76 @@ describe("the columns that must stay absent", () => {
     const { error } = await service.from("tender_items").select("margin").limit(0);
 
     expect(error).not.toBeNull();
+  });
+});
+
+/**
+ * Asked of the catalogue rather than through the client, because PostgREST offers no way
+ * to `TRUNCATE` and so could never show that the privilege is held.
+ */
+describe("the privileges the browser's roles hold", () => {
+  const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: reportUnlessRoutine });
+
+  afterAll(async () => {
+    await sql.end();
+  });
+
+  /** Every table in `public`, or the one named, that still carries a leftover privilege. */
+  async function leftovers(db: postgres.ISql, table: string | null = null) {
+    const rows = await db<{ held: string }[]>`
+      select format('%s: %s on %s', r.role, p.privilege, c.relname) as held
+      from pg_class c
+      cross join unnest(array['anon', 'authenticated']) as r(role)
+      cross join unnest(array['TRUNCATE', 'REFERENCES', 'TRIGGER']) as p(privilege)
+      where c.relnamespace = 'public'::regnamespace
+        and c.relkind in ('r', 'p')
+        and (${table}::text is null or c.relname = ${table}::text)
+        and has_table_privilege(r.role, c.oid, p.privilege)
+      order by 1`;
+
+    return rows.map(({ held }) => held);
+  }
+
+  it("leaves neither role TRUNCATE, REFERENCES or TRIGGER on any table", async () => {
+    // Counted first: over no tables at all, the assertion below would pass on nothing.
+    const [{ tables }] = await sql<{ tables: number }[]>`
+      select count(*)::int as tables from pg_class
+      where relnamespace = 'public'::regnamespace and relkind in ('r', 'p')`;
+
+    expect(tables).toBeGreaterThan(0);
+    expect(await leftovers(sql)).toEqual([]);
+  });
+
+  it("does not hand them to a table created from here on", async () => {
+    const scratch = `scratch_${run}`;
+    const rollback = new Error("rolled back on purpose");
+    let held: string[] | undefined;
+
+    // Always rolled back, so no other suite ever sees the table.
+    await sql
+      .begin(async (tx) => {
+        await tx`create table public.${tx(scratch)} (id integer)`;
+        held = await leftovers(tx, scratch);
+        throw rollback;
+      })
+      .catch((error: unknown) => {
+        if (error !== rollback) throw error;
+      });
+
+    expect(held).toEqual([]);
+  });
+
+  it("keeps the grants the app reads and writes through", async () => {
+    const [kept] = await sql`
+      select
+        (select bool_and(has_table_privilege(r.role, 'public.suppliers', p.privilege))
+          from unnest(array['authenticated', 'service_role']) as r(role)
+          cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(privilege)
+        ) as suppliers,
+        has_table_privilege('authenticated', 'public.orgs', 'SELECT') as orgs,
+        has_column_privilege('authenticated', 'public.users', 'name', 'UPDATE') as name,
+        has_column_privilege('authenticated', 'public.users', 'locale', 'UPDATE') as locale`;
+
+    expect(kept).toEqual({ suppliers: true, orgs: true, name: true, locale: true });
   });
 });

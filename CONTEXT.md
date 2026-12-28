@@ -112,7 +112,8 @@ because comparing their Quotes is the point. Only an Assignee may enter Quotes o
 they hold, since they are the one who actually asked the supplier.
 
 An Assignee sees their own Quotes and no one else's, and sees no money at all
-(ADR-0020). Comparing is the Owner's act, not theirs.
+(ADR-0020), and the database holds them to it as well as the app (ADR-0044). Comparing is
+the Owner's act, not theirs.
 _Label_: en "Assignee" · zh 参与人 — never 负责人, which is the Owner.
 _Avoid_: sourcer, responsible person, assigned user
 
@@ -124,7 +125,8 @@ Assignee. A role, not a rank — every user can create Tenders and be an Assigne
 **Ownership is accountability, not exclusive write access.** Under ten trusted users there
 is no editing gate beyond org membership: anyone who can see a Tender may correct it or its
 Tender Items. What ownership does confer is named elsewhere — comparing and the money
-(ADR-0020), and assigning somebody other than yourself. Said here because two documents have
+(ADR-0020), and assigning somebody other than yourself. So a Tender is its Owner's to hand
+over and nobody else's, until they are **Disabled**, when an Org Admin can (ADR-0044). Said here because two documents have
 now called the edit surface "the Owner's screen" on the strength of the glossary not saying
 otherwise.
 _Label_: en "Owner" · zh 负责人 — held for this term alone.
@@ -151,6 +153,7 @@ way to the Selected Quote, and the Owner may rule out as many as they like on on
 Item. Ruled out on **fit**, never on price: it survives a correction to the price and is
 cleared by one to the product, and the Quote leaves the ranking and the Item's banners
 because a ranking is a statement about the offers still under consideration (ADR-0032).
+The Assignee who sourced it is never told, and nothing they do with it gives it away.
 Collapses to a stub on the Working Sheet and comes back on one tap, which is how the
 sheet shortens without anything being hidden by price.
 **Not No Supplier Found**, which is an Assignee saying they could not source the Item at
@@ -493,7 +496,8 @@ _Avoid_: dark mode, night mode, colour scheme, skin
 
 **Org Admin**:
 A user who may invite others into one organisation. A capability, not a rank — an Org
-Admin has no extra visibility and no say over Tenders they don't own. Still a boolean and
+Admin has no extra visibility and no say over Tenders they don't own, save handing over
+the Tender of an Owner who has been **Disabled** (ADR-0044). Still a boolean and
 deliberately not a role enum, but it is a property of a **Membership** rather than of a
 person: admin of one organisation says nothing about any other. An organisation must
 always have at least one, so the last one cannot be Disabled (ADR-0017).
@@ -520,7 +524,7 @@ _Avoid_: signup, registration, onboarding link, join request
 How an organisation comes to exist: one person fills in one form, and a new, empty
 organisation appears with them as its first Org Admin. It never joins an existing one —
 there is no organisation to choose on the form and no lookup by name — because inside an
-org a member reads every price and every Margin, so a self-chosen "join" would hand over
+org a member reads every Tender and every client, so a self-chosen "join" would hand over
 the business. Bringing somebody into an organisation that already exists is an Invite's
 job and nobody else's (ADR-0039). During the closed beta the form also asks for the
 **Beta Code**.

@@ -306,6 +306,7 @@
     "error": {
       "forbidden": "You are not signed in, or this is the owner's to change.",
       "not_found": "That tender is no longer there.",
+      "not_owner": "Only the tender's owner can hand it to somebody else. If the owner has been disabled, an Administrator can.",
       "unassignable": "That person cannot be given this tender — they may have left the team.",
       "incomplete": "Fill in the client, the title, and every field on each item.",
       "invalid_date": "Check the dates — one of them is not a real day.",
@@ -491,6 +492,7 @@
     },
     "error": {
       "forbidden": "You are not signed in.",
+      "not_owner": "Only the tender's owner can rule out a quote or reopen one.",
       "not_found": "That tender item is no longer there.",
       "not_assignee": "Only an assignee can enter quotes on this tender. Add yourself to it first.",
       "not_sourced_by_you": "Only the assignee who sourced this quote, or the tender's owner, can change it.",
@@ -537,6 +539,7 @@
       "saving": "Saving…",
       "error": {
         "forbidden": "You are not signed in.",
+        "not_owner": "Only the tender's owner can set the cost and the selling price.",
         "not_found": "That item is no longer on this tender.",
         "not_on_plan": "Prices and profit are not part of your plan.",
         "invalid_amount": "Enter an amount in {currency}, or leave it empty.",
@@ -607,6 +610,7 @@
     },
     "error": {
       "forbidden": "You are not signed in.",
+      "not_owner": "Only the tender's owner can select a quote.",
       "not_found": "That quote is no longer on this item.",
       "failed": "Could not record the selection. Try again."
     }

@@ -432,6 +432,19 @@ describe("updateTender", () => {
       .eq("org_id", orgId);
   });
 
+  it("says whose a Tender is to hand over, and saves nothing else either", async () => {
+    const tenderId = await aTender();
+    const store = await signedInAs(mate.email);
+    const before = await getTender(tenderId, store);
+    const taken = { ...before!, title: "Mine now", ownerUserId: mate.id };
+
+    expect(await updateTender({ ...taken, tenderId }, runInstant, store)).toEqual({
+      ok: false,
+      reason: "not_owner",
+    });
+    expect(await getTender(tenderId, store)).toEqual(before);
+  });
+
   it("still refuses to hand a Tender to a Disabled colleague", async () => {
     // The mirror of the test above: leaving the Owner alone is fine, making somebody
     // who reads nothing the new Owner is not.

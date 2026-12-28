@@ -18,7 +18,7 @@ import { listReferenceImages } from "@/lib/images/reference-images";
 import { listMembers, ownerOptions } from "@/lib/org/members";
 import { getOrgSettings } from "@/lib/org/org";
 import { referenceImageCap, remainingUnderCap } from "@/lib/plan/plan";
-import { getTender } from "@/lib/tenders/tenders";
+import { getTender, mayHandOver } from "@/lib/tenders/tenders";
 
 export default async function EditTenderPage({
   params,
@@ -71,6 +71,8 @@ export default async function EditTenderPage({
             id: tender.ownerUserId,
             name: tender.ownerName,
           })}
+          // Nobody else is offered the picker (ADR-0044). Only an Org Admin costs a read.
+          mayHandOver={await mayHandOver(tender.ownerUserId, user, store)}
           defaults={tender}
         />
       </Measure>

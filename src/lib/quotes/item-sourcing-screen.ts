@@ -169,9 +169,9 @@ export type ItemSourcingScreenData = {
  * comparison sheet on the Tender detail; this screen is one tap further in and had the
  * same leak in the worse place, because an Assignee with a price to enter opens it
  * several times per Item and read their rivals' suppliers and prices on every visit. The
- * same queries run for everybody — `listQuotes` cannot be narrowed by RLS without an
- * Owner and an Assignee needing different policies on the same rows — and the subtraction
- * happens here, through the one predicate #92 introduced rather than a second copy of it.
+ * same queries run for everybody, and the subtraction happens here, through the one
+ * predicate #92 introduced rather than a second copy of it. The database narrows
+ * `listQuotes` too (ADR-0044); this is what gives each reader their own shape of screen.
  *
  * **It happens before the photos read, not after.** Narrowing first means the ids handed
  * to `listQuotePhotosByQuote` are only this reader's, so no signed read URL is ever

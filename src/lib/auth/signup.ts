@@ -18,8 +18,8 @@ import { createServiceClient } from "@/lib/supabase/service-client";
  * organisation being joined, and **nothing here can ever join an existing one** — there
  * is no org id on the form, no lookup by name, and no branch that reads `orgs` before it
  * writes. Signing up into somebody else's organisation is the bug the glossary's Invite
- * entry exists to prevent: inside an org RLS lets a member read every supplier's price
- * and every Margin, so a self-selected "join" is not a limited account, it is the
+ * entry exists to prevent: inside an org RLS lets a member read every Tender and whose
+ * client it is for, so a self-selected "join" is not a limited account, it is the
  * business. Creating an empty organisation is safe for the same reason joining one is
  * not: there is nothing in it yet (ADR-0039, and ADR-0017's amendment before it).
  *

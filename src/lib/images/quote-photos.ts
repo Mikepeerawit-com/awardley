@@ -267,7 +267,7 @@ async function photosOf(
  * How many photos one Tender Item is already carrying, across every Quote on it.
  *
  * Asked of `quote_photo_count` rather than counted from the photos a reader can see,
- * because the cap is on everybody's.
+ * because a member sees only their own Quotes' (ADR-0044) and the cap is on everybody's.
  * It counts no further than the plan's cap, and answers null on a plan with none.
  *
  * Null with a cap in force is a read that failed or an Item that is not here, and it is

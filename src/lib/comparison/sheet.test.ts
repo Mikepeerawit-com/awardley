@@ -402,10 +402,9 @@ describe("selecting the winning Quote", () => {
     expect(sheet.items[0].selectedQuoteId).toBe(gloves.quoteId);
   });
 
-  it("lets an Assignee who did not source the Quote select it", async () => {
-    // Entering a Quote is the Assignee's own act, because they rang the supplier.
-    // Choosing between Quotes already recorded is not: everyone sees all of it, and the
-    // person making the call is not necessarily the person who found the price.
+  it("refuses an Assignee, because choosing is the Owner's", async () => {
+    // An Assignee is shown nobody's Quotes but their own (ADR-0020), so the choice between
+    // them is not one they can make.
     const store = await signedInAs(owner.email);
     const created = await createQuote(aQuote({ tenderItemId: glovesId }), store);
 
@@ -414,10 +413,10 @@ describe("selecting the winning Quote", () => {
     const theirs = await signedInAs(rival.email);
 
     expect(await selectQuote({ tenderItemId: glovesId, quoteId: created.quoteId }, theirs))
-      .toEqual({ ok: true });
+      .toEqual({ ok: false, reason: "not_owner" });
   });
 
-  it("keeps a Confirmed Landed Cost through a new selection", async () => {
+  it("leaves a Confirmed Landed Cost alone when it refuses somebody who is not the Owner", async () => {
     const store = await signedInAs(owner.email);
     const created = await createQuote(aQuote({ tenderItemId: glovesId }), store);
 
@@ -427,18 +426,20 @@ describe("selecting the winning Quote", () => {
     const confirmedAt = new Date("2026-08-22T09:00:00.000Z");
 
     await setLandedCost({ tenderItemId: glovesId, landedCostPerUnit, confirmedAt }, store);
-    await selectQuote(
-      { tenderItemId: glovesId, quoteId: created.quoteId },
-      await signedInAs(rival.email),
-    );
+    expect(
+      await selectQuote(
+        { tenderItemId: glovesId, quoteId: created.quoteId },
+        await signedInAs(rival.email),
+      ),
+    ).toEqual({ ok: false, reason: "not_owner" });
 
     expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
-      selectedQuoteId: created.quoteId,
+      selectedQuoteId: null,
       landedCostPerUnit,
     });
   });
 
-  it("takes the pre-filled Landed Cost back with the selection", async () => {
+  it("neither pre-fills nor undoes for a member who is not the Owner", async () => {
     const store = await signedInAs(owner.email);
     const created = await createQuote(aQuote({ tenderItemId: glovesId }), store);
 
@@ -447,16 +448,17 @@ describe("selecting the winning Quote", () => {
     const theirs = await signedInAs(rival.email);
     const choice = { tenderItemId: glovesId, quoteId: created.quoteId };
 
-    expect(await selectQuote(choice, theirs)).toEqual({ ok: true });
-    expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
-      selectedQuoteId: created.quoteId,
-      landedCostPerUnit: 620,
-    });
-
-    expect(await selectQuote(choice, theirs)).toEqual({ ok: true });
+    expect(await selectQuote(choice, theirs)).toEqual({ ok: false, reason: "not_owner" });
     expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
       selectedQuoteId: null,
       landedCostPerUnit: null,
+    });
+
+    expect(await selectQuote(choice, store)).toEqual({ ok: true });
+    expect(await selectQuote(choice, theirs)).toEqual({ ok: false, reason: "not_owner" });
+    expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
+      selectedQuoteId: created.quoteId,
+      landedCostPerUnit: 620,
     });
   });
 

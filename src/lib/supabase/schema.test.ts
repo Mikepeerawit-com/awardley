@@ -130,6 +130,7 @@ describe("the v1 schema", () => {
     "quotes",
     "quote_photos",
     "reference_images",
+    "tender_files",
     "no_supplier_found",
     "fx_rates",
     "reminders",
@@ -1073,6 +1074,24 @@ describe("a child row and its parent's Org", () => {
     };
   }
 
+  function file(overrides: Record<string, unknown> = {}) {
+    const row = {
+      org_id: fixture.orgId,
+      tender_id: fixture.tenderId,
+      file_name: "drawing.pdf",
+      content_type: "application/pdf",
+      byte_size: 1,
+      uploaded_by_user_id: fixture.userId,
+      ...overrides,
+    };
+
+    // The path has to name the Tender it is on, or a CHECK refuses the row first.
+    return {
+      storage_path: `${row.org_id}/tenders/${row.tender_id}/${crypto.randomUUID()}.pdf`,
+      ...row,
+    };
+  }
+
   beforeAll(async () => {
     other.orgId = await insert("orgs", { name: `Schema other ${run}`, plan_id: "paid" });
 
@@ -1178,6 +1197,11 @@ describe("a child row and its parent's Org", () => {
       "reference_images",
       () => image({ tender_item_id: other.tenderItemId }),
     ],
+    [
+      "tender_files_tender_id_fkey",
+      "tender_files",
+      () => file({ tender_id: other.tenderId }),
+    ],
     ["reminders_tender_id_fkey", "reminders", () => reminder({ tender_id: other.tenderId })],
     [
       "reminder_deliveries_reminder_id_fkey",
@@ -1254,6 +1278,11 @@ describe("a child row and its parent's Org", () => {
       "reference_images_uploaded_by_membership_fkey",
       "reference_images",
       () => image({ uploaded_by_user_id: other.userId }),
+    ],
+    [
+      "tender_files_uploaded_by_membership_fkey",
+      "tender_files",
+      () => file({ uploaded_by_user_id: other.userId }),
     ],
     [
       "notifications_membership_fkey",

@@ -72,7 +72,9 @@ function readsIn(path: string, source: string): string[] {
 const appFiles = readdirSync("src", { recursive: true, encoding: "utf8" })
   .map((name) => join("src", name))
   .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
-  .filter((name) => !name.startsWith(join("src", "test")));
+  // Neither is shipped: the tests' own helpers, and the walk-throughs.
+  .filter((name) => !name.startsWith(join("src", "test")))
+  .filter((name) => !name.startsWith(join("src", "journeys")));
 
 describe("the columns no member's session may read", () => {
   it("are named by no read, filter or sort in the app", () => {

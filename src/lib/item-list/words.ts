@@ -125,9 +125,37 @@ export function columnNamed(cell: string): Column | null {
   return null;
 }
 
+/**
+ * Whether a cell is a heading and nothing more, in one language or several: `品名 Product
+ * name`, "Qty (pcs)". "Material handling gloves" only has a heading's word in it.
+ */
+export function isHeading(cell: string): boolean {
+  const whole = headingKey(cell);
+
+  if (byHeading.has(whole)) return true;
+
+  let rest = isBareUnit(unitInHeading(cell)) ? whole.replace(/\([^)]*\)|\[[^\]]*\]/, " ") : whole;
+
+  if (rest.trim() === "" || rest.length > headingLength) return false;
+
+  for (const [word] of longestFirst) {
+    if (contains(rest, word)) rest = rest.replace(word, " ");
+  }
+
+  return rest.split(/[\s/|()[\]-]+/).every((word) => word === "" || byHeading.has(word));
+}
+
 /** Headings that stand over the client's own row numbers as often as over anything else. */
 export function mayNumberRows(label: string): boolean {
   return /^(?:(?:items?|no|number|#|项目|項目|编号|編號|รายการ|ที่)[\s/]*)+$/.test(headingKey(label));
+}
+
+/** Whether a column of bare numbers under this heading is the client's count of their rows. */
+export function numbersRows(label: string): boolean {
+  return (
+    mayNumberRows(label) ||
+    /^(?:(?:no|#|s\/n|sn|sr|serial|line|seq|序[号號]|行[号號]|ลำดับที่|ลำดับ)[\s/]*)+$/.test(headingKey(label))
+  );
 }
 
 /** Latin words are matched whole; Chinese and Thai are written without spaces. */
@@ -182,6 +210,13 @@ export function isUnit(text: string, { measures }: { measures: boolean }): boole
   const word = unitWord(text);
 
   return word !== null && (counted.has(word) || (measures && measured.has(word)));
+}
+
+/** `box` or `pcs/box`, with no remark after it: "box (also 8 masks)" says more than a unit. */
+export function isBareUnit(text: string): boolean {
+  return text
+    .split("/")
+    .every((part) => /^[^\s\d,;:()]+$/.test(part.trim()) && isUnit(part, { measures: true }));
 }
 
 function unitWord(text: string): string | null {

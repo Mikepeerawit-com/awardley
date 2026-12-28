@@ -36,5 +36,9 @@ export const phone = { width: 390, height: 844 };
  * heights that ADR measures, and this would fail. That is the outcome to want: a window
  * wide enough to swallow it would take the tool quietly past the point where somebody
  * should be looking at the length again.
+ *
+ * It was 8000 until the Tender detail gained the open price-sheet step alongside the
+ * fuller fixtures, taking the tallest screen — `"a tender, price sheet open"`, in `en` —
+ * to 8,746px. 10000 gives room for the open step without scaling the capture iframe.
  */
-export const captureWindow = { width: 1200, height: 8000 };
+export const captureWindow = { width: 1200, height: 10000 };

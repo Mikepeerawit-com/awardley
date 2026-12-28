@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { SheetItem } from "@/lib/comparison/sheet";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
+import { priceSheetSummary, type PriceSheetItem } from "@/lib/price-sheet/price-sheet";
 import type { Quote, RuledOut } from "@/lib/quotes/quotes";
 import messages from "@/messages/en.json";
+import zhHans from "@/messages/zh-Hans.json";
 
 import { WorkingSheet } from "./working-sheet";
 
@@ -349,18 +351,83 @@ describe("a plan without the money layer", () => {
   });
 });
 
+/** The grey box, once every Item has a Selected Quote: ready only when the prices are in. */
+describe("the header when every item has a selected quote", () => {
+  const item = (
+    sellingPricePerUnit: number | null,
+    outcome: PriceSheetItem["outcome"] = null,
+  ): PriceSheetItem => ({
+    productName: "Gauze",
+    outcome,
+    sellingPricePerUnit,
+    offeredInstead: null,
+  });
+  const ready = { en: "Ready to build the bid.", "zh-Hans": "可以着手编制投标文件了。" };
+  const nothing = { en: "", "zh-Hans": "" };
+
+  it.each([
+    ["none missing", [item(5), item(6)], ready],
+    [
+      "one missing",
+      [item(5), item(null)],
+      { en: "1 item still has no selling price.", "zh-Hans": "还有 1 个产品项没有售价。" },
+    ],
+    [
+      "several missing",
+      [item(5), item(null), item(null)],
+      { en: "2 items still have no selling price.", "zh-Hans": "还有 2 个产品项没有售价。" },
+    ],
+    [
+      "missing only on items not bid or cancelled",
+      [item(5), item(null, "no_bid"), item(null, "cancelled")],
+      ready,
+    ],
+    ["every item not bid or cancelled", [item(5, "no_bid"), item(null, "cancelled")], nothing],
+    ["prices that could not be read", "unreadable" as const, nothing],
+    ["a plan that could not be read", "unknown" as const, nothing],
+    ["a plan without the money layer", null, ready],
+    ["that plan, and the item not bid", null, nothing, "no_bid" as const],
+    ["that plan, and the item cancelled", null, nothing, "cancelled" as const],
+    ["prices in, and the item already won", [item(5, "won")], nothing, "won" as const],
+  ])("says what is left: %s", (_, items, says, outcome: PriceSheetItem["outcome"] = null) => {
+    for (const locale of ["en", "zh-Hans"] as const) {
+      const words = locale === "en" ? messages : zhHans;
+      const { unmount } = render(
+        <NextIntlClientProvider locale={locale} messages={words} timeZone="Asia/Bangkok">
+          <WorkingSheet
+            tenderId={tenderId}
+            items={[{ ...syringes(), selectedQuoteId: "q-1.9" }]}
+            tenderItems={[{ id: itemId, outcome }]}
+            photos={new Map<string, QuotePhoto[]>()}
+            referenceImages={[]}
+            reportingCurrency="THB"
+            moneyLayer={items !== null && items !== "unknown"}
+            priceSheet={Array.isArray(items) ? priceSheetSummary(items) : items}
+          />
+        </NextIntlClientProvider>,
+      );
+      const box = screen.getByText(words.comparison.header.allDecided).parentElement!;
+
+      expect(box.textContent).toBe(words.comparison.header.allDecided + says[locale]);
+      unmount();
+    }
+  });
+});
+
 function renderSheet(item: SheetItem, moneyLayer = true) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Bangkok">
       <WorkingSheet
         tenderId={tenderId}
         items={[item]}
+        tenderItems={[{ id: item.id, outcome: null }]}
         photos={new Map<string, QuotePhoto[]>()}
         referenceImages={[]}
         reportingCurrency="THB"
         // On by default, because every test above this one is about the ranking and the
         // paid shape is the one they were all written against.
         moneyLayer={moneyLayer}
+        priceSheet={null}
       />
     </NextIntlClientProvider>,
   );

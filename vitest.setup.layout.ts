@@ -82,6 +82,12 @@ vi.mock("@/app/actions/reference-images", () => ({
   assignReferenceImageAction: async () => ({}),
   removeReferenceImageAction: async () => ({}),
 }));
+// Both readers' Tender screens: the files are for everybody in the organisation.
+vi.mock("@/app/actions/tender-files", () => ({
+  signTenderFileUploadsAction: async () => ({}),
+  recordTenderFilesAction: async () => ({}),
+  removeTenderFileAction: async () => ({}),
+}));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: async () => ({}),
   updateQuoteAction: async () => ({}),

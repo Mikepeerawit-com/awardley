@@ -82,6 +82,53 @@ describe("headings", () => {
     expect(fieldsOf(list)).toEqual([fiveBoxes]);
   });
 
+  it("shows goods that stand right above the headings", () => {
+    const list = readRows([
+      ["Material handling gloves", "Size M"],
+      ["Product", "Description", "Qty"],
+      ["Caps", "Blue", "5"],
+    ]);
+
+    expect(list.unreadRows).toEqual(["Material handling gloves · Size M"]);
+  });
+
+  it.each([
+    ["beside the headings", ["Product", "Qty", "Unit", "Also add 8 masks"], "Also add 8 masks"],
+    ["with a heading's word in it", ["Product", "Qty", "Unit", "Also add 8 units of gauze"], "Also add 8 units of gauze"],
+    ["in a heading that is used", ["Product", "Qty", "Unit (also add 8 masks)"], "Unit (also add 8 masks)"],
+  ])("shows a request written %s", (_where, headings, words) => {
+    const list = readRows([headings, ["Caps", "5", "box"]]);
+
+    expect(list.lines).toHaveLength(1);
+    expect(list).toMatchObject({ leftOut: 0, unreadRows: [words], unusedColumns: [] });
+  });
+
+  it("names a column it does not know once, as a column not used", () => {
+    const list = readRows([["Product", "Qty", "Unit", "Shelf"], ["Caps", "5", "box", "North"]]);
+
+    expect(list).toMatchObject({ unreadRows: [], unusedColumns: ["Shelf"] });
+  });
+
+  it("shows a request written in the brackets of a heading", () => {
+    const list = readRows([
+      ["Name", "Size (box of 50 and 8 masks)"],
+      ["Product", "Description", "Qty (pcs/box)"],
+      ["Caps", "Blue", "5"],
+    ]);
+
+    expect(list.unreadRows).toEqual(["Size (box of 50 and 8 masks)"]);
+  });
+
+  it("reads a second row of headings in another language, with its unit", () => {
+    const list = readRows([
+      ["品名", "数量"],
+      ["Product name", "Requested Qty (pcs)"],
+      ["Gloves", "10"],
+    ]);
+
+    expect(fieldsOf(list)).toEqual([line({ productName: "Gloves", quantity: "10", unit: "pcs" })]);
+  });
+
   it("does not take a price for a quantity, or a unit price for a unit", () => {
     const list = readRows([
       ["Item", "Unit price", "Amount", "Qty", "Unit", "Remarks"],
@@ -178,7 +225,7 @@ describe("headings", () => {
     expect(list.lines).toHaveLength(kept);
   });
 
-  it("counts a note under the table rather than making an Item of it", () => {
+  it("keeps the words of a note under the table rather than making an Item of it", () => {
     const list = readRows([
       ["No.", "Product", "Qty", "Unit"],
       ["1", "Blue gloves", "5", "box"],
@@ -186,7 +233,169 @@ describe("headings", () => {
     ]);
 
     expect(list.lines).toHaveLength(1);
+    expect(list).toMatchObject({ leftOut: 0, unreadRows: ["Deliver to the back door"] });
+  });
+
+  it("keeps the words of an Item written in the row numbers, or beside a total", () => {
+    const list = readRows([
+      ["No.", "Product", "Qty", "Unit", "Remark"],
+      ["1", "Blue gloves", "5", "box"],
+      ["Also 20 boxes of alcohol wipes"],
+      ["3", "", "", "", "White masks, 8 packs"],
+      ["Total", "", "5", "box"],
+      ["Total", "", "5", "", "and 4 caps"],
+    ]);
+
+    expect(list.lines).toHaveLength(1);
     expect(list.leftOut).toBe(1);
+    expect(list.unreadRows).toEqual([
+      "Also 20 boxes of alcohol wipes",
+      "3 · White masks, 8 packs",
+      "Total · 5 · and 4 caps",
+    ]);
+  });
+
+  it.each([
+    ["a quantity in the remark", ["Total", "", "5", "box", "", "4 syringes"], "Total · 5 · box · 4 syringes"],
+    ["a unit in the remark", ["Total", "", "5", "", "", "syringes"], "Total · 5 · syringes"],
+    ["a request after the unit", ["Total", "", "5", "box (also add 8 masks)", "", ""], "Total · 5 · box (also add 8 masks)"],
+    ["a request after the quantity", ["Total", "", "5 boxes (also add 8 masks)", "", "", ""], "Total · 5 boxes (also add 8 masks)"],
+    ["a request after a pack size", ["Total", "", "5", "box of 50 and 8 masks", "", ""], "Total · 5 · box of 50 and 8 masks"],
+    ["a code beside a total", ["Total", "", "5", "", "4512", ""], "Total · 5 · 4512"],
+    ["a barcode in the remark", ["Total", "", "5", "", "", "4006381333931"], "Total · 5 · 4006381333931"],
+    ["a figure alone in the remark", ["", "", "", "", "", "20"], "20"],
+  ])("keeps %s", (_what, cells, words) => {
+    const list = readRows([
+      ["No.", "Product", "Qty", "Unit", "Material code", "Remark"],
+      ["1", "Blue gloves", "5", "box", "ZX-01", ""],
+      cells,
+    ]);
+
+    expect(list.lines).toHaveLength(1);
+    expect(list).toMatchObject({ leftOut: 0, unreadRows: [words] });
+  });
+
+  it("only counts a total with its figures in their own columns", () => {
+    const list = readRows([
+      ["No.", "Product", "Qty", "Unit", "Amount"],
+      ["1", "Blue gloves", "5", "box", "1,300"],
+      ["Total", "", "5 boxes", "box", "1,300"],
+    ]);
+
+    expect(list).toMatchObject({ leftOut: 1, unreadRows: [] });
+  });
+
+  it("keeps a figure standing alone when its column does not number the rows", () => {
+    const list = readRows([
+      ["Lot", "Product", "Qty"],
+      ["101", "", ""],
+      ["", "Gloves", "5"],
+      ["102", "", ""],
+      ["", "Caps", "8"],
+    ]);
+
+    expect(list.lines).toHaveLength(2);
+    expect(list.unreadRows).toEqual(["101", "102"]);
+  });
+
+  it.each(["序号 No.", "S/N", "ลำดับที่", ""])("says nothing of row numbers alone under %j", (label) => {
+    const list = readRows([[label, "Product", "Qty"], ["1", "Gloves", "5"], ["2", "", ""], ["3", "", ""]]);
+
+    expect(list).toMatchObject({ leftOut: 0, unreadRows: [] });
+  });
+
+  it.each([
+    // Every row's figure is its place in the column: the client's count of the rows.
+    ["counts the rows", (row: number) => String(row), []],
+    // One figure out of place, at the end, and none of them is a count.
+    ["stops counting", (row: number) => (row === 6 ? "9" : String(row)), ["2", "3", "5", "9"]],
+    ["never counts", () => "7", ["7", "7", "7", "7"]],
+    ["counts from 2", (row: number) => String(row + 1), ["3", "4", "6", "7"]],
+  ])("reads a first column with no heading that %s", (_what, figure, unreadRows) => {
+    const list = readRows([
+      ["", "Product", "Qty"],
+      ...Array.from({ length: 6 }, (_unused, index) =>
+        index % 3 === 0 ? [figure(index + 1), "Gloves", "5"] : [figure(index + 1), "", ""],
+      ),
+    ]);
+
+    expect(list.lines).toHaveLength(2);
+    expect(list).toMatchObject({ leftOut: 0, unreadRows, unusedColumns: [] });
+  });
+
+  it.each([
+    ["the same figure", () => "7"],
+    ["a count", (row: number) => String(row)],
+  ])("looks through a first column with no heading once, not once a row: %s", (_what, figure) => {
+    const cellsVisited = (length: number) => {
+      const rows = Array.from({ length }, (_unused, index) => ({
+        cells: index === 0 ? ["1", "Gloves", "5"] : [figure(index + 1), "", ""],
+      }));
+      const { map, filter } = Array.prototype;
+      let visited = 0;
+
+      // Every pass over the rows or a column goes through one of these two.
+      const counted = (real: typeof map | typeof filter) =>
+        function (this: unknown[], ...args: unknown[]) {
+          visited += this.length;
+
+          return Reflect.apply(real, this, args);
+        };
+
+      Array.prototype.map = counted(map) as typeof map;
+      Array.prototype.filter = counted(filter) as typeof filter;
+
+      try {
+        readGrid({ rows: [{ cells: ["", "Product", "Qty"] }, ...rows] });
+      } finally {
+        Array.prototype.map = map;
+        Array.prototype.filter = filter;
+      }
+
+      return visited;
+    };
+
+    // Twice the rows is twice the work. Once a row, it would be four times.
+    expect(cellsVisited(100)).toBeGreaterThan(100);
+    expect(cellsVisited(800) / cellsVisited(400)).toBeLessThan(2.2);
+  });
+
+  it("says nothing of rows that are empty but for their number", () => {
+    const list = readRows([
+      ["No.", "Product", "Qty", "Unit"],
+      ["1", "Blue gloves", "5", "box"],
+      ["2", "", "", ""],
+      ["3", "", "", ""],
+    ]);
+
+    expect(list.lines).toHaveLength(1);
+    expect(list).toMatchObject({ leftOut: 0, unreadRows: [] });
+  });
+
+  it("keeps goods that share their words with the headings", () => {
+    const list = readRows([
+      ["Product (gloves)", "Qty", "Unit (box)"],
+      ["Caps", "5", "box"],
+      ["gloves", "", "box"],
+    ]);
+
+    expect(list.unreadRows).toEqual(["gloves · box", "Product (gloves)"]);
+  });
+
+  it("keeps what stands above the headings, after what stands under them", () => {
+    const list = readRows([
+      ["Example Clinic"],
+      ["Also 20 boxes of alcohol wipes"],
+      ["No.", "Product", "Qty", "Unit"],
+      ["1", "Blue gloves", "5", "box"],
+      ["Deliver to the back door"],
+    ]);
+
+    expect(list.unreadRows).toEqual([
+      "Deliver to the back door",
+      "Example Clinic",
+      "Also 20 boxes of alcohol wipes",
+    ]);
   });
 
   it("does not put a spreadsheet's error into a name", () => {
@@ -436,6 +645,21 @@ describe("merged cells and hidden rows", () => {
 describe("what is not a list", () => {
   it.each(["", "  \n \t \n"])("finds nothing in %j", (text) => {
     expect(readText(text)).toEqual({ ok: false, problem: "nothing_found" });
+  });
+
+  it.each([
+    ["a remark", [["Product", "Qty", "Remark"], ["", "", "Also 8 masks"]], "Also 8 masks"],
+    ["a line above the headings", [["Also 8 masks"], ["Product", "Qty", "Remark"]], "Also 8 masks"],
+    ["one row that may be headings", [["Material handling gloves", "Size M"]], "Material handling gloves · Size M"],
+  ])("keeps the words when all there is to read is %s", (_what, rows, words) => {
+    expect(readRows(rows)).toMatchObject({ lines: [], unreadRows: [words] });
+  });
+
+  it("finds nothing in a total and row numbers", () => {
+    expect(readText("No.\tProduct\tQty\n1\t\t\n2\t\t\nTotal\t\t0")).toEqual({
+      ok: false,
+      problem: "nothing_found",
+    });
   });
 
   it("finds nothing under headings alone", () => {

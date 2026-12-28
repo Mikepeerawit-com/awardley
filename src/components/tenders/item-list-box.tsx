@@ -64,10 +64,12 @@ export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) 
           </p>
         )}
         {!list.showBox && list.lines.length > 0 ? (
+          <p className="type-quiet">
+            {list.markedCount > 0 ? t("needLook", { count: list.markedCount }) : t("ready")}
+          </p>
+        ) : null}
+        {list.showBox ? null : (
           <>
-            <p className="type-quiet">
-              {list.markedCount > 0 ? t("needLook", { count: list.markedCount }) : t("ready")}
-            </p>
             {list.leftOut > 0 ? (
               <p className="type-quiet">{t("leftOut", { count: list.leftOut })}</p>
             ) : null}
@@ -76,9 +78,15 @@ export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) 
                 {t("unused", { columns: list.unusedColumns.join(" · ") })}
               </p>
             ) : null}
+            {list.unreadRows.length > 0 ? (
+              <p className="type-quiet">{t("unreadRows", { count: list.unreadRows.length })}</p>
+            ) : null}
           </>
-        ) : null}
+        )}
       </div>
+
+      {/* Outside the status, or a screen reader would read out every row unasked. */}
+      {!list.showBox && list.unreadRows.length > 0 ? <UnreadRows rows={list.unreadRows} /> : null}
 
       {list.showBox ? null : (
         <Lines
@@ -158,7 +166,7 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
           <FileSpreadsheet aria-hidden="true" />
           {t("chooseFile")}
         </Button>
-        {list.lines.length > 0 ? (
+        {list.lines.length > 0 || list.unreadRows.length > 0 ? (
           <Button type="button" variant="ghost" className="h-11" onClick={list.closeBox}>
             {t("back")}
           </Button>
@@ -180,6 +188,56 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
         />
       </div>
     </div>
+  );
+}
+
+/** Unread rows drawn at first and by each tap after, and characters of one before it is opened. */
+const unreadShown = 5;
+const unreadStep = 50;
+const unreadCharacters = 200;
+
+/** What the rows left out say, as the client wrote it. To look at: it holds nothing up. */
+function UnreadRows({ rows }: { rows: string[] }) {
+  const t = useTranslations("tenders.list");
+  const [shown, setShown] = useState(unreadShown);
+
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-label">
+      <ul
+        aria-label={t("unreadRows", { count: rows.length })}
+        className="flex max-w-full min-w-0 list-disc flex-col gap-1 pl-5 text-sm"
+      >
+        {rows.slice(0, shown).map((row, index) => (
+          <UnreadRow key={index} row={row} />
+        ))}
+      </ul>
+      {rows.length > shown ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          onClick={() => setShown(shown + unreadStep)}
+        >
+          {t("moreUnread", { count: Math.min(unreadStep, rows.length - shown) })}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function UnreadRow({ row }: { row: string }) {
+  const t = useTranslations("tenders.list");
+  const [open, setOpen] = useState(row.length <= unreadCharacters);
+
+  return (
+    <li className="min-w-0 break-words">
+      {open ? row : `${row.slice(0, unreadCharacters)}…`}
+      {open ? null : (
+        <Button type="button" variant="ghost" className="h-11" onClick={() => setOpen(true)}>
+          {t("fullRow")}
+        </Button>
+      )}
+    </li>
   );
 }
 

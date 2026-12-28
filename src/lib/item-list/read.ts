@@ -10,9 +10,12 @@ import {
 } from "./lines";
 import {
   columnNamed,
+  isBareUnit,
+  isHeading,
   isTotal,
   isUnit,
   mayNumberRows,
+  numbersRows,
   unitInHeading,
   type Column,
 } from "./words";
@@ -38,8 +41,10 @@ export type Grid = {
 
 export type ReadList = {
   lines: ItemLine[];
-  /** Rows that were not turned into lines: hidden, totals, repeated headings, stray notes. */
+  /** Rows left out that need nobody: hidden, plain totals, repeated headings. */
   leftOut: number;
+  /** What every other row left out says, in full. One of them may be an Item. */
+  unreadRows: string[];
   /** Headings of columns that hold something and that an Item has no field for. */
   unusedColumns: string[];
 };
@@ -95,6 +100,8 @@ export function readGrid(grid: Grid): ReadResult {
 // ── Tables with headings ─────────────────────────────────────────────────────────────
 
 type Heading = {
+  /** First row of the headings themselves. */
+  from: number;
   /** First row of data. */
   dataFrom: number;
   columns: Map<number, Column>;
@@ -146,7 +153,7 @@ function findHeading(rows: GridRow[]): Heading | null {
     });
   }
 
-  return { dataFrom: last + 1, columns, labels };
+  return { from: first, dataFrom: last + 1, columns, labels };
 }
 
 function namesIn(row: GridRow): Map<number, Column> {
@@ -171,14 +178,20 @@ function allHeadings(row: GridRow): boolean {
 function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadResult {
   const data = rows.slice(heading.dataFrom);
   const columns = new Map(heading.columns);
+  // Asked for a column again and again, and answered from all of its cells: once is enough.
+  const counting = new Map<number, boolean>();
+  const isCount = (index: number) => {
+    const known = counting.get(index) ?? countsUp(data.map((row) => row.cells[index] ?? ""));
+
+    counting.set(index, known);
+
+    return known;
+  };
 
   // A column called "Item" or "Item no." is as often 1, 2, 3 as it is the thing itself. One
   // called "Material code" is not: a client whose codes are 1, 2, 3 means them.
   for (const index of columns.keys()) {
-    if (
-      mayNumberRows(heading.labels.get(index) ?? "") &&
-      countsUp(data.map((row) => row.cells[index] ?? ""))
-    ) {
+    if (mayNumberRows(heading.labels.get(index) ?? "") && isCount(index)) {
       columns.set(index, "ignored");
     }
   }
@@ -196,13 +209,21 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
     [...columns].filter(([, named]) => named === column).map(([index]) => index);
 
   const lines: LineFields[] = [];
+  const unreadRows: string[] = [];
+  const isRowNumbers = (index: number) => {
+    const label = heading.labels.get(index);
+
+    // With no heading over it, only 1, 2, 3 from the top down says that it is a count.
+    return label === undefined ? isCount(index) : numbersRows(label);
+  };
   let leftOut = hidden;
 
   for (const row of data) {
     const own = row.cells.map((cell, index) => (row.merged?.has(index) ? "" : cell));
 
     if (isRepeatedHeading(row, heading) || isTotalsRow(own, of("productName"))) {
-      leftOut += 1;
+      if (isPlainHeading(row, heading) || isPlainTotal(own, columns)) leftOut += 1;
+      else unreadRows.push(wordsOf(own));
       continue;
     }
 
@@ -237,26 +258,43 @@ function underHeadings(rows: GridRow[], heading: Heading, hidden: number): ReadR
 
     // Something is written on the row, and none of it under a heading an Item has.
     if (!typed) {
-      leftOut += 1;
+      // A form numbered down to 50 and filled in down to 12 has 38 empty rows.
+      if (!isOnlyNumbered(own, columns, isRowNumbers)) unreadRows.push(wordsOf(own));
       continue;
     }
 
     lines.push(line);
   }
 
-  const unusedColumns = [...heading.labels]
+  const unused = [...heading.labels]
     .filter(([index]) => {
       const column = columns.get(index);
 
       return (
         (column === undefined || column === "ignored") &&
         data.some((row) => (row.cells[index] ?? "") !== "") &&
-        !countsUp(data.map((row) => row.cells[index] ?? ""))
+        !isCount(index)
       );
-    })
-    .map(([, label]) => label);
+    });
+  const unusedColumns = unused.map(([, label]) => label);
 
-  return finished(lines, leftOut, distinct(unusedColumns));
+  // What a row of headings says beyond its headings, unless it is said as an unused column.
+  const said = new Set(unused.map(([index]) => index));
+  const extra = rows.slice(heading.from, heading.dataFrom).map((row) =>
+    wordsOf(
+      row.cells.filter(
+        (cell, index) => !row.merged?.has(index) && !said.has(index) && !isHeading(cell),
+      ),
+    ),
+  );
+
+  unreadRows.push(...extra.filter((words) => words !== ""));
+
+  // Mostly a letterhead, so after the rows from the table itself. But an Item can be
+  // written up there too, and so can a whole smaller table.
+  unreadRows.push(...rows.slice(0, heading.from).map((row) => wordsOf(ownCells(row))));
+
+  return finished(lines, leftOut, distinct(unusedColumns), unreadRows);
 }
 
 /**
@@ -320,6 +358,51 @@ function isTotalsRow(own: string[], nameColumns: number[]): boolean {
     isTotal(first) &&
     nameColumns.every((index) => (own[index] ?? "") === "" || isTotal(own[index]))
   );
+}
+
+/** Nothing but headings, and not goods that happen to share a word with one. */
+function isPlainHeading(row: GridRow, heading: Heading): boolean {
+  return filledColumns(row).every(
+    (index) => isHeading(row.cells[index]) || heading.labels.get(index) === row.cells[index],
+  );
+}
+
+/**
+ * A total and its figures, with nothing else written beside them. "4 syringes" is a figure
+ * under Quantity and a request under Remark, and a bare number may be a code.
+ */
+function isPlainTotal(own: string[], columns: Map<number, Column>): boolean {
+  return own.every((cell, index) => {
+    const column = columns.get(index);
+
+    if (cell === "" || isTotal(cell)) return true;
+    if (column === "materialCode" || column === "clientRequestNumber") return false;
+    if (column === "quantity" && isBareUnit(splitQuantity(cell)?.unit ?? "")) return true;
+    if (column === "unit" && isBareUnit(cell)) return true;
+
+    return !/\p{L}/u.test(cell) && !looksLikeCode(cell);
+  });
+}
+
+/** A row number alone, left of every field. Any other figure, such as a lot's, may mean something. */
+function isOnlyNumbered(
+  own: string[],
+  columns: Map<number, Column>,
+  isRowNumbers: (index: number) => boolean,
+): boolean {
+  const fields = [...columns].flatMap(([index, column]) => (column === "ignored" ? [] : [index]));
+  const filled = own.flatMap((cell, index) => (cell === "" ? [] : [index]));
+
+  return (
+    filled.length === 1 &&
+    filled[0] < Math.min(...fields) &&
+    /^\d{1,3}\.?$/.test(plainForms(own[filled[0]])) &&
+    isRowNumbers(filled[0])
+  );
+}
+
+function wordsOf(cells: string[]): string {
+  return cells.filter((cell) => cell !== "").join(" · ");
 }
 
 // ── Tables without headings ──────────────────────────────────────────────────────────
@@ -580,8 +663,10 @@ function finished(
   lines: LineFields[],
   leftOut: number,
   unusedColumns: string[],
+  unreadRows: string[] = [],
 ): ReadResult {
-  if (lines.length === 0) return { ok: false, problem: "nothing_found" };
+  // No Item was read, but what was not read may hold one, so it is shown all the same.
+  if (lines.length === 0 && unreadRows.length === 0) return { ok: false, problem: "nothing_found" };
   if (lines.length > listLimits.lines) return { ok: false, problem: "too_many_lines" };
   if (charactersIn(lines) > listLimits.characters) {
     return { ok: false, problem: "list_too_long" };
@@ -591,6 +676,7 @@ function finished(
     ok: true,
     lines: lines.map((line, id) => ({ id, ...line })),
     leftOut,
+    unreadRows,
     unusedColumns,
   };
 }

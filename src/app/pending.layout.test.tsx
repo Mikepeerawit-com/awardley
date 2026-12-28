@@ -140,6 +140,11 @@ vi.mock("@/app/actions/reference-images", () => ({
   assignReferenceImageAction: () => new Promise(() => {}),
   removeReferenceImageAction: () => new Promise(() => {}),
 }));
+vi.mock("@/app/actions/tender-files", () => ({
+  signTenderFileUploadsAction: () => new Promise(() => {}),
+  recordTenderFilesAction: () => new Promise(() => {}),
+  removeTenderFileAction: () => new Promise(() => {}),
+}));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: () => new Promise(() => {}),
   updateQuoteAction: () => new Promise(() => {}),

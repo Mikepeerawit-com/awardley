@@ -86,6 +86,17 @@ describe("a workbook", () => {
     expect(result).toMatchObject({ ok: true, leftOut: 1, lines: [{ productName: "Caps" }] });
   });
 
+  it("keeps the words of a row merged across the sheet, once", () => {
+    const data = heading + row(["Caps", 5, "box"]) + row(["", "", "", "Also 20 boxes of alcohol wipes"]);
+    const after = '<mergeCells><mergeCell ref="D3:F3"/></mergeCells>';
+
+    expect(readXlsx(workbook([{ data, after }]))).toMatchObject({
+      lines: [{ productName: "Caps" }],
+      leftOut: 0,
+      unreadRows: ["Also 20 boxes of alcohol wipes"],
+    });
+  });
+
   it("reads headings merged over two rows, and carries a merged request down", () => {
     const data = `
       <row r="1"><c r="A1" t="str"><v>List for the spring</v></c></row>

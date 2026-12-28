@@ -122,7 +122,11 @@ const budget = {
   // reaches the floor `TenderSections` draws at, and the bar's links share one row. One
   // row per Item is still the rate — a fifth Item costs this number two now, one to
   // source and one to hold.
-  tenderDetail: { en: 13, "zh-Hans": 13 },
+  //
+  // Thirteen became seventeen when a Tender got its files, and all four are that section:
+  // *Add files*, one row to open each of the fixture's two files, and *Remove* on the one
+  // this reader added. A file somebody else added costs one row and not two.
+  tenderDetail: { en: 17, "zh-Hans": 17 },
   sourcingScreen: { en: 10, "zh-Hans": 9 },
   quoteForm: { en: 2, "zh-Hans": 2 },
 } satisfies Record<string, Record<Locale, number>>;
@@ -133,11 +137,12 @@ describe(`the control-row budgets at ${phone.width}×${phone.height}`, () => {
    *
    * ADR-0020's screen: the comparison sheet and the Outcome panel are gone, and in their
    * place is a list of this reader's own work on each Item. What is left, on a Tender of
-   * four Items, is thirteen rows — the jump bar, the header's own control, the one Item
+   * four Items and two files, is seventeen rows — the jump bar, the header's own control, the one Item
    * the outstanding band still names for them, two image-count badges, one *Source this
    * item* per Item, and — since ADR-0033 put assignment on the Item — one *Take me off
    * this item* per Item in the Assignees section, which stopped being a fold when an
-   * Item nobody is sourcing became a fact this screen must state.
+   * Item nobody is sourcing became a fact this screen must state. The last four are the
+   * files: adding, opening each of two, and removing the reader's own.
    *
    * The fixture is the several-Item, several-Quote one #94 built, so the number is the
    * answer to a real Tender rather than to a Tender with one thing on it.

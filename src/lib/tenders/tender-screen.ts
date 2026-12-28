@@ -1,10 +1,18 @@
 import "server-only";
 
 import { getComparisonSheet, type ComparisonSheet } from "@/lib/comparison/sheet";
+import type { TenderFile } from "@/lib/files/files";
+import { listTenderFiles } from "@/lib/files/tender-files";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import { listReferenceImages, type ReferenceImage } from "@/lib/images/reference-images";
 import { listMembers, type Member } from "@/lib/org/members";
 import { getOrgSettings } from "@/lib/org/org";
+import { noPlan } from "@/lib/plan/plan";
+import { readPriceSheetItems } from "@/lib/price-sheet/items";
+import {
+  priceSheetSummary,
+  type PriceSheetSummary,
+} from "@/lib/price-sheet/price-sheet";
 import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 import { getTender, type Tender } from "@/lib/tenders/tenders";
@@ -19,6 +27,11 @@ type TenderScreenFacts = {
   referenceImages: ReferenceImage[];
   /** The ones nobody has said which Item they are of. Split here so the screen does not. */
   unassignedImages: ReferenceImage[];
+  /**
+   * The PDF, Excel and Word files on the Tender, for every reader alike: everybody in the
+   * organisation may open one. Null when they could not be read.
+   */
+  files: TenderFile[] | null;
   /**
    * The Items **this reader** holds and has neither Quoted nor recorded No Supplier
    * Found on.
@@ -79,6 +92,16 @@ export type TenderScreenData =
        * adds is what we pay and what we charge.
        */
       moneyLayer: boolean;
+      /**
+       * What the client's price sheet would say, for the step that downloads it. Null on a
+       * plan without the money layer, where there is no price to send anybody.
+       *
+       * From the read the file is made with, and not from `sheet`, so that what the Owner
+       * confirms is what the client gets. `"unreadable"` is that read failing.
+       * `"unknown"` is the plan that could not be read: the money stays off, as on a plan
+       * without it, but nobody may be told that there are no prices to wait for.
+       */
+      priceSheet: PriceSheetSummary | "unreadable" | "unknown" | null;
     })
   | (TenderScreenFacts & {
       screen: "sourcing";
@@ -163,13 +186,15 @@ export type OutstandingItem = { id: string; productName: string };
  * The caller's id arrives as an argument for that reason — the "outstanding for you" band
  * is per-viewer, and asking again in here would undo the arrangement above.
  *
- * **The viewer decides the shape, not the reads** (ADR-0020, #92). The same five queries
- * run for everybody; what changes is what is assembled out of them, and a non-Owner is
- * handed an object with no comparison sheet and no money in it. Reading the sheet and
- * then narrowing it looks wasteful and is the honest arrangement: an Assignee's own
- * Quotes, their own refusals and the "outstanding for you" band are all read out of it,
- * so the alternative is three narrower queries in place of one — more round trips on the
- * slowest screen in the app, to save none.
+ * **The viewer decides the shape, not the reads** (ADR-0020, #92). The same six queries
+ * run for everybody, and the price sheet's Items are the one read that does not: only the
+ * Owner on a plan with the money layer has a use for them, so that read waits for the
+ * Tender and the plan, beside the others and not after them. What changes is what is
+ * assembled out of them, and a non-Owner is handed an object with no comparison sheet and
+ * no money in it. Reading the sheet and then narrowing it looks wasteful and is the honest
+ * arrangement: an Assignee's own Quotes, their own refusals and the "outstanding for you"
+ * band are all read out of it, so the alternative is three narrower queries in place of
+ * one — more round trips on the slowest screen in the app, to save none.
  *
  * **Shaped here and enforced in the database** (ADR-0044). A reader's own session is not
  * shown a rival's Quote or any decision that is not theirs. This decides which screen they
@@ -184,12 +209,20 @@ export async function loadTenderScreen(
   callerId: string,
   store: SessionCookieStore,
 ): Promise<TenderScreenData> {
-  const [tender, members, settings, referenceImages, sheet] = await Promise.all([
-    getTender(tenderId, store),
+  const tenderRead = getTender(tenderId, store);
+  const settingsRead = getOrgSettings(store);
+  const [tender, members, settings, referenceImages, files, sheet, sheetItems] = await Promise.all([
+    tenderRead,
     listMembers(store),
-    getOrgSettings(store),
+    settingsRead,
     listReferenceImages(tenderId, store),
+    listTenderFiles(tenderId, callerId, store),
     getComparisonSheet(tenderId, store),
+    Promise.all([tenderRead, settingsRead]).then(([read, { plan }]) =>
+      ownsTender({ ownerUserId: read?.ownerUserId ?? null, callerId }) && plan.moneyLayer
+        ? readPriceSheetItems(tenderId, store)
+        : null,
+    ),
   ]);
 
   const facts = {
@@ -200,6 +233,7 @@ export async function loadTenderScreen(
     timezone: settings.timezone,
     referenceImages,
     unassignedImages: referenceImages.filter((image) => image.tenderItemId === null),
+    files,
     // A filter over data already in hand, not a sixth read. The sheet carries every
     // Quote's `sourcedByUserId` and every No Supplier Found record's `userId` because the
     // screen already draws both — so who owes what is a question the batch can already
@@ -228,6 +262,14 @@ export async function loadTenderScreen(
     screen: "comparison",
     moneyLayer,
     sheet: moneyLayer ? sheet : withoutMoney(sheet),
+    priceSheet:
+      settings.plan === noPlan
+        ? "unknown"
+        : !moneyLayer
+          ? null
+          : sheetItems === null
+            ? "unreadable"
+            : priceSheetSummary(sheetItems),
   };
 }
 

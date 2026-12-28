@@ -141,6 +141,40 @@
       "failed": "That could not be saved. Try again."
     }
   },
+  "files": {
+    "title": "Files",
+    "dropArea": "Drop or pick files",
+    "add": "Add files",
+    "adding": "Adding…",
+    "hint": "Drop or pick PDF, Excel or Word files, up to 20 MB each.",
+    "everyone": "Everyone in your company can open them.",
+    "uploading": "Uploading {done} of {total}…",
+    "count": "{count, plural, =1 {# file} other {# files}}",
+    "none": "No files yet.",
+    "unreadable": "The files could not be loaded. Refresh the page.",
+    "about": "{size} · {name} · {date}",
+    "remove": "Remove",
+    "removeNamed": "Remove {name}",
+    "removePrompt": "Remove {name}?",
+    "removeConfirm": "Remove it",
+    "removeCancel": "Keep it",
+    "removing": "Removing…",
+    "cannotOpen": "This file cannot be opened. Go back and refresh the page.",
+    "notUploaded": "{count, plural, =1 {# file did not finish uploading — try again.} other {# files did not finish uploading — try again.}}",
+    "error": {
+      "forbidden": "You are not signed in — sign in and try again.",
+      "not_found": "That tender or file is gone — refresh the page.",
+      "no_files": "Choose at least one file.",
+      "too_many": "Add up to 10 files at a time.",
+      "too_large": "Keep each file to 20 MB or less and try again.",
+      "empty": "Empty files cannot be added — choose another file.",
+      "wrong_type": "Choose PDF, Excel or Word files only and try again.",
+      "not_uploaded": "That did not finish uploading — try again.",
+      "not_yours": "Ask whoever added it or the tender's owner to remove it.",
+      "not_removed": "That could not be removed — try again.",
+      "failed": "That could not be saved — try again."
+    }
+  },
   "myWork": {
     "title": "My work",
     "description": "The items you still owe a price on. Enter a quote, or say you could not source it, and the row goes.",
@@ -376,7 +410,10 @@
       "empty": "The list is empty.",
       "needLook": "{count, plural, =1 {# line needs} other {# lines need}} a look",
       "ready": "All lines are ready.",
-      "leftOut": "{count, plural, =1 {# row} other {# rows}} left out: hidden, totals or notes.",
+      "leftOut": "{count, plural, =1 {# row} other {# rows}} left out: hidden, totals or repeated headings.",
+      "unreadRows": "{count, plural, =1 {# row was} other {# rows were}} not read. Check for items to add:",
+      "moreUnread": "Show {count, plural, =1 {# more row} other {# more rows}}",
+      "fullRow": "Show the full row",
       "unused": "Columns not used: {columns}",
       "change": "Change the list",
       "back": "Back to the items",
@@ -512,7 +549,8 @@
       "undecided": "{count, plural, =1 {# of {total} items still needs a quote selected} other {# of {total} items still need a quote selected}}",
       "undecidedRest": "They are open below; decided items are folded away.",
       "allDecided": "Every item has a selected quote.",
-      "allDecidedRest": "Ready to build the bid."
+      "allDecidedRest": "Ready to build the bid.",
+      "unpriced": "{count, plural, =1 {# item still has} other {# items still have}} no selling price."
     },
     "label": {
       "selectedQuote": "Selected quote",
@@ -613,6 +651,45 @@
       "not_owner": "Only the tender's owner can select a quote.",
       "not_found": "That quote is no longer on this item.",
       "failed": "Could not record the selection. Try again."
+    }
+  },
+  "priceSheet": {
+    "open": "Price sheet",
+    "close": "Close",
+    "priced": "{priced, plural, =1 {# of {total} items has a price} other {# of {total} items have a price}}",
+    "onePriced": "1 item has a price",
+    "nonePriced": "No item has a price yet. The totals will be 0.",
+    "allLeftOut": "Every item on this tender is not bid or cancelled. Nothing goes on the sheet.",
+    "unpriced": "{count, plural, =1 {# item stays} other {# items stay}} on the sheet with no price, and out of the totals.",
+    "leftOut": "{count, plural, =1 {# item is} other {# items are}} left out: not bid or cancelled.",
+    "alternatives": "{count, plural, =1 {# item is an alternative} other {# items are alternatives}}. The client will read:",
+    "offeredInstead": "Offered instead: {name}",
+    "showAll": "Show all {count, number}",
+    "unreadable": "Could not read the items. Reload the page.",
+    "vat": "VAT %",
+    "wrongVat": "Enter a number from 0 to 100, like 7 or 7.5.",
+    "download": "Download",
+    "starting": "Your download is starting.",
+    "cannotDownload": "This price sheet cannot be downloaded — go back and refresh the page.",
+    "file": {
+      "sheet": "Price sheet",
+      "client": "Client",
+      "reference": "Reference",
+      "date": "Date",
+      "currency": "Currency",
+      "number": "No.",
+      "name": "Item",
+      "specification": "Specification",
+      "offeredInstead": "Offered instead",
+      "materialCode": "Material code",
+      "clientRequestNumber": "Client request number",
+      "quantity": "Quantity",
+      "unit": "Unit",
+      "unitPrice": "Unit price before VAT",
+      "net": "Total before VAT",
+      "vat": "VAT {rate}%",
+      "gross": "Total with VAT",
+      "total": "Total"
     }
   },
   "money": {

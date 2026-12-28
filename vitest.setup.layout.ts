@@ -68,7 +68,7 @@ vi.mock("@/app/actions/theme", () => ({ switchTheme: async () => ({}) }));
 vi.mock("@/app/actions/tenders", () => ({
   createTenderAction: async () => ({}),
   updateTenderAction: async () => ({}),
-  addTenderItemAction: async () => ({}),
+  addTenderItemsAction: async () => ({}),
   updateTenderItemAction: async () => ({}),
   removeTenderItemAction: async () => ({}),
   addAssigneeAction: async () => ({}),

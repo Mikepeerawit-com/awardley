@@ -31,7 +31,11 @@ export async function inviteAction(
 
   if (!email || !name) return { status: "incomplete" };
 
-  const result = await invite({ email, name }, await cookies());
+  const result = await invite(
+    { email, name },
+    await cookies(),
+    runInstantFromHeaders(await headers()),
+  );
 
   if (!result.ok) return { status: result.reason };
 

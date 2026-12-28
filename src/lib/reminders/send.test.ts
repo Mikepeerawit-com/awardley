@@ -595,6 +595,27 @@ describe("rule 5: a non-zero errcode is not a send", () => {
 });
 
 describe("who a reminder @s", () => {
+  it("is the one Assignee who owes an answer, on the last of 500 Items", async () => {
+    const { id, itemIds } = await aTender({
+      internalQuoteDeadline: "2026-08-11",
+      clientSubmissionDeadline: "2026-08-20",
+      items: Array.from({ length: 500 }, (_unused, index) => `Example cap ${index}`),
+    });
+
+    await service
+      .from("tender_item_assignees")
+      .insert({ tender_item_id: itemIds[499], user_id: anong.id, org_id: orgId });
+
+    const robot = recordingRobot();
+
+    await sendDailyPosts(runInstant, { robot, email: recordingEmail() });
+
+    const reference = await referenceOf(id);
+    const message = mine(robot).find((sent) => sent.payload.text.content.includes(reference));
+
+    expect(message?.payload.text.mentioned_list).toEqual([anong.wecom]);
+  });
+
   it("mentions only Assignees who have entered no Quotes at all", async () => {
     // A reminder that pings the person who already rang round teaches the whole group to
     // mute the robot inside a month.
@@ -1147,6 +1168,71 @@ describe("the decision chase", () => {
     await sendDailyPosts(runInstant, { robot, email: recordingEmail() });
 
     expect(reminderFor(robot, await referenceOf(tender.id))).toBe("");
+  });
+});
+
+describe("which Org a run reads for", () => {
+  it("states the Org on every read, and on the write that settles a reminder", async () => {
+    // The service role is not bound by RLS. The foreign keys refuse a row that would show
+    // the difference (#226), so what is left to observe is the question itself, on the wire.
+    await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+
+    const asked: URL[] = [];
+    const patched: URL[] = [];
+    const realFetch = globalThis.fetch;
+
+    vi.stubGlobal("fetch", ((...args: Parameters<typeof fetch>) => {
+      const [input, init] = args;
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+
+      const url = new URL(input instanceof Request ? input.url : String(input));
+
+      if (method === "GET") asked.push(url);
+      if (method === "PATCH") patched.push(url);
+
+      return realFetch(...args);
+    }) as typeof fetch);
+
+    try {
+      await sendDailyPosts(runInstant, { robot: recordingRobot(), email: recordingEmail() });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    const readsOf = (table: string) =>
+      asked.filter((url) => url.pathname.endsWith(`/rest/v1/${table}`));
+
+    // By id, which is the reminders' read; the Digest asks for a whole Org's open Tenders.
+    const tenderReads = readsOf("tenders").filter((url) => url.searchParams.has("id"));
+    const digestReads = readsOf("tenders").filter((url) => !url.searchParams.has("id"));
+
+    expect(tenderReads.map((url) => url.searchParams.get("org_id"))).toContain(`eq.${orgId}`);
+    expect(digestReads.map((url) => url.searchParams.get("org_id"))).toContain(`eq.${orgId}`);
+
+    for (const url of [...tenderReads, ...digestReads]) {
+      expect(url.searchParams.get("org_id")).toMatch(/^eq\./);
+      expect(url.searchParams.get("items.org_id")).toBe(url.searchParams.get("org_id"));
+    }
+
+    for (const table of [
+      "reminders",
+      "reminder_deliveries",
+      "tender_item_assignees",
+      "quotes",
+      "no_supplier_found",
+    ]) {
+      const orgs = readsOf(table).map((url) => url.searchParams.get("org_id"));
+
+      expect(orgs, table).toContain(`eq.${orgId}`);
+      expect(orgs, table).not.toContain(null);
+    }
+
+    const settledIn = patched
+      .filter((url) => url.pathname.endsWith("/rest/v1/reminders"))
+      .map((url) => url.searchParams.get("org_id"));
+
+    expect(settledIn).toContain(`eq.${orgId}`);
+    expect(settledIn).not.toContain(null);
   });
 });
 

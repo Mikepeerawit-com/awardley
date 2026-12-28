@@ -1,5 +1,6 @@
 import "server-only";
 
+import { inBatches } from "@/lib/batches";
 import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
 import { appLinks } from "@/lib/app-links";
 import { daysBetween, todayIn } from "@/lib/calendar-date";
@@ -248,7 +249,7 @@ async function sendOrgPosts(
   };
   const { batches, settled } = await reminderBatches(org.id, due, today);
 
-  await settle(settled, at, report);
+  await settle(org.id, settled, at, report);
 
   // Which channels this org has, resolved before the sends rather than after them: an
   // org with no robot is no longer passed over — email is the floor — but which rows
@@ -264,6 +265,7 @@ async function sendOrgPosts(
   // partial morning (email out, robot refused) is exactly the state that must not be
   // re-sent when the other transport retries.
   const delivered = await deliveriesFor(
+    org.id,
     batches.flatMap((batch) => batch.live.map((row) => row.id)),
   );
   const doneBefore = (batch: TenderBatch, channel: Channel) =>
@@ -461,6 +463,7 @@ async function sendOrgPosts(
   );
 
   await settle(
+    org.id,
     finished.flatMap((batch) => batch.live.map((row) => row.id)),
     at,
     report,
@@ -540,6 +543,7 @@ function reminderEmailsFor(
 
 /** Which channels have already succeeded, per still-owed reminder row. */
 async function deliveriesFor(
+  orgId: string,
   reminderIds: string[],
 ): Promise<Map<string, Set<Channel>>> {
   if (reminderIds.length === 0) return new Map();
@@ -547,6 +551,7 @@ async function deliveriesFor(
   const { data } = await createServiceClient()
     .from("reminder_deliveries")
     .select("reminder_id, channel")
+    .eq("org_id", orgId)
     .in("reminder_id", reminderIds)
     .overrideTypes<{ reminder_id: string; channel: Channel }[], { merge: false }>();
 
@@ -608,8 +613,8 @@ async function reminderBatches(
   if (due.length === 0) return { batches: [], settled: [] };
 
   const tenderIds = [...new Set(due.map((row) => row.tender_id))];
-  const tenders = await tendersById(tenderIds);
-  const sourcing = await loadSourcing(tenders);
+  const tenders = await tendersById(orgId, tenderIds);
+  const sourcing = await loadSourcing(orgId, tenders);
   const userids = await wecomUserids(orgId, tenders, sourcing);
 
   const settled: string[] = [];
@@ -1043,12 +1048,18 @@ function deadlines(tender: TenderRow): Deadlines {
  * deadline — but it is a real outcome, so it is counted as `retrying` rather than
  * quietly dropped from both totals.
  */
-async function settle(ids: string[], at: Date, report: OrgReport): Promise<void> {
+async function settle(
+  orgId: string,
+  ids: string[],
+  at: Date,
+  report: OrgReport,
+): Promise<void> {
   if (ids.length === 0) return;
 
   const { error } = await createServiceClient()
     .from("reminders")
     .update({ sent: true, sent_at: at.toISOString() })
+    .eq("org_id", orgId)
     .in("id", ids);
 
   if (error === null) {
@@ -1066,7 +1077,17 @@ async function writeNotifications(rows: NotificationRow[]): Promise<void> {
   await createServiceClient().from("notifications").insert(rows);
 }
 
-async function tendersById(ids: string[]): Promise<Map<string, TenderRow>> {
+/**
+ * The Tenders behind this Org's owed rows, with their Items.
+ *
+ * Both halves state the Org. The service role is not bound by RLS, and the Items arrive
+ * by their Tender alone, so without it the read would rest on the foreign keys agreeing
+ * (#226). They do now; this says out loud what it is relying on.
+ */
+async function tendersById(
+  orgId: string,
+  ids: string[],
+): Promise<Map<string, TenderRow>> {
   const { data } = await createServiceClient()
     .from("tenders")
     .select(
@@ -1075,6 +1096,8 @@ async function tendersById(ids: string[]): Promise<Map<string, TenderRow>> {
         "owner_user_id, items:tender_items(id, outcome, product_name)",
     )
     .in("id", ids)
+    .eq("org_id", orgId)
+    .eq("items.org_id", orgId)
     .overrideTypes<TenderRow[], { merge: false }>();
 
   return new Map((data ?? []).map((tender) => [tender.id, tender]));
@@ -1095,35 +1118,44 @@ type Sourcing = {
  * still owes — are asked of these maps by the rules above, against the Items each person
  * holds.
  */
-async function loadSourcing(tenders: Map<string, TenderRow>): Promise<Sourcing> {
+async function loadSourcing(
+  orgId: string,
+  tenders: Map<string, TenderRow>,
+): Promise<Sourcing> {
   const service = createServiceClient();
   const itemIds = [...tenders.values()].flatMap((tender) =>
     tender.items.map((item) => item.id),
   );
 
-  // `.in()` on an empty list is a query with no answer worth asking for, and PostgREST
-  // rejects it outright rather than returning nothing.
-  const overItems = <T>(query: () => PromiseLike<{ data: T[] | null }>) =>
-    itemIds.length === 0 ? Promise.resolve({ data: [] as T[] }) : query();
+  // In batches, so no Items is no query: PostgREST rejects an empty `.in()` outright, and
+  // refuses one naming a whole organisation's Items — which would read as nobody to remind.
+  const overItems = async <T>(
+    query: (batch: string[]) => PromiseLike<{ data: T[] | null }>,
+  ) => ({
+    data: await inBatches(itemIds, async (batch) => (await query(batch)).data ?? []),
+  });
 
   const [assigneeRows, quoteRows, refusalRows] = await Promise.all([
-    overItems<{ tender_item_id: string; user_id: string }>(() =>
+    overItems<{ tender_item_id: string; user_id: string }>((batch) =>
       service
         .from("tender_item_assignees")
         .select("tender_item_id, user_id")
-        .in("tender_item_id", itemIds),
+        .eq("org_id", orgId)
+        .in("tender_item_id", batch),
     ),
-    overItems<{ tender_item_id: string; created_by_user_id: string }>(() =>
+    overItems<{ tender_item_id: string; created_by_user_id: string }>((batch) =>
       service
         .from("quotes")
         .select("tender_item_id, created_by_user_id")
-        .in("tender_item_id", itemIds),
+        .eq("org_id", orgId)
+        .in("tender_item_id", batch),
     ),
-    overItems<{ tender_item_id: string; user_id: string }>(() =>
+    overItems<{ tender_item_id: string; user_id: string }>((batch) =>
       service
         .from("no_supplier_found")
         .select("tender_item_id, user_id")
-        .in("tender_item_id", itemIds),
+        .eq("org_id", orgId)
+        .in("tender_item_id", batch),
     ),
   ]);
 

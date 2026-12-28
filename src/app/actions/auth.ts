@@ -1,10 +1,16 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { isLocale } from "@/i18n/config";
 import { setLocale } from "@/i18n/locale";
+import {
+  beginAttempt,
+  normaliseEmail,
+  releaseAttempt,
+  visitorAddress,
+} from "@/lib/auth/attempt-limit";
 import { setPassword, type SetPasswordError } from "@/lib/auth/password";
 import { currentUser, signIn, signOut, type LoginError } from "@/lib/auth/session";
 import { chooseLocale } from "@/lib/auth/preferences";
@@ -40,8 +46,25 @@ export async function signInAction(
     return { error: "incomplete", email: typed };
   }
 
+  const attempt = await beginAttempt({
+    email,
+    visitorAddress: visitorAddress(await headers()),
+  });
+
+  // Refused before the password is looked at, so a right one and a wrong one, and an
+  // account that exists and one that does not, all get the same answer.
+  if (!attempt.allowed) {
+    return { error: "blocked", email: typed };
+  }
+
   const store = await cookies();
-  const result = await signIn({ email, password }, store);
+  const result = await signIn({ email: normaliseEmail(email), password }, store);
+
+  // Only a wrong password uses up a try. `disabled` means the password was right, and
+  // `unavailable` that nothing judged it. Released here because `redirect()` below throws.
+  if (result.ok || result.reason === "disabled" || result.unavailable) {
+    await releaseAttempt(attempt.id);
+  }
 
   if (!result.ok) {
     return { error: result.reason, email: typed };

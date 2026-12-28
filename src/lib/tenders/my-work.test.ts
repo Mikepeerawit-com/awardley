@@ -223,6 +223,20 @@ afterAll(async () => {
 });
 
 describe("listMyWork", () => {
+  it("lists 500 Items somebody holds, less the one they answered", async () => {
+    const { itemIds } = await aTender({
+      items: Array.from({ length: 500 }, (_unused, index) => anItem(`Example cap ${index}`)),
+      assignees: [],
+    });
+
+    await service
+      .from("tender_item_assignees")
+      .insert(itemIds.map((id) => ({ tender_item_id: id, user_id: nok.id, org_id: orgId })));
+    await aQuote(itemIds[499], nok);
+
+    expect(await myItemIds()).toEqual(itemIds.slice(0, 499));
+  });
+
   it("carries what a row shows: the Item, its client, its reference and its deadline", async () => {
     const { id, itemIds } = await aTender({
       internalQuoteDeadline: "2026-08-12",

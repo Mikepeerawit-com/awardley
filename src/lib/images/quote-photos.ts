@@ -1,5 +1,6 @@
 import "server-only";
 
+import { idsPerRequest, inBatches } from "@/lib/batches";
 import { currentUser } from "@/lib/auth/session";
 import type {
   ImageResult,
@@ -182,6 +183,10 @@ export async function listQuotePhotosByQuote(
   quoteIds: string[],
   store: SessionCookieStore,
 ): Promise<Map<string, QuotePhoto[]>> {
+  if (quoteIds.length > idsPerRequest) {
+    return new Map(await inBatches(quoteIds, (batch) => listQuotePhotosByQuote(batch, store)));
+  }
+
   const byQuote = new Map<string, QuotePhoto[]>();
 
   if (quoteIds.length === 0) return byQuote;

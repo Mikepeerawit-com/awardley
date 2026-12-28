@@ -189,8 +189,8 @@ export type DailyDigest = {
  * does. A team with nothing open is not losing track of anything.
  *
  * Read through the **service** client, scoped by `org_id`. The cron has no session, so
- * RLS is not the boundary here — that filter is, and it is what stops one org's Tenders
- * being listed in another's group.
+ * RLS is not the boundary here — that filter is, on the Tenders and on their Items alike,
+ * and it is what stops one org's Tenders being listed in another's group.
  */
 export async function digestFor(
   orgId: string,
@@ -204,6 +204,7 @@ export async function digestFor(
         "items:tender_items(outcome)",
     )
     .eq("org_id", orgId)
+    .eq("items.org_id", orgId)
     .overrideTypes<TenderRow[], { merge: false }>();
 
   const lines = digestLines((data ?? []).map(fromRow), today);

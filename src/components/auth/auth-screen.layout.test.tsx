@@ -12,6 +12,7 @@ import { column, desk, expectNoSidewaysScroll, phone } from "@/test/layout";
 
 import { AuthScreen } from "./auth-screen";
 import { LoginForm } from "./login-form";
+import { SignupConfirmForm } from "./signup-confirm-form";
 
 /**
  * **The signed-out screens stay a narrow centred column, at every width** (ADR-0021, #97).
@@ -37,6 +38,7 @@ import { LoginForm } from "./login-form";
  * letter, so a shorter Chinese string is not automatically a narrower control.
  */
 vi.mock("@/app/actions/auth", () => ({ signInAction: async () => ({}) }));
+vi.mock("@/app/actions/signup", () => ({ confirmSignUpAction: async () => ({}) }));
 vi.mock("@/app/actions/locale", () => ({ switchLocale: async () => ({}) }));
 
 /**
@@ -96,6 +98,27 @@ describe("a signed-out screen", () => {
       expectNoSidewaysScroll();
     },
   );
+
+  // What it shows was typed by somebody, at any length and with no space in it.
+  it.each(locales)("wraps a long name on the signup link's page: in %s", async (locale, m) => {
+    await page.viewport(phone.width, phone.height);
+
+    const long = "Unbroken".repeat(20);
+
+    render(
+      <NextIntlClientProvider locale={locale} messages={m} timeZone="Asia/Bangkok">
+        <AuthScreen title={m.signup.confirm.title}>
+          <SignupConfirmForm
+            token="token"
+            details={{ organisation: long, name: long, reportingCurrency: "SGD" }}
+          />
+        </AuthScreen>
+      </NextIntlClientProvider>,
+    );
+
+    expect(column().getBoundingClientRect().width).toBe(phone.width - 48);
+    expectNoSidewaysScroll();
+  });
 });
 
 function renderLogin(locale: string, m: typeof en) {

@@ -462,6 +462,21 @@ Nothing checks WeCom membership automatically, so this is a step somebody has to
 on the day. Clearing their WeCom userid is not a substitute: it stops the @mentions and
 leaves the account able to sign in.
 
+### 8. The password minimum on the hosted project
+
+**Set the hosted project's minimum password length to 8.** `supabase/config.toml` sets it
+for the local stack only, and neither a deploy nor `supabase db push` carries it across.
+The app's own forms ask for 8 as well, so the two should always say the same number.
+
+1. In the Supabase dashboard: **Authentication → Sign In / Providers → Email**.
+2. Set **Minimum password length** to `8`. Leave the other settings as they are.
+3. **Save**.
+
+To check it, reload the page and open **Email** again: the field must still read `8`. This
+is a human step — `/api/health` does not see this setting, and no deploy will fail without
+it. If the number ever changes, change it here, in the forms, in `supabase/config.toml`
+and in the dashboard together.
+
 ## Before launch
 
 Five checks need a real phone and cannot be run from CI: density and 44px tap targets at

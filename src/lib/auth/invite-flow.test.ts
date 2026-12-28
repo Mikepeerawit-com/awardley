@@ -104,7 +104,11 @@ describe("invitation, end to end", () => {
     const adminStore = memoryCookieStore();
     await signIn({ email: admin.email, password: adminPassword }, adminStore);
 
-    const invited = await invite({ email: invitee.email, name: "Nok" }, adminStore);
+    const invited = await invite(
+      { email: invitee.email, name: "Nok" },
+      adminStore,
+      new Date("2026-12-27T09:00:00Z"),
+    );
 
     if (!invited.ok) throw new Error(`invite failed: ${invited.reason}`);
 

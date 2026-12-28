@@ -713,6 +713,27 @@ export function otherQuotesOutcomeEmail({
 }
 
 /**
+ * The link that finishes Signing Up (#227), in the language the form was read in.
+ *
+ * It takes nothing the person typed, not even their name: the address is unproven until
+ * the link is followed, and the form must not be a way to send a stranger your words.
+ */
+export function signupEmail({
+  locale,
+  link,
+}: {
+  locale: Locale;
+  link: string;
+}): EmailContent {
+  const t = emailText(locale);
+
+  return {
+    subject: t("signup.subject"),
+    text: [t("signup.body"), ...linkLine(link)].join("\n"),
+  };
+}
+
+/**
  * The subject both outcome emails share — not exported, so the guard does not count it
  * as a builder, and so the two that are exported cannot drift into naming the same Item
  * differently. {@link outcomeHead}'s twin.

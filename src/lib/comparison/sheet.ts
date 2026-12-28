@@ -3,13 +3,16 @@ import "server-only";
 import { currentUser } from "@/lib/auth/session";
 import { prefillLandedCost } from "@/lib/comparison/pricing";
 import { listQuotePhotosByQuote, type QuotePhoto } from "@/lib/images/quote-photos";
+import { decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
 import {
   listItemSourcing,
   listQuotesByItem,
   type ItemSourcing,
   type Quote,
 } from "@/lib/quotes/quotes";
+import { standingDecision } from "@/lib/quotes/standing-decision";
 import { getOrgSettings } from "@/lib/org/org";
+import { everyRow } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -19,8 +22,8 @@ import {
  * The comparison working sheet's read, and the one decision it records.
  *
  * The whole Tender on one page: every Item, every competing Quote against it, and every
- * Quote's photos — assembled in a fixed seven queries however many Items and Quotes there
- * are, because eight competing Quotes on each of four Items is what ADR-0004's
+ * Quote's photos — assembled in nine kinds of query, each asked again only for every
+ * hundred ids or thousand rows, because eight competing Quotes on each of four Items is what ADR-0004's
  * compete-not-divide model makes an ordinary Tender, and a per-Item read would be dozens
  * of round trips to draw one screen.
  *
@@ -36,7 +39,10 @@ export type SheetItem = {
   description: string | null;
   quantity: number;
   unit: string;
-  /** Null means the Item still needs a decision, which is what opens it expanded. */
+  /**
+   * Null means the Item still needs a decision, which is what opens it expanded. That is the
+   * Owner's reading: anybody else is told only of their own Quote, and is told no money.
+   */
   selectedQuoteId: string | null;
   /**
    * The Tender's Reporting Currency, per unit. Hand-entered and never converted, so it is
@@ -109,9 +115,7 @@ export type PricingProblem = (typeof pricingProblems)[number];
 
 export type PricingResult = { ok: true } | { ok: false; reason: PricingProblem };
 
-const itemColumns =
-  "id, product_name, description, quantity, unit, selected_quote_id, " +
-  "landed_cost_per_unit, landed_cost_confirmed_at, selling_price_per_unit";
+const itemColumns = "id, product_name, description, quantity, unit";
 
 /** The whole Tender, ready to rank. */
 export async function getComparisonSheet(
@@ -119,30 +123,40 @@ export async function getComparisonSheet(
   store: SessionCookieStore,
 ): Promise<ComparisonSheet> {
   const supabase = createSessionClient(store);
-  const { data } = await supabase
-    .from("tender_items")
-    .select(itemColumns)
-    .eq("tender_id", tenderId)
-    // `(ordinal, id)`, as every read of a Tender's Items sorts: the order somebody typed
-    // them in is a stored fact, and ties are possible because two concurrent adds can read
-    // the same max, so `ordinal` alone is not an order.
-    .order("ordinal")
-    .order("id")
-    .overrideTypes<SheetItemDbRow[], { merge: false }>();
+  const rows = await everyRow<SheetItemDbRow>((from, to) =>
+    supabase
+      .from("tender_items")
+      .select(itemColumns)
+      .eq("tender_id", tenderId)
+      // `(ordinal, id)`, as every read of a Tender's Items sorts: the order somebody typed
+      // them in is a stored fact, and ties are possible because two concurrent adds can read
+      // the same max, so `ordinal` alone is not an order.
+      .order("ordinal")
+      .order("id")
+      .range(from, to)
+      .overrideTypes<SheetItemDbRow[], { merge: false }>(),
+  ).catch((failure: Error) => {
+    // A mistyped address is no Tender rather than a failure, and the page says not found.
+    if ((failure.cause as { code?: string } | undefined)?.code === "22P02") return [];
 
-  const itemIds = (data ?? []).map((row) => row.id);
+    throw failure;
+  });
+
+  const itemIds = rows.map((row) => row.id);
   // Independent of each other, so they go together rather than one after the other. The
   // Tender's own row joins them rather than riding on the Item select above: a Tender with
   // no Items still has a Reporting Currency, and an embed would have handed back nothing
   // for exactly the Tender whose sheet is about to be drawn empty.
-  const [tender, quotes, sourcing] = await Promise.all([
+  const [tender, quotes, sourcing, decisions] = await Promise.all([
     supabase
       .from("tenders")
       .select("reporting_currency")
       .eq("id", tenderId)
       .maybeSingle(),
-    listQuotesByItem(itemIds, store),
-    listItemSourcing(tenderId, store),
+    listQuotesByItem({ tenderId, itemIds }, store),
+    // Neither is asked of a Tender with no Items, which is what a mistyped address reads as.
+    itemIds.length === 0 ? null : listItemSourcing(tenderId, store),
+    itemIds.length === 0 ? null : decisionsOn(tenderId, store),
   ]);
   // Signed URLs, minted on this render and good for the hour — the same reason this page
   // cannot be cached beyond the request that drew it.
@@ -151,7 +165,7 @@ export async function getComparisonSheet(
     store,
   );
 
-  const items = (data ?? []).map((row) => ({
+  const items = rows.map((row) => ({
     id: row.id,
     productName: row.product_name,
     description: row.description,
@@ -159,12 +173,9 @@ export async function getComparisonSheet(
     // hold, and nullable ones cross as null. Narrowing here keeps it out of every caller.
     quantity: Number(row.quantity),
     unit: row.unit,
-    selectedQuoteId: row.selected_quote_id,
-    landedCostPerUnit: asNumber(row.landed_cost_per_unit),
-    landedCostConfirmedAt: row.landed_cost_confirmed_at,
-    sellingPricePerUnit: asNumber(row.selling_price_per_unit),
+    ...decided(decisions?.get(row.id)),
     quotes: quotes.get(row.id) ?? [],
-    sourcing: sourcing.get(row.id) ?? { quoteCount: 0, noSupplierFound: [] },
+    sourcing: sourcing?.get(row.id) ?? { quoteCount: 0, noSupplierFound: [] },
   }));
 
   return { items, photos, reportingCurrency: tender.data?.reporting_currency ?? null };
@@ -200,7 +211,7 @@ export async function selectQuote(
   const supabase = createSessionClient(store);
   const { data: item } = await supabase
     .from("tender_items")
-    .select("selected_quote_id, unit, landed_cost_confirmed_at")
+    .select("tender_id, org_id, unit")
     .eq("id", tenderItemId)
     .maybeSingle();
 
@@ -208,14 +219,25 @@ export async function selectQuote(
   // answer is the right one to give.
   if (!item) return { ok: false, reason: "not_found" };
 
-  const selection = item.selected_quote_id === quoteId ? null : quoteId;
+  const { data: decision, error: unread } = await standingDecision({
+    tenderItemId,
+    tenderId: item.tender_id,
+    orgId: item.org_id,
+  });
+
+  // Refused rather than guessed at: read as undecided, it would put a pre-fill over a
+  // Landed Cost somebody typed.
+  if (unread !== null) return { ok: false, reason: "failed" };
+  if (decision === null) return { ok: false, reason: "not_found" };
+
+  const selection = decision.selected_quote_id === quoteId ? null : quoteId;
   // The frozen converted price of the Quote being selected — never re-marked to today's rate,
   // so the cost pre-filled here is the one the ranking was drawn from. A Quote on another
   // Item is readable through RLS and is refused below by the composite foreign key, which
   // rolls this pre-fill back with the selection that asked for it.
   const quote = selection === null ? null : await readQuoteForPrefill(selection, store);
   const prefill = prefillLandedCost(
-    { unit: item.unit, landedCostConfirmedAt: item.landed_cost_confirmed_at },
+    { unit: item.unit, landedCostConfirmedAt: decision.landed_cost_confirmed_at },
     quote,
   );
 
@@ -394,11 +416,17 @@ type SheetItemDbRow = {
   description: string | null;
   quantity: number;
   unit: string;
-  selected_quote_id: string | null;
-  landed_cost_per_unit: number | null;
-  landed_cost_confirmed_at: string | null;
-  selling_price_per_unit: number | null;
 };
+
+/** What was decided on an Item, or the same four facts undecided when there is no row. */
+function decided(decision: ItemDecision | undefined) {
+  return {
+    selectedQuoteId: decision?.selected_quote_id ?? null,
+    landedCostPerUnit: asNumber(decision?.landed_cost_per_unit ?? null),
+    landedCostConfirmedAt: decision?.landed_cost_confirmed_at ?? null,
+    sellingPricePerUnit: asNumber(decision?.selling_price_per_unit ?? null),
+  };
+}
 
 function asNumber(value: number | null): number | null {
   return value === null ? null : Number(value);

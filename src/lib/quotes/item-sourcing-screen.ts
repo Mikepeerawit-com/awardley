@@ -206,17 +206,17 @@ export async function loadItemSourcingScreen(
 ): Promise<ItemSourcingScreenData> {
   const [everyQuote, sourcing, referenceImages, settings, members, selected, photoCount] =
     await Promise.all([
-      listQuotes(tenderItemId, store),
+      listQuotes(tenderItemId, store, tenderId),
       listItemSourcing(tenderId, store),
       listReferenceImages(tenderId, store),
       getOrgSettings(store),
       // In the batch rather than after it: when it is wanted it starts with the others, and
       // when it is not there is no round trip to start.
       withMembers ? listMembers(store) : null,
-      selectedQuoteId(tenderItemId, store),
+      selectedQuoteId({ tenderId, tenderItemId }, store),
       // A seventh member of the batch rather than a second stage, because it depends on
       // nothing that comes back: the Item's id is the argument this function was called
-      // with. It is a `head: true` count, so it costs a round trip and carries no rows.
+      // with. The database counts, so it costs a round trip and carries no rows.
       countQuotePhotosOnItem(tenderItemId, store),
     ]);
 

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { inBatches } from "@/lib/batches";
+import { inBatches } from "@/lib/supabase/in-batches";
 import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
 import { appLinks } from "@/lib/app-links";
 import { daysBetween, todayIn } from "@/lib/calendar-date";

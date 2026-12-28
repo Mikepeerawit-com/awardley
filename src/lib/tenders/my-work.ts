@@ -1,12 +1,12 @@
 import "server-only";
 
-import { inBatches } from "@/lib/batches";
 import { currentUser } from "@/lib/auth/session";
 import { answeredBy } from "@/lib/quotes/quotes";
 import {
   sourcingDeadlineStatus,
   type SourcingDeadlineStatus,
 } from "@/lib/tenders/progress";
+import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -81,7 +81,7 @@ export type MyWorkRow = {
  * worklist has to tell apart do not exist on this screen. An empty My work means one
  * thing — this reader owes nobody a price — and it says so in one sentence.
  *
- * Three round trips however many Items there are: the Items this reader is assigned,
+ * Three stages however many Items there are: the Items this reader is assigned,
  * those Items themselves, and then — in one `answeredBy`, which issues its two queries
  * together — which of them they have already answered for. That last question is the
  * whole of "per reader" and the reason this cannot be assembled from the worklist's
@@ -101,27 +101,31 @@ export async function listMyWork(
   if (!caller) return [];
 
   const supabase = createSessionClient(store);
-  const { data: assigned } = await supabase
-    .from("tender_item_assignees")
-    .select("tender_item_id")
-    .eq("user_id", caller.id);
+  const assigned = await everyRow<{ tender_item_id: string }>((from, to) =>
+    supabase
+      .from("tender_item_assignees")
+      .select("tender_item_id")
+      .eq("user_id", caller.id)
+      .order("tender_item_id")
+      .range(from, to),
+  );
 
-  const itemIds = (assigned ?? []).map((row) => row.tender_item_id);
+  const itemIds = assigned.map((row) => row.tender_item_id);
 
   if (itemIds.length === 0) return [];
 
-  const items = await inBatches(itemIds, async (batch) => {
-    const { data } = await supabase
+  const items = await everyRowAbout<MyWorkDbRow>(itemIds, (ids, from, to) =>
+    supabase
       .from("tender_items")
       .select(
         "id, product_name, ordinal, outcome, " +
           "tender:tenders!inner(id, reference, client_name, internal_quote_deadline, submitted_at)",
       )
-      .in("id", batch)
-      .overrideTypes<MyWorkDbRow[], { merge: false }>();
-
-    return data ?? [];
-  });
+      .in("id", ids)
+      .order("id")
+      .range(from, to)
+      .overrideTypes<MyWorkDbRow[], { merge: false }>(),
+  );
 
   // An Item that is decided, or that sits on a Tender already bid, is not work anybody
   // can do. Dropped before the reader's own answers are looked up rather than after, so

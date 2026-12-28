@@ -1,11 +1,11 @@
 import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
-import { idsPerRequest, inBatches } from "@/lib/batches";
 import { isCalendarDate } from "@/lib/calendar-date";
 import { isConvertibleCurrency } from "@/lib/fx/currencies";
 import { freezeRate, type FrozenRate, type FxBoundary } from "@/lib/fx/rates";
 import { getOrgSettings } from "@/lib/org/org";
+import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -15,6 +15,9 @@ import {
 // the browser. Re-exported below so server-side callers keep reading it from the module
 // that owns Quotes.
 import { mayCorrectQuote, matchTypes, type MatchType } from "./quote-form";
+import { decisionOn, itemsWithQuotes, rulingsOn, type QuoteRuling } from "./decisions";
+import { findOrCreateSupplier } from "./suppliers";
+import { standingDecision, type ItemPlace } from "./standing-decision";
 
 /**
  * Recording what a supplier said, and recording that nobody would say anything.
@@ -188,7 +191,7 @@ const quoteColumns =
   "id, tender_item_id, unit_price, currency, quoted_unit, unit_price_reporting, " +
   "fx_rate_mid, fx_rate_applied, fx_rate_as_of, fx_rate_is_stale, lead_time_days, " +
   "match_type, alternative_product_name, detail_notes, quoted_at, created_by_user_id, " +
-  "ruled_out_by_user_id, ruled_out_at, ruled_out_note";
+  "supplier:suppliers(name), sourcedBy:users!quotes_created_by_user_id_fkey(name)";
 
 /**
  * Record one supplier's price for one Tender Item.
@@ -246,11 +249,7 @@ export async function createQuote(
   // built on it, so the alternative to refusing is a stored price nothing can convert.
   if (rate === null) return { ok: false, reason: "no_rate" };
 
-  const supplierId = await findOrCreateSupplier(
-    input.supplierName,
-    caller.orgId,
-    supabase,
-  );
+  const supplierId = await findOrCreateSupplier(input.supplierName, standing.orgId);
 
   if (supplierId === null) return { ok: false, reason: "failed" };
 
@@ -381,11 +380,7 @@ export async function updateQuote(
     if (rate === null) return { ok: false, reason: "no_rate" };
   }
 
-  const supplierId = await findOrCreateSupplier(
-    input.supplierName,
-    caller.orgId,
-    supabase,
-  );
+  const supplierId = await findOrCreateSupplier(input.supplierName, standing.quote.orgId);
 
   if (supplierId === null) return { ok: false, reason: "failed" };
 
@@ -410,7 +405,7 @@ export async function updateQuote(
     input.matchType !== standing.quote.match_type ||
     alternativeProductName !== standing.quote.alternative_product_name;
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("quotes")
     .update({
       supplier_id: supplierId,
@@ -442,9 +437,15 @@ export async function updateQuote(
             fx_rate_is_stale: rate.isStale,
           }),
     })
-    .eq("id", input.quoteId);
+    .eq("id", input.quoteId)
+    .select("id")
+    .maybeSingle();
 
-  return error === null ? { ok: true } : { ok: false, reason: "failed" };
+  if (error !== null) return { ok: false, reason: "failed" };
+
+  // No row and no error is a Quote deleted, or an organisation switched away from in another
+  // tab, since it was read. Nothing was saved, and saying otherwise would lose the correction.
+  return data ? { ok: true } : { ok: false, reason: "not_found" };
 }
 
 /**
@@ -486,13 +487,23 @@ export async function deleteQuote(
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
-  if (standing.quote.isSelected && !clearingSelection) {
-    return { ok: false, reason: "clears_selection" };
+  if (!clearingSelection) {
+    const reason = await selectionProblem(quoteId, standing.quote.place);
+
+    if (reason) return { ok: false, reason };
   }
 
-  const { error } = await supabase.from("quotes").delete().eq("id", quoteId);
+  const { data, error } = await supabase
+    .from("quotes")
+    .delete()
+    .eq("id", quoteId)
+    .select("id")
+    .maybeSingle();
 
-  return error === null ? { ok: true } : { ok: false, reason: "failed" };
+  if (error !== null) return { ok: false, reason: "failed" };
+
+  // As in `updateQuote`: no row is a Quote this did not delete.
+  return data ? { ok: true } : { ok: false, reason: "not_found" };
 }
 
 /**
@@ -562,8 +573,10 @@ export async function ruleOutQuote(
 
   if ("reason" in target) return { ok: false, reason: target.reason };
 
-  if (target.isSelected && !clearingSelection) {
-    return { ok: false, reason: "clears_selection" };
+  if (!clearingSelection) {
+    const reason = await selectionProblem(quoteId, target.place);
+
+    if (reason) return { ok: false, reason };
   }
 
   const { data, error } = await supabase
@@ -687,62 +700,76 @@ export async function clearNoSupplierFound(
  *
  * **Ruled-out Quotes are in it.** Every Quote is drawn somewhere — ADR-0030's finding is that
  * the Owner reads all of them — and which of them a ranking is computed over is the caller's
- * decision, not this read's (ADR-0032). Each one carries its own `ruledOut`.
+ * decision, not this read's (ADR-0032). Each one carries its own `ruledOut`, for the Owner,
+ * and null for anybody else.
+ *
+ * `tenderId` is the Item's own Tender, from a caller that has it: the rulings are then read
+ * beside the Quotes rather than after them.
  */
 export async function listQuotes(
   tenderItemId: string,
   store: SessionCookieStore,
+  tenderId?: string,
 ): Promise<Quote[]> {
-  const { data } = await createSessionClient(store)
-    .from("quotes")
-    .select(
-      `${quoteColumns}, supplier:suppliers(name), ` +
-        "sourcedBy:users!quotes_created_by_user_id_fkey(name)",
-    )
-    .eq("tender_item_id", tenderItemId)
-    .order("created_at")
-    .order("id")
-    .overrideTypes<QuoteDbRow[], { merge: false }>();
+  type Row = QuoteDbRow & { item: { tender_id: string } | null };
 
-  return (data ?? []).map(asQuote);
+  const supabase = createSessionClient(store);
+  const [rows, known] = await Promise.all([
+    everyRow<Row>((from, to) =>
+      supabase
+        .from("quotes")
+        .select(`${quoteColumns}, item:tender_items!quotes_tender_item_id_fkey(tender_id)`)
+        .eq("tender_item_id", tenderItemId)
+        .order("created_at")
+        .order("id")
+        .range(from, to)
+        .overrideTypes<Row[], { merge: false }>(),
+    ),
+    tenderId === undefined ? null : rulingsOn(tenderId, store),
+  ]);
+  const itsTender = rows[0]?.item?.tender_id;
+  const rulings = known ?? (itsTender ? await rulingsOn(itsTender, store) : null);
+
+  return rows.map((row) => asQuote(row, rulings?.get(row.id)));
 }
 
 /**
  * Every Quote on a set of Tender Items, keyed by Item.
  *
- * One query for a whole Tender's worth of Items rather than one per Item, and it takes
- * the ids rather than a Tender because its caller has already read them — the same shape,
- * and for the same reason, as `listQuotePhotosByQuote`.
+ * One query for every hundred Items rather than one per Item, and it takes
+ * the ids as well as the Tender because its caller has already read them — the same shape,
+ * and for the same reason, as `listQuotePhotosByQuote`. The Tender is what the rulings are
+ * asked by, beside the Quotes.
  *
  * Unranked here for the same reason `listQuotes` is — ordering is `@/lib/comparison`'s
  * job, and it is the only caller in a position to know that an Item carrying one Quote in
  * "box of 50" cannot be ranked at all.
  */
 export async function listQuotesByItem(
-  itemIds: string[],
+  { tenderId, itemIds }: { tenderId: string; itemIds: string[] },
   store: SessionCookieStore,
 ): Promise<Map<string, Quote[]>> {
-  if (itemIds.length > idsPerRequest) {
-    return new Map(await inBatches(itemIds, (batch) => listQuotesByItem(batch, store)));
-  }
-
   const byItem = new Map<string, Quote[]>();
 
   if (itemIds.length === 0) return byItem;
 
-  const { data } = await createSessionClient(store)
-    .from("quotes")
-    .select(
-      `${quoteColumns}, supplier:suppliers(name), ` +
-        "sourcedBy:users!quotes_created_by_user_id_fkey(name)",
-    )
-    .in("tender_item_id", itemIds)
-    .order("created_at")
-    .order("id")
-    .overrideTypes<QuoteDbRow[], { merge: false }>();
+  const supabase = createSessionClient(store);
+  const [rows, rulings] = await Promise.all([
+    everyRowAbout<QuoteDbRow>(itemIds, (ids, from, to) =>
+      supabase
+        .from("quotes")
+        .select(quoteColumns)
+        .in("tender_item_id", ids)
+        .order("created_at")
+        .order("id")
+        .range(from, to)
+        .overrideTypes<QuoteDbRow[], { merge: false }>(),
+    ),
+    rulingsOn(tenderId, store),
+  ]);
 
-  for (const row of data ?? []) {
-    const quote = asQuote(row);
+  for (const row of rows) {
+    const quote = asQuote(row, rulings.get(row.id));
 
     byItem.set(quote.tenderItemId, [...(byItem.get(quote.tenderItemId) ?? []), quote]);
   }
@@ -751,7 +778,7 @@ export async function listQuotesByItem(
 }
 
 /**
- * What is known about the sourcing of every Item on a Tender, in two queries.
+ * What is known about the sourcing of every Item on a Tender, however many there are.
  *
  * Returns an entry only for Items something is known about. An Item absent from the map
  * is **Not Yet Sourced** — the third state, and the only one that is overdue: nobody has
@@ -763,22 +790,18 @@ export async function listItemSourcing(
   store: SessionCookieStore,
 ): Promise<Map<string, ItemSourcing>> {
   const supabase = createSessionClient(store);
-  const { data: items } = await supabase
-    .from("tender_items")
-    .select("id")
-    .eq("tender_id", tenderId);
-
-  const itemIds = (items ?? []).map((item) => item.id);
-
-  return new Map(await inBatches(itemIds, (batch) => sourcingOf(batch, store)));
-}
-
-async function sourcingOf(
-  itemIds: string[],
-  store: SessionCookieStore,
-): Promise<Map<string, ItemSourcing>> {
-  const supabase = createSessionClient(store);
+  const items = await everyRow<{ id: string }>((from, to) =>
+    supabase
+      .from("tender_items")
+      .select("id")
+      .eq("tender_id", tenderId)
+      .order("id")
+      .range(from, to),
+  );
+  const itemIds = items.map((item) => item.id);
   const sourcing = new Map<string, ItemSourcing>();
+
+  if (itemIds.length === 0) return sourcing;
 
   const entry = (itemId: string): ItemSourcing => {
     const existing = sourcing.get(itemId) ?? { quoteCount: 0, noSupplierFound: [] };
@@ -788,25 +811,33 @@ async function sourcingOf(
     return existing;
   };
 
-  const { data: quotes } = await supabase
-    .from("quotes")
-    .select("tender_item_id")
-    .in("tender_item_id", itemIds);
+  const quotes = await everyRowAbout<{ tender_item_id: string }>(itemIds, (ids, from, to) =>
+    supabase
+      .from("quotes")
+      .select("tender_item_id")
+      .in("tender_item_id", ids)
+      .order("id")
+      .range(from, to),
+  );
 
-  for (const quote of quotes ?? []) entry(quote.tender_item_id).quoteCount += 1;
+  for (const quote of quotes) entry(quote.tender_item_id).quoteCount += 1;
 
-  const { data: refusals } = await supabase
-    .from("no_supplier_found")
-    .select("tender_item_id, user_id, note, created_at, user:users(name)")
-    .in("tender_item_id", itemIds)
-    // Oldest first, so the refusals read in the order they were entered. `no_supplier_found`
-    // has no `id`; `user_id` is the other half of its key, and it is what settles two
-    // colleagues who answered inside the same clock tick.
-    .order("created_at")
-    .order("user_id")
-    .overrideTypes<NoSupplierFoundDbRow[], { merge: false }>();
+  const refusals = await everyRowAbout<NoSupplierFoundDbRow>(itemIds, (ids, from, to) =>
+    supabase
+      .from("no_supplier_found")
+      .select("tender_item_id, user_id, note, created_at, user:users(name)")
+      .in("tender_item_id", ids)
+      // Oldest first, so the refusals read in the order they were entered. `no_supplier_found`
+      // has no `id`; `user_id` is the other half of its key, and it is what settles two
+      // colleagues who answered inside the same clock tick. The Item is the rest of the key.
+      .order("created_at")
+      .order("user_id")
+      .order("tender_item_id")
+      .range(from, to)
+      .overrideTypes<NoSupplierFoundDbRow[], { merge: false }>(),
+  );
 
-  for (const refusal of refusals ?? []) {
+  for (const refusal of refusals) {
     entry(refusal.tender_item_id).noSupplierFound.push({
       userId: refusal.user_id,
       name: refusal.user?.name ?? "",
@@ -826,24 +857,25 @@ async function sourcingOf(
  * is the single column A8 chose over a `quotes.is_selected` boolean, so that "one Selected
  * Quote per Item" is structural rather than a rule the app has to remember.
  *
+ * Null too when it is somebody else's Quote and the reader is not the Owner.
+ *
  * Named here rather than issued inline by the screen that wants it: every other read the
  * sourcing screen makes is a function in this module, and a raw table query in a loader is
  * how the next one comes to be written there too.
  */
 export async function selectedQuoteId(
-  tenderItemId: string,
+  item: { tenderId: string; tenderItemId: string },
   store: SessionCookieStore,
 ): Promise<string | null> {
-  const { data } = await createSessionClient(store)
-    .from("tender_items")
-    .select("selected_quote_id")
-    .eq("id", tenderItemId)
-    .maybeSingle();
+  const { data } = await decisionOn(item, createSessionClient(store));
 
   return data?.selected_quote_id ?? null;
 }
 
-/** How one Item's sourcing stands, counted rather than read. */
+/**
+ * How one Item's sourcing stands, counted rather than read. `quoteCount` is 1 for an Item
+ * that is Quoted however many Quotes it has: Progress only ever asks whether there is one.
+ */
 export type ItemSourcingCount = { quoteCount: number; noSupplierFoundCount: number };
 
 /**
@@ -863,10 +895,6 @@ export async function countItemSourcing(
   itemIds: string[],
   store: SessionCookieStore,
 ): Promise<Map<string, ItemSourcingCount>> {
-  if (itemIds.length > idsPerRequest) {
-    return new Map(await inBatches(itemIds, (batch) => countItemSourcing(batch, store)));
-  }
-
   const counts = new Map<string, ItemSourcingCount>();
 
   if (itemIds.length === 0) return counts;
@@ -881,17 +909,22 @@ export async function countItemSourcing(
   };
 
   // Independent of each other, so they go together rather than one after the other.
-  const [quotes, refusals] = await Promise.all([
-    supabase.from("quotes").select("tender_item_id").in("tender_item_id", itemIds),
-    supabase
-      .from("no_supplier_found")
-      .select("tender_item_id")
-      .in("tender_item_id", itemIds),
+  const [quoted, refusals] = await Promise.all([
+    itemsWithQuotes(itemIds, supabase),
+    everyRowAbout<{ tender_item_id: string }>(itemIds, (ids, from, to) =>
+      supabase
+        .from("no_supplier_found")
+        .select("tender_item_id")
+        .in("tender_item_id", ids)
+        .order("tender_item_id")
+        .order("user_id")
+        .range(from, to),
+    ),
   ]);
 
-  for (const quote of quotes.data ?? []) entry(quote.tender_item_id).quoteCount += 1;
+  for (const itemId of quoted) entry(itemId).quoteCount = 1;
 
-  for (const refusal of refusals.data ?? []) {
+  for (const refusal of refusals) {
     entry(refusal.tender_item_id).noSupplierFoundCount += 1;
   }
 
@@ -920,86 +953,33 @@ export async function answeredBy(
   userId: string,
   store: SessionCookieStore,
 ): Promise<Set<string>> {
-  if (itemIds.length > idsPerRequest) {
-    return new Set(await inBatches(itemIds, (batch) => answeredBy(batch, userId, store)));
-  }
-
   if (itemIds.length === 0) return new Set();
 
   const supabase = createSessionClient(store);
   // Independent of each other, so they go together rather than one after the other.
   const [quotes, refusals] = await Promise.all([
-    supabase
-      .from("quotes")
-      .select("tender_item_id")
-      .in("tender_item_id", itemIds)
-      .eq("created_by_user_id", userId),
-    supabase
-      .from("no_supplier_found")
-      .select("tender_item_id")
-      .in("tender_item_id", itemIds)
-      .eq("user_id", userId),
+    everyRowAbout<{ tender_item_id: string }>(itemIds, (ids, from, to) =>
+      supabase
+        .from("quotes")
+        .select("tender_item_id")
+        .in("tender_item_id", ids)
+        .eq("created_by_user_id", userId)
+        .order("id")
+        .range(from, to),
+    ),
+    everyRowAbout<{ tender_item_id: string }>(itemIds, (ids, from, to) =>
+      supabase
+        .from("no_supplier_found")
+        .select("tender_item_id")
+        .in("tender_item_id", ids)
+        .eq("user_id", userId)
+        // One person says it once an Item, so the Item alone settles the order.
+        .order("tender_item_id")
+        .range(from, to),
+    ),
   ]);
 
-  return new Set([
-    ...(quotes.data ?? []).map((quote) => quote.tender_item_id),
-    ...(refusals.data ?? []).map((refusal) => refusal.tender_item_id),
-  ]);
-}
-
-/**
- * A supplier by name within the org, created if this is the first time anybody rang
- * them.
- *
- * Suppliers became a table so that one supplier cannot split across rows, and
- * `unique (org_id, lower(name))` is what holds that — case-insensitively, because "Ace
- * Medical" and "ACE Medical" are one company and a comparison view that ranked them as
- * two would be comparing a supplier against themselves. The constraint will reject
- * genuinely distinct suppliers who share a name; that is the accepted cost (A7).
- *
- * The lookup comes first because the common case by far is a supplier who has been rung
- * before. The insert's own failure is the second chance rather than the first: the index
- * is on `lower(name)` and only the database can arbitrate its own collation, so a
- * duplicate that slipped past the lookup — or two Assignees ringing a new supplier at
- * once — is answered by asking again rather than by reporting a conflict at somebody
- * holding a price.
- */
-async function findOrCreateSupplier(
-  name: string,
-  orgId: string,
-  supabase: ReturnType<typeof createSessionClient>,
-): Promise<string | null> {
-  const trimmed = name.trim();
-  const existing = await supplierNamed(trimmed, supabase);
-
-  if (existing !== null) return existing;
-
-  const { data, error } = await supabase
-    .from("suppliers")
-    .insert({ org_id: orgId, name: trimmed })
-    .select("id")
-    .single();
-
-  if (error === null && data) return data.id;
-
-  return supplierNamed(trimmed, supabase);
-}
-
-async function supplierNamed(
-  name: string,
-  supabase: ReturnType<typeof createSessionClient>,
-): Promise<string | null> {
-  // `ilike` is a pattern match, so a supplier legitimately called "50% Medical" would
-  // otherwise match half the org. Escaped, it is exactly a case-insensitive equality.
-  const pattern = name.replace(/[\\%_]/g, "\\$&");
-  const { data } = await supabase
-    .from("suppliers")
-    .select("id")
-    .ilike("name", pattern)
-    .limit(1)
-    .maybeSingle();
-
-  return data?.id ?? null;
+  return new Set([...quotes, ...refusals].map((row) => row.tender_item_id));
 }
 
 /**
@@ -1024,13 +1004,13 @@ async function assigneeStanding(
   tenderItemId: string,
   callerId: string,
   supabase: ReturnType<typeof createSessionClient>,
-): Promise<{ reason: QuoteProblem } | { reportingCurrency: string }> {
+): Promise<{ reason: QuoteProblem } | { orgId: string; reportingCurrency: string }> {
   if (!tenderItemId) return { reason: "not_found" };
 
   const { data } = await supabase
     .from("tender_items")
     .select(
-      "id, assignees:tender_item_assignees(user_id), " +
+      "id, org_id, assignees:tender_item_assignees(user_id), " +
         "tender:tenders(reporting_currency)",
     )
     .eq("id", tenderItemId)
@@ -1048,7 +1028,7 @@ async function assigneeStanding(
   // the same answer an Item the caller cannot see gets one branch up.
   if (!data.tender) return { reason: "not_found" };
 
-  return { reportingCurrency: data.tender.reporting_currency };
+  return { orgId: data.org_id, reportingCurrency: data.tender.reporting_currency };
 }
 
 /**
@@ -1086,10 +1066,10 @@ async function correctableQuote(
       // Named rather than inferred: `quotes` and `tender_items` reference each other —
       // this Quote's Item, and that Item's Selected Quote — so an unqualified embed is
       // ambiguous and PostgREST refuses it, which arrives here as no row at all.
-      "id, currency, quoted_at, created_by_user_id, " +
-        "supplier_id, quoted_unit, match_type, alternative_product_name, " +
+      "id, org_id, currency, quoted_at, created_by_user_id, " +
+        "supplier_id, quoted_unit, match_type, alternative_product_name, tender_item_id, " +
         "item:tender_items!quotes_tender_item_id_fkey(" +
-        "selected_quote_id, tender:tenders(owner_user_id, reporting_currency))",
+        "tender_id, org_id, tender:tenders(owner_user_id, reporting_currency))",
     )
     .eq("id", quoteId)
     .maybeSingle()
@@ -1107,6 +1087,7 @@ async function correctableQuote(
 
   return {
     quote: {
+      orgId: data.org_id,
       currency: data.currency,
       // Null only when the Tender's row did not come back, which RLS cannot produce for a
       // Quote this caller can already see. Left nullable rather than defaulted, because a
@@ -1118,13 +1099,13 @@ async function correctableQuote(
       quoted_unit: data.quoted_unit,
       match_type: data.match_type,
       alternative_product_name: data.alternative_product_name,
-      isSelected: data.item?.selected_quote_id === quoteId,
+      place: placeOf(data),
     },
   };
 }
 
 /**
- * Is this Quote there to be judged, and does judging it cost the Item its selection?
+ * Is this Quote there to be judged, and which Item would lose its selection by it?
  *
  * Deliberately not {@link correctableQuote}: that asks who sourced the Quote, because
  * correcting somebody else's record of their own phone call is the act it guards. Ruling
@@ -1135,7 +1116,7 @@ async function correctableQuote(
 async function judgeableQuote(
   quoteId: string,
   supabase: ReturnType<typeof createSessionClient>,
-): Promise<{ reason: QuoteProblem } | { isSelected: boolean }> {
+): Promise<{ reason: QuoteProblem } | { place: ItemPlace | null }> {
   if (!quoteId) return { reason: "not_found" };
 
   const { data } = await supabase
@@ -1143,14 +1124,47 @@ async function judgeableQuote(
     // The embed is named for the same reason it is in `correctableQuote`: `quotes` and
     // `tender_items` reference each other, so an unqualified one is ambiguous and
     // PostgREST refuses it.
-    .select("id, item:tender_items!quotes_tender_item_id_fkey(selected_quote_id)")
+    .select("tender_item_id, item:tender_items!quotes_tender_item_id_fkey(tender_id, org_id)")
     .eq("id", quoteId)
     .maybeSingle()
     .overrideTypes<JudgeableQuoteDbRow, { merge: false }>();
 
   if (!data) return { reason: "not_found" };
 
-  return { isSelected: data.item?.selected_quote_id === quoteId };
+  return { place: placeOf(data) };
+}
+
+/** The Item a Quote is on, or null when the Item's own row was not shown to this caller. */
+function placeOf(row: {
+  tender_item_id: string;
+  item: { tender_id: string; org_id: string } | null;
+}): ItemPlace | null {
+  return (
+    row.item && {
+      tenderItemId: row.tender_item_id,
+      tenderId: row.item.tender_id,
+      orgId: row.item.org_id,
+    }
+  );
+}
+
+/**
+ * What to answer somebody about to take this Quote out of the running unconfirmed: that it
+ * is the Selected one, that nobody could tell, or null to go ahead.
+ *
+ * The same answer whoever asks: a selection is only ever cleared by somebody who confirmed it.
+ */
+async function selectionProblem(
+  quoteId: string,
+  place: ItemPlace | null,
+): Promise<QuoteProblem | null> {
+  if (place === null) return null;
+
+  const { data, error } = await standingDecision(place);
+
+  if (error !== null) return "failed";
+
+  return data?.selected_quote_id === quoteId ? "clears_selection" : null;
 }
 
 /**
@@ -1199,7 +1213,7 @@ function fieldProblem(
   return null;
 }
 
-function asQuote(row: QuoteDbRow): Quote {
+function asQuote(row: QuoteDbRow, ruling: QuoteRuling | undefined): Quote {
   return {
     id: row.id,
     tenderItemId: row.tender_item_id,
@@ -1223,15 +1237,13 @@ function asQuote(row: QuoteDbRow): Quote {
     quotedAt: row.quoted_at,
     sourcedByUserId: row.created_by_user_id,
     sourcedByName: row.sourcedBy?.name ?? "",
-    // Both or neither, which the schema's `ruled_out_together` guarantees — read as two
-    // questions anyway, because that is what narrows the type here.
     ruledOut:
-      row.ruled_out_by_user_id === null || row.ruled_out_at === null
+      ruling === undefined
         ? null
         : {
-            byUserId: row.ruled_out_by_user_id,
-            at: row.ruled_out_at,
-            note: row.ruled_out_note,
+            byUserId: ruling.ruled_out_by_user_id,
+            at: ruling.ruled_out_at,
+            note: ruling.ruled_out_note,
           },
   };
 }
@@ -1258,9 +1270,6 @@ type QuoteDbRow = {
   detail_notes: string | null;
   quoted_at: string;
   created_by_user_id: string;
-  ruled_out_by_user_id: string | null;
-  ruled_out_at: string | null;
-  ruled_out_note: string | null;
   supplier: { name: string } | null;
   sourcedBy: { name: string } | null;
 };
@@ -1269,9 +1278,11 @@ type QuoteDbRow = {
  * The Quote a correction is about to overwrite, as the correction needs to know it: the two
  * fields ADR-0018's re-freeze rule turns on, the Tender's Reporting Currency that a
  * re-freeze converts into, the four that make up the offer's identity under ADR-0032, and
- * whether the Item has this Quote Selected.
+ * where the Quote sits.
  */
 type StandingQuote = {
+  orgId: string;
+  place: ItemPlace | null;
   currency: string;
   /** The Tender's, stamped when it opened (ADR-0036) — never the org's setting today. */
   reportingCurrency: string | null;
@@ -1280,12 +1291,12 @@ type StandingQuote = {
   quoted_unit: string;
   match_type: MatchType;
   alternative_product_name: string | null;
-  isSelected: boolean;
 };
 
 /** What {@link correctableQuote} reads: the permission facts, and what an edit needs. */
 type CorrectableQuoteDbRow = {
   id: string;
+  org_id: string;
   currency: string;
   quoted_at: string;
   created_by_user_id: string;
@@ -1293,8 +1304,10 @@ type CorrectableQuoteDbRow = {
   quoted_unit: string;
   match_type: MatchType;
   alternative_product_name: string | null;
+  tender_item_id: string;
   item: {
-    selected_quote_id: string | null;
+    tender_id: string;
+    org_id: string;
     tender: { owner_user_id: string; reporting_currency: string } | null;
   } | null;
 } | null;
@@ -1302,14 +1315,15 @@ type CorrectableQuoteDbRow = {
 /** What {@link assigneeStanding} reads: who is on the Item, and what its Tender prices in. */
 type ItemStandingDbRow = {
   id: string;
+  org_id: string;
   assignees: { user_id: string }[];
   tender: { reporting_currency: string } | null;
 };
 
-/** What {@link judgeableQuote} reads: whether it is there, and what it costs. */
+/** What {@link judgeableQuote} reads: whether it is there, and where. */
 type JudgeableQuoteDbRow = {
-  id: string;
-  item: { selected_quote_id: string | null } | null;
+  tender_item_id: string;
+  item: { tender_id: string; org_id: string } | null;
 } | null;
 
 type NoSupplierFoundDbRow = {

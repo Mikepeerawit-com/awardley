@@ -46,7 +46,7 @@ export default async function EditQuotePage({
   // Read from the Item's own list rather than by id: it is the read this screen's sibling
   // already makes, and it settles in one query that the Quote exists *and* belongs to the
   // Item in the URL. A Quote of another Item reached through this path is not found.
-  const quote = (await listQuotes(itemId, store)).find(
+  const quote = (await listQuotes(itemId, store, tender.id)).find(
     (candidate) => candidate.id === quoteId,
   );
 

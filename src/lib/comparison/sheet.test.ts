@@ -417,6 +417,55 @@ describe("selecting the winning Quote", () => {
       .toEqual({ ok: true });
   });
 
+  it("keeps a Confirmed Landed Cost through a new selection", async () => {
+    const store = await signedInAs(owner.email);
+    const created = await createQuote(aQuote({ tenderItemId: glovesId }), store);
+
+    if (!created.ok) throw new Error(created.reason);
+
+    const landedCostPerUnit = 688;
+    const confirmedAt = new Date("2026-08-22T09:00:00.000Z");
+
+    await setLandedCost({ tenderItemId: glovesId, landedCostPerUnit, confirmedAt }, store);
+    await selectQuote(
+      { tenderItemId: glovesId, quoteId: created.quoteId },
+      await signedInAs(rival.email),
+    );
+
+    expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
+      selectedQuoteId: created.quoteId,
+      landedCostPerUnit,
+    });
+  });
+
+  it("takes the pre-filled Landed Cost back with the selection", async () => {
+    const store = await signedInAs(owner.email);
+    const created = await createQuote(aQuote({ tenderItemId: glovesId }), store);
+
+    if (!created.ok) throw new Error(created.reason);
+
+    const theirs = await signedInAs(rival.email);
+    const choice = { tenderItemId: glovesId, quoteId: created.quoteId };
+
+    expect(await selectQuote(choice, theirs)).toEqual({ ok: true });
+    expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
+      selectedQuoteId: created.quoteId,
+      landedCostPerUnit: 620,
+    });
+
+    expect(await selectQuote(choice, theirs)).toEqual({ ok: true });
+    expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
+      selectedQuoteId: null,
+      landedCostPerUnit: null,
+    });
+  });
+
+  it("reads a mistyped address as an empty sheet, so the page can say not found", async () => {
+    const store = await signedInAs(owner.email);
+
+    expect((await getComparisonSheet("not-a-tender", store)).items).toEqual([]);
+  });
+
   it("refuses an Item that is not there", async () => {
     const store = await signedInAs(owner.email);
 
@@ -707,6 +756,26 @@ describe("a plan without the money layer", () => {
     expect((await getComparisonSheet(tenderId, store)).items[0].selectedQuoteId).toBe(
       quote.quoteId,
     );
+  });
+
+  it("keeps a hand-typed Landed Cost through a selection made while the plan has lapsed", async () => {
+    // The Owner on this plan is told that the cost is Confirmed and not what it is, which
+    // is enough to leave it alone.
+    const store = await signedInAs(owner.email);
+    const quote = await createQuote(aQuote({ tenderItemId: glovesId }), store);
+
+    if (!quote.ok) throw new Error(quote.reason);
+
+    await setLandedCost({ tenderItemId: glovesId, landedCostPerUnit: 688, confirmedAt }, store);
+    await onThatPlan(async () => {
+      expect((await getComparisonSheet(tenderId, store)).items[0].landedCostPerUnit).toBeNull();
+      await selectQuote({ tenderItemId: glovesId, quoteId: quote.quoteId }, store);
+    });
+
+    expect((await getComparisonSheet(tenderId, store)).items[0]).toMatchObject({
+      selectedQuoteId: quote.quoteId,
+      landedCostPerUnit: 688,
+    });
   });
 
   it("refuses a signed-out caller as forbidden rather than telling them the plan", async () => {

@@ -8,6 +8,7 @@ import { runInstantFromHeaders } from "@/lib/run-instant";
 
 import {
   postedList,
+  postedOwner,
   refused,
   submittedItems,
   submittedTender,
@@ -70,7 +71,7 @@ export async function updateTenderAction(
 ): Promise<TenderFormState> {
   const tenderId = text(formData, "tenderId");
   const result = await updateTender(
-    { tenderId, ...tenderFields(formData) },
+    { ...tenderFields(formData), tenderId, ownerUserId: postedOwner(formData) },
     // A deadline moved here re-dates every reminder counted back from it, and whether a
     // nudge already marked sent is un-sent by the move is a question about today.
     runInstantFromHeaders(await headers()),

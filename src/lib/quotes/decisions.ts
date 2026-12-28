@@ -9,7 +9,8 @@ import {
 /**
  * What the Owner decided about a Tender: the Selected Quotes, the money and what is Ruled Out.
  *
- * Every screen reads seven columns here, as the person signed in, through the functions of
+ * Seven columns that no member's own session may read (ADR-0044), so they are read
+ * here and nowhere else, through the functions of
  * `20261228000000_what_a_member_may_read.sql`. The database decides who is told what, and
  * somebody it does not tell gets no row rather than an error. A screen asks once for the
  * whole Tender, never once an Item.

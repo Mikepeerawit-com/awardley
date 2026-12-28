@@ -1,6 +1,6 @@
 import "server-only";
 
-import { currentUser } from "@/lib/auth/session";
+import { currentUser, type SessionUser } from "@/lib/auth/session";
 import { isCalendarDate, todayIn } from "@/lib/calendar-date";
 import {
   charactersIn,
@@ -33,7 +33,7 @@ import { itemAsSubmitted } from "./tender-form";
  * rules RLS cannot express — a Tender always has at least one Item, the Internal Quote
  * Deadline comes first, and only the Owner may assign somebody other than themselves.
  * Under ten trusted users there is no editing gate beyond org membership: anyone who
- * can see a Tender may fix a typo in it.
+ * can see a Tender may fix a typo in it. Its Owner is the exception (ADR-0044).
  */
 
 export type TenderItemFields = {
@@ -67,6 +67,7 @@ export type TenderFields = {
 export const tenderProblems = [
   "forbidden",
   "not_found",
+  "not_owner",
   "unassignable",
   "incomplete",
   "invalid_date",
@@ -253,7 +254,12 @@ export async function createTender(
   const id = crypto.randomUUID();
   const { data, error } = await supabase
     .from("tenders")
-    .insert({ id, org_id: caller.orgId, ...tenderRow(input) })
+    .insert({
+      id,
+      org_id: caller.orgId,
+      owner_user_id: input.ownerUserId,
+      ...tenderRow(input),
+    })
     .select("id, reference")
     .single();
 
@@ -307,7 +313,8 @@ export async function createTender(
  * Take back a Tender this same request has just entered and could not finish, and say whether
  * it is gone.
  *
- * As the service role, because the one entering it may have named somebody else its Owner. RLS does not stand
+ * As the service role, because a member's own session may delete only a Tender they are the
+ * Owner of, and the one entering it may have named somebody else. RLS does not stand
  * behind it, so the id must be the one this request chose for the Tender it was entering.
  *
  * Asked twice if it has to be: a Tender left behind has no Items, holds a place under the
@@ -332,15 +339,50 @@ async function undoTender(tenderId: string, orgId: string): Promise<boolean> {
 }
 
 /**
+ * May this person hand a Tender to somebody else (ADR-0044)?
+ *
+ * Its Owner may. So may an Org Admin once the Owner is Disabled, by their Membership here or
+ * by the account, which is what `guard_tender_owner` asks. That trigger is what holds the
+ * rule; this is what lets the app say so first, and leave the picker off a form it would be
+ * refused on. An Owner who could not be read counts as gone, because the trigger still decides.
+ */
+export async function mayHandOver(
+  ownerUserId: string,
+  caller: Pick<SessionUser, "id" | "isOrgAdmin">,
+  store: SessionCookieStore,
+): Promise<boolean> {
+  if (ownerUserId === caller.id) return true;
+  if (!caller.isOrgAdmin) return false;
+
+  const { data: liveOwner } = await createSessionClient(store)
+    .from("users")
+    .select("id, memberships!inner(disabled_at)")
+    .eq("id", ownerUserId)
+    .is("disabled_at", null)
+    .is("memberships.disabled_at", null)
+    .maybeSingle();
+
+  return liveOwner === null;
+}
+
+/**
  * Edit a Tender — and, when a deadline moves, re-date every reminder counted back from it.
  *
  * The instant is a parameter because the reschedule needs to know what day it is in the
  * org's timezone to decide whether a nudge already marked sent has become one that has
  * not happened yet (ADR-0005 rule 3, ADR-0010). A deadline pushed back that left its
  * reminders marked done takes a Tender quiet at exactly the point it has the most runway.
+ *
+ * No `ownerUserId` leaves the Owner as they are: it is what the form sends when it drew no
+ * picker, so a Tender handed over while it was open is not handed back. A blank one is not
+ * the same thing. It asks for a Tender with no Owner, and is refused.
  */
 export async function updateTender(
-  { tenderId, ...input }: TenderFields & { tenderId: string },
+  {
+    tenderId,
+    ownerUserId,
+    ...input
+  }: Omit<TenderFields, "ownerUserId"> & { ownerUserId?: string; tenderId: string },
   at: Date,
   store: SessionCookieStore,
 ): Promise<TenderResult> {
@@ -360,23 +402,40 @@ export async function updateTender(
 
   if (!existing) return { ok: false, reason: "not_found" };
 
+  // Only a *change* of Owner is an assignment. Somebody leaving is exactly when their
+  // Tenders get edited, and if an untouched Owner had to pass the disabled check, the
+  // dates on their Tenders could not be fixed without reassigning them first.
+  const newOwner = ownerUserId === existing.owner_user_id ? undefined : ownerUserId;
+
+  // Before anything is said about who they chose: that is not their business either.
+  if (newOwner !== undefined && !(await mayHandOver(existing.owner_user_id, caller, store))) {
+    return { ok: false, reason: "not_owner" };
+  }
+
   const problem =
-    // Only a *change* of Owner is an assignment. Somebody leaving is exactly when their
-    // Tenders get edited, and if an untouched Owner had to pass the disabled check, the
-    // dates on their Tenders could not be fixed without reassigning them first.
-    (existing.owner_user_id === input.ownerUserId
-      ? null
-      : await assignableProblem(input.ownerUserId, supabase)) ?? fieldProblem(input);
+    (newOwner === undefined ? null : await assignableProblem(newOwner, supabase)) ??
+    fieldProblem(input);
 
   if (problem) return { ok: false, reason: problem };
 
   const { data, error } = await supabase
     .from("tenders")
-    .update(tenderRow(input))
+    // The Owner is written only when it changes, so an edit never undoes a hand-over that
+    // was made since the read above.
+    .update({ ...tenderRow(input), ...(newOwner !== undefined && { owner_user_id: newOwner }) })
     .eq("id", tenderId)
     .select("id, org_id");
 
-  if (error !== null) return { ok: false, reason: "failed" };
+  // The database asks both questions again (ADR-0044), and answers for whatever changed
+  // since they were asked here. Nothing was saved, so the form is still there to send again.
+  if (error !== null) {
+    if (newOwner !== undefined && error.code === "42501") return { ok: false, reason: "not_owner" };
+    if (newOwner !== undefined && error.code === "23514") {
+      return { ok: false, reason: "unassignable" };
+    }
+
+    return { ok: false, reason: "failed" };
+  }
 
   // Still checked after the write: the read above and this update are two statements,
   // and the Tender can go between them.
@@ -889,7 +948,7 @@ function tenderSummary(row: TenderDbRow): TenderSummary {
   };
 }
 
-function tenderRow(input: TenderFields) {
+function tenderRow(input: Omit<TenderFields, "ownerUserId">) {
   return {
     client_name: input.clientName.trim(),
     title: input.title.trim(),
@@ -897,7 +956,6 @@ function tenderRow(input: TenderFields) {
     internal_quote_deadline: input.internalQuoteDeadline,
     client_submission_deadline: input.clientSubmissionDeadline,
     expected_decision_date: blankToNull(input.expectedDecisionDate),
-    owner_user_id: input.ownerUserId,
     notes: blankToNull(input.notes),
   };
 }
@@ -1089,7 +1147,7 @@ async function reopeningCapReached(
  * `blankToNull` the row write uses, so what is stored and what is scheduled can never
  * disagree about whether the chase is on.
  */
-function deadlinesOf(input: TenderFields): Deadlines {
+function deadlinesOf(input: Omit<TenderFields, "ownerUserId">): Deadlines {
   return {
     internalQuoteDeadline: input.internalQuoteDeadline,
     clientSubmissionDeadline: input.clientSubmissionDeadline,
@@ -1097,7 +1155,7 @@ function deadlinesOf(input: TenderFields): Deadlines {
   };
 }
 
-function fieldProblem(input: TenderFields): TenderProblem | null {
+function fieldProblem(input: Omit<TenderFields, "ownerUserId">): TenderProblem | null {
   if (!input.clientName.trim() || !input.title.trim()) return "incomplete";
 
   const dates = [

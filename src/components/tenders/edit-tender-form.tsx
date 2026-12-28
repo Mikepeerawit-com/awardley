@@ -22,10 +22,13 @@ const initialState: TenderFormState = {};
 export function EditTenderForm({
   tenderId,
   members,
+  mayHandOver,
   defaults,
 }: {
   tenderId: string;
+  /** The Tender's present Owner is always among them: `ownerOptions` sees to it. */
   members: OwnerOption[];
+  mayHandOver: boolean;
   defaults: TenderFields;
 }) {
   const t = useTranslations("tenders");
@@ -38,6 +41,9 @@ export function EditTenderForm({
       <TenderProblemNotice error={state.error} />
       <TenderFieldInputs
         members={members}
+        fixedOwner={
+          mayHandOver ? undefined : members.find(({ id }) => id === defaults.ownerUserId)
+        }
         defaults={state.submitted?.tender ?? tenderAsSubmitted(defaults)}
       />
 

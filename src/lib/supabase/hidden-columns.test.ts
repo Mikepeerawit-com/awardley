@@ -5,9 +5,8 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 /**
- * Every screen reads these seven columns through `src/lib/quotes/decisions.ts`. But for the
- * two files below, which read as the service role, no other app code may name one: not to
- * read it, not to filter by it and not to sort by it.
+ * No app code may name one of the seven columns no member's session may read
+ * (ADR-0044): not to read it, not to filter by it and not to sort by it.
  *
  * supabase-js takes all three as strings, so any string that names one is refused. Writing
  * one is a key in an object, and so is the answer of the functions that may tell a reader,
@@ -75,7 +74,7 @@ const appFiles = readdirSync("src", { recursive: true, encoding: "utf8" })
   .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
   .filter((name) => !name.startsWith(join("src", "test")));
 
-describe("the columns that are read through the decisions functions", () => {
+describe("the columns no member's session may read", () => {
   it("are named by no read, filter or sort in the app", () => {
     expect(appFiles.length).toBeGreaterThan(100);
     expect(

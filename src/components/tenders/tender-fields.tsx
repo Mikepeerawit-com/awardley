@@ -15,12 +15,20 @@ import type { SubmittedTender } from "@/lib/tenders/tender-form";
  */
 export function TenderFieldInputs({
   members,
+  fixedOwner,
   defaults,
 }: {
   members: OwnerOption[];
+  /**
+   * The Owner, when the reader may not change who it is (ADR-0044). They are told, and
+   * nothing is posted, so saving the rest of the form leaves the Owner alone.
+   */
+  fixedOwner?: OwnerOption;
   defaults: SubmittedTender;
 }) {
   const t = useTranslations("tenders");
+  const named = (member: OwnerOption) =>
+    member.former ? t("formerMember", { name: member.name }) : member.name;
 
   return (
     <div className="flex flex-col gap-field">
@@ -61,22 +69,29 @@ export function TenderFieldInputs({
           />
         </div>
 
-        <div className="flex flex-col gap-label">
-          <Label htmlFor="ownerUserId">{t("owner")}</Label>
-          <NativeSelect
-            id="ownerUserId"
-            name="ownerUserId"
-            defaultValue={defaults.ownerUserId}
-            required
-            className="h-11"
-          >
-            {members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.former ? t("formerMember", { name: member.name }) : member.name}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
+        {fixedOwner ? (
+          <dl className="flex min-w-0 flex-col gap-label">
+            <dt className="text-sm leading-none font-medium">{t("owner")}</dt>
+            <dd className="min-h-11 py-2.5 break-words">{named(fixedOwner)}</dd>
+          </dl>
+        ) : (
+          <div className="flex flex-col gap-label">
+            <Label htmlFor="ownerUserId">{t("owner")}</Label>
+            <NativeSelect
+              id="ownerUserId"
+              name="ownerUserId"
+              defaultValue={defaults.ownerUserId}
+              required
+              className="h-11"
+            >
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {named(member)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-field sm:grid-cols-2">

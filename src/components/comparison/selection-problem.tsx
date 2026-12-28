@@ -7,7 +7,7 @@ import type { SelectionProblem } from "@/lib/comparison/sheet";
 /**
  * Whatever the server refused a selection for, said in the reader's language.
  *
- * There is very little that can go wrong here — the list is three reasons long — but a
+ * There is very little that can go wrong here — the list is four reasons long — but a
  * Select button that silently does nothing is worse on this screen than anywhere else:
  * the row already looks pressed, and the person moves on believing the Item is decided.
  */

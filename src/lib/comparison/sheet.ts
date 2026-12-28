@@ -11,12 +11,12 @@ import {
   type Quote,
 } from "@/lib/quotes/quotes";
 import { standingDecision } from "@/lib/quotes/standing-decision";
-import { getOrgSettings } from "@/lib/org/org";
 import { everyRow } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
 } from "@/lib/supabase/session-client";
+import { ownsTender } from "@/lib/tenders/viewer";
 
 /**
  * The comparison working sheet's read, and the one decision it records.
@@ -83,7 +83,7 @@ export type ComparisonSheet = {
  * Every reason selecting a Quote can be refused. Deliberately short: this is a decision,
  * not a workflow, and there is no confirm step for a refusal to interrupt.
  */
-export const selectionProblems = ["forbidden", "not_found", "failed"] as const;
+export const selectionProblems = ["forbidden", "not_owner", "not_found", "failed"] as const;
 
 export type SelectionProblem = (typeof selectionProblems)[number];
 
@@ -96,7 +96,7 @@ export type SelectionResult = { ok: true } | { ok: false; reason: SelectionProbl
  * There is no `failed` here, unlike the selection's list: a write that changes no row is
  * an Item this caller cannot see, which is `not_found` and is the answer to give.
  *
- * `not_on_plan` is the odd one of the three, and it is not an error: nothing was typed
+ * `not_on_plan` is the odd one out, and it is not an error: nothing was typed
  * wrongly and nothing is missing. It is the organisation's plan saying that cost, price
  * and Margin are not part of what it bought (#179, ADR-0040). An Owner on such a plan is
  * never handed these fields to type into — `loadTenderScreen` subtracts the figures and
@@ -106,6 +106,7 @@ export type SelectionResult = { ok: true } | { ok: false; reason: SelectionProbl
  */
 export const pricingProblems = [
   "forbidden",
+  "not_owner",
   "not_found",
   "not_on_plan",
   "invalid_amount",
@@ -190,10 +191,8 @@ export async function getComparisonSheet(
  * it is a step that only ever gets clicked through. Pressing the Selected row again is
  * the undo, which is why this toggles rather than only ever setting.
  *
- * There is no Assignee check. Entering a Quote is restricted because the Assignee is the
- * one who actually rang the supplier and attribution is destroyed by anyone entering on
- * their behalf; choosing between Quotes already recorded is nobody's private act. Org
- * membership through RLS is the whole gate, as it is everywhere else a Tender is edited.
+ * **Only the Tender's Owner may.** ADR-0020 makes comparing the Owner's act and draws
+ * the button for nobody else. It is refused here too, and by the database (ADR-0044). Being an Assignee, or an Org Admin, does not come into it.
  *
  * Selecting also **pre-fills the Landed Cost**, in the same statement — see
  * `prefillLandedCost` for the rule and for why a hand-edited cost is never overwritten by
@@ -209,15 +208,9 @@ export async function selectQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const { data: item } = await supabase
-    .from("tender_items")
-    .select("tender_id, org_id, unit")
-    .eq("id", tenderItemId)
-    .maybeSingle();
+  const item = await itemToDecide(tenderItemId, caller.id, supabase);
 
-  // Another org's Item and a deleted one are the same answer through RLS, and the same
-  // answer is the right one to give.
-  if (!item) return { ok: false, reason: "not_found" };
+  if ("reason" in item) return { ok: false, reason: item.reason };
 
   const { data: decision, error: unread } = await standingDecision({
     tenderItemId,
@@ -236,6 +229,10 @@ export async function selectQuote(
   // Item is readable through RLS and is refused below by the composite foreign key, which
   // rolls this pre-fill back with the selection that asked for it.
   const quote = selection === null ? null : await readQuoteForPrefill(selection, store);
+
+  // Not there to read is not there to select.
+  if (selection !== null && quote === null) return { ok: false, reason: "not_found" };
+
   const prefill = prefillLandedCost(
     { unit: item.unit, landedCostConfirmedAt: decision.landed_cost_confirmed_at },
     quote,
@@ -319,10 +316,11 @@ export async function setSellingPrice(
 }
 
 /**
- * The one write both prices go through: signed in, RLS, and the row was really there.
+ * The one write both prices go through: signed in, the Tender's Owner, on a plan with the
+ * money, and the row was really there. The database refuses the same (ADR-0044).
  *
- * There is no Assignee check, for the reason `selectQuote` gives — the price we bid is
- * not one person's private act, and everyone on the Tender sees cost and Margin alike.
+ * **The Owner is asked for before the plan is**: cost, price and Margin are the Owner's alone
+ * (ADR-0020), so what the plan includes is no part of the answer to anybody else.
  *
  * **The plan is asked after the caller is known and before anything is written.** After,
  * because a signed-out request has no organisation to have a plan, and answering it with
@@ -349,11 +347,12 @@ async function writePricing(
 
   if (!caller) return { ok: false, reason: "forbidden" };
 
-  const { plan } = await getOrgSettings(store);
-
-  if (!plan.moneyLayer) return { ok: false, reason: "not_on_plan" };
-
   const supabase = createSessionClient(store);
+  const item = await itemToDecide(tenderItemId, caller.id, supabase);
+
+  if ("reason" in item) return { ok: false, reason: item.reason };
+  if (!item.moneyLayer) return { ok: false, reason: "not_on_plan" };
+
   const { data, error } = await supabase
     .from("tender_items")
     .update(patch)
@@ -366,6 +365,46 @@ async function writePricing(
   if (error !== null) return { ok: false, reason: "invalid_amount" };
 
   return data ? { ok: true } : { ok: false, reason: "not_found" };
+}
+
+/**
+ * The Item somebody is about to decide on, if it is theirs to decide.
+ *
+ * Another org's Item and a deleted one are both no row through RLS, and so is one whose
+ * Tender this session cannot read: all three are `not_found`, and only somebody who can see
+ * the Tender is told that it is the Owner's to decide.
+ *
+ * The plan is the Item's own organisation's and comes with it in the one query. A plan that
+ * cannot be read is one without the money.
+ */
+async function itemToDecide(
+  tenderItemId: string,
+  callerId: string,
+  supabase: ReturnType<typeof createSessionClient>,
+): Promise<{ reason: "not_found" | "not_owner" } | ItemToDecide> {
+  const { data: item } = await supabase
+    .from("tender_items")
+    .select(
+      "tender_id, org_id, unit, " +
+        "tender:tenders!tender_items_tender_id_fkey(owner_user_id), " +
+        "org:orgs!tender_items_org_id_fkey(plan:plans(money_layer))",
+    )
+    .eq("id", tenderItemId)
+    .maybeSingle()
+    .overrideTypes<ItemToDecideDbRow, { merge: false }>();
+
+  if (!item?.tender) return { reason: "not_found" };
+
+  if (!ownsTender({ ownerUserId: item.tender.owner_user_id, callerId })) {
+    return { reason: "not_owner" };
+  }
+
+  return {
+    tender_id: item.tender_id,
+    org_id: item.org_id,
+    unit: item.unit,
+    moneyLayer: item.org?.plan?.money_layer ?? false,
+  };
 }
 
 /**
@@ -409,6 +448,19 @@ async function readQuoteForPrefill(
     unitPriceReporting: Number(data.unit_price_reporting),
   };
 }
+
+type ItemToDecide = {
+  tender_id: string;
+  org_id: string;
+  unit: string;
+  /** Whether the Item's own organisation is on a plan with the money. */
+  moneyLayer: boolean;
+};
+
+type ItemToDecideDbRow = Omit<ItemToDecide, "moneyLayer"> & {
+  tender: { owner_user_id: string } | null;
+  org: { plan: { money_layer: boolean } | null } | null;
+};
 
 type SheetItemDbRow = {
   id: string;

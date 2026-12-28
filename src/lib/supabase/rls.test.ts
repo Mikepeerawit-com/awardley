@@ -285,7 +285,7 @@ describe("row-level security", () => {
     const items = (await signedInAs(members.a.email)).from("tender_items");
 
     expect((await items.select("material_code").eq("id", data!.id)).data).toEqual([]);
-    expect((await items.update({ material_code: "ZX-2" }).eq("id", data!.id).select()).data).toEqual([]);
+    expect((await items.update({ material_code: "ZX-2" }).eq("id", data!.id).select("id")).data).toEqual([]);
   });
 
   it("refuses to let a member move a row into another org", async () => {

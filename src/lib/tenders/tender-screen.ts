@@ -171,12 +171,9 @@ export type OutstandingItem = { id: string; productName: string };
  * so the alternative is three narrower queries in place of one — more round trips on the
  * slowest screen in the app, to save none.
  *
- * **Not enforced in RLS, deliberately.** Org isolation stays exactly as it is: one policy
- * per table on `current_org_id()`, fail-closed. This is a per-Tender viewer distinction
- * inside a single org, and expressing it as policy would mean an Owner and an Assignee
- * needing different policies on the same rows. The Owner check belongs in the query layer
- * where it already lives — `mayCorrectQuote` is the precedent, and `ownsTender` is now the
- * one sentence both it and this ask.
+ * **Shaped here and enforced in the database** (ADR-0044). A reader's own session is not
+ * shown a rival's Quote or any decision that is not theirs. This decides which screen they
+ * get, by the one sentence `mayCorrectQuote` asks too.
  *
  * A function rather than the top of the page, for the reason `vitest.config.mts` gives:
  * an `async` Server Component behind `currentUser` is reachable by no test in this repo,

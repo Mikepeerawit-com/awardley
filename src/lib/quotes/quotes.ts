@@ -10,6 +10,7 @@ import {
   createSessionClient,
   type SessionCookieStore,
 } from "@/lib/supabase/session-client";
+import { ownsTender } from "@/lib/tenders/viewer";
 
 // Not `server-only`, unlike this module: the add-quote form renders the radio group in
 // the browser. Re-exported below so server-side callers keep reading it from the module
@@ -17,7 +18,7 @@ import {
 import { mayCorrectQuote, matchTypes, type MatchType } from "./quote-form";
 import { decisionOn, itemsWithQuotes, rulingsOn, type QuoteRuling } from "./decisions";
 import { findOrCreateSupplier } from "./suppliers";
-import { standingDecision, type ItemPlace } from "./standing-decision";
+import { quoteIsIn, standingDecision, type ItemPlace } from "./standing-decision";
 
 /**
  * Recording what a supplier said, and recording that nobody would say anything.
@@ -45,7 +46,8 @@ import { standingDecision, type ItemPlace } from "./standing-decision";
  * {@link ruleOutQuote}, and the rule in {@link updateQuote}.
  *
  * Everything reads and writes through the *session* client, so RLS is what keeps one org
- * out of another's Quotes; the checks in this file are the ones RLS cannot express.
+ * out of another's Quotes, and keeps a Quote to its sourcer and the Owner (ADR-0044). The
+ * checks in this file are what say why in words; the database refuses the same acts.
  */
 
 export { mayCorrectQuote, matchTypes, type MatchType };
@@ -93,6 +95,7 @@ export type QuoteCorrection = Omit<QuoteFields, "tenderItemId" | "currency"> & {
  */
 export const quoteProblems = [
   "forbidden",
+  "not_owner",
   "not_found",
   "not_assignee",
   "not_sourced_by_you",
@@ -331,7 +334,9 @@ export async function createQuote(
  *
  * Enforced here because this is the only place the two facts meet, and because the person
  * correcting cannot see the judgement they are clearing: `mayCorrectQuote` admits the
- * Assignee who sourced the Quote, and ADR-0032 keeps ruling out invisible to them.
+ * Assignee who sourced the Quote, and ADR-0032 keeps ruling out invisible to them. The
+ * database clears it by the same rule (`guard_quote_ruling`, ADR-0044), because an Assignee's
+ * own session may not write a mark: change one and change the other.
  */
 export async function updateQuote(
   input: QuoteCorrection,
@@ -514,13 +519,10 @@ export async function deleteQuote(
  * on the sheet as a stub, so nothing is hidden by price and nothing is deleted; what the
  * mark buys is that the Owner stops carrying an offer they have already dismissed.
  *
- * **There is no role check here, and that is the same absence `selectQuote` has.** Entering
- * a Quote is restricted because the Assignee is the one who actually rang the supplier and
- * attribution is destroyed by anybody entering on their behalf. Judging Quotes already
- * recorded is not that act, and it is not somebody's private property either. ADR-0020
- * already keeps an Assignee off the working sheet where this control lives, and it says
- * that distinction belongs in the query layer rather than in RLS — so org membership
- * through RLS is the whole gate, as it is everywhere else a Tender is decided.
+ * **Only the Tender's Owner may**, as with `selectQuote`: ADR-0020 keeps everybody
+ * else off the working sheet where this control lives, and it is refused
+ * here too. That goes for the Assignee who sourced the Quote, and
+ * the refusal says nothing about whether it is Selected or already Ruled Out.
  *
  * **The note never blocks the discard.** Optional here and optional in the schema: the
  * judgement is made several times per Item on a screen the Owner is already scrolling, and
@@ -569,7 +571,7 @@ export async function ruleOutQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const target = await judgeableQuote(quoteId, supabase);
+  const target = await judgeableQuote(quoteId, caller, supabase);
 
   if ("reason" in target) return { ok: false, reason: target.reason };
 
@@ -606,10 +608,9 @@ export async function ruleOutQuote(
  * The note goes with the mark. It was a reason for a judgement that no longer stands, and
  * the schema refuses to keep one without the other.
  *
- * No standing check, and not even the "who ruled it out" the row carries: org membership
- * through RLS is the gate on this exactly as it is on {@link ruleOutQuote}, because an
- * Owner's judgement is not their private property either. The attribution is there to say
- * who did it, never to say who may undo it.
+ * The Tender's Owner may, exactly as for {@link ruleOutQuote}, whosever name the mark
+ * carries: a Tender that has changed hands is its new Owner's to judge. The attribution is
+ * there to say who did it, never to say who may undo it.
  */
 export async function clearRuledOut(
   quoteId: string,
@@ -619,7 +620,12 @@ export async function clearRuledOut(
 
   if (!caller) return { ok: false, reason: "forbidden" };
 
-  const { data, error } = await createSessionClient(store)
+  const supabase = createSessionClient(store);
+  const target = await judgeableQuote(quoteId, caller, supabase);
+
+  if ("reason" in target) return { ok: false, reason: target.reason };
+
+  const { data, error } = await supabase
     .from("quotes")
     .update(noJudgement)
     .eq("id", quoteId)
@@ -1105,16 +1111,21 @@ async function correctableQuote(
 }
 
 /**
- * Is this Quote there to be judged, and which Item would lose its selection by it?
+ * Is this Quote there and the caller's to judge, and which Item would lose its selection by
+ * it?
  *
- * Deliberately not {@link correctableQuote}: that asks who sourced the Quote, because
- * correcting somebody else's record of their own phone call is the act it guards. Ruling
- * out asks nothing of the kind — see {@link ruleOutQuote} — so this reads only the two
- * things the write needs, and RLS turning another org's Quote into no row is the whole of
- * the rest.
+ * Deliberately not {@link correctableQuote}: that also admits the Assignee who sourced the
+ * Quote, and judging it is the Owner's alone.
+ *
+ * RLS shows a Quote to its sourcer and the Owner only (ADR-0044), so one that is in the caller's
+ * organisation and not shown to them is somebody else's to judge, and that is what they are
+ * told: an Owner who has just handed the Tender over still has the button on their screen.
+ * Another org's Quote is the same answer as a deleted one, and so is one whose Tender cannot
+ * be read.
  */
 async function judgeableQuote(
   quoteId: string,
+  caller: { id: string; orgId: string },
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<{ reason: QuoteProblem } | { place: ItemPlace | null }> {
   if (!quoteId) return { reason: "not_found" };
@@ -1124,12 +1135,23 @@ async function judgeableQuote(
     // The embed is named for the same reason it is in `correctableQuote`: `quotes` and
     // `tender_items` reference each other, so an unqualified one is ambiguous and
     // PostgREST refuses it.
-    .select("tender_item_id, item:tender_items!quotes_tender_item_id_fkey(tender_id, org_id)")
+    .select(
+      "tender_item_id, item:tender_items!quotes_tender_item_id_fkey(" +
+        "tender_id, org_id, tender:tenders!tender_items_tender_id_fkey(owner_user_id))",
+    )
     .eq("id", quoteId)
     .maybeSingle()
     .overrideTypes<JudgeableQuoteDbRow, { merge: false }>();
 
-  if (!data) return { reason: "not_found" };
+  if (!data) {
+    return { reason: (await quoteIsIn(caller.orgId, quoteId)) ? "not_owner" : "not_found" };
+  }
+
+  if (!data.item?.tender) return { reason: "not_found" };
+
+  if (!ownsTender({ ownerUserId: data.item.tender.owner_user_id, callerId: caller.id })) {
+    return { reason: "not_owner" };
+  }
 
   return { place: placeOf(data) };
 }
@@ -1152,7 +1174,8 @@ function placeOf(row: {
  * What to answer somebody about to take this Quote out of the running unconfirmed: that it
  * is the Selected one, that nobody could tell, or null to go ahead.
  *
- * The same answer whoever asks: a selection is only ever cleared by somebody who confirmed it.
+ * Asked only once the caller is known to have the standing: the Tender's Owner, or the
+ * Assignee whose own Quote it is. Both may be told that it is Selected.
  */
 async function selectionProblem(
   quoteId: string,
@@ -1320,10 +1343,14 @@ type ItemStandingDbRow = {
   tender: { reporting_currency: string } | null;
 };
 
-/** What {@link judgeableQuote} reads: whether it is there, and where. */
+/** What {@link judgeableQuote} reads: whether it is there, where, and whose to judge. */
 type JudgeableQuoteDbRow = {
   tender_item_id: string;
-  item: { tender_id: string; org_id: string } | null;
+  item: {
+    tender_id: string;
+    org_id: string;
+    tender: { owner_user_id: string } | null;
+  } | null;
 } | null;
 
 type NoSupplierFoundDbRow = {

@@ -178,7 +178,12 @@ export function screens(m: Messages) {
       </ScreenHeader>
 
       <Measure>
-        <EditTenderForm tenderId={tender.id} members={ownerChoices} defaults={tender} />
+        <EditTenderForm
+          tenderId={tender.id}
+          members={ownerChoices}
+          mayHandOver
+          defaults={tender}
+        />
       </Measure>
 
       <Measure>

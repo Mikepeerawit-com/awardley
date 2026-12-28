@@ -1570,14 +1570,26 @@ describe("the privileges the browser's roles hold", () => {
   it("keeps the grants the app reads and writes through", async () => {
     const [kept] = await sql`
       select
-        (select bool_and(has_table_privilege(r.role, 'public.suppliers', p.privilege))
-          from unnest(array['authenticated', 'service_role']) as r(role)
+        (select bool_and(has_table_privilege(r.role, r.held, p.privilege))
+          from (values
+            ('authenticated', 'public.tenders'),
+            ('service_role', 'public.tenders'),
+            ('service_role', 'public.suppliers')
+          ) as r(role, held)
           cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) as p(privilege)
-        ) as suppliers,
+        ) as whole_tables,
+        -- All a member's session reads of one since the price lock (ADR-0044).
+        has_column_privilege('authenticated', 'public.suppliers', 'name', 'SELECT') as supplier,
         has_table_privilege('authenticated', 'public.orgs', 'SELECT') as orgs,
         has_column_privilege('authenticated', 'public.users', 'name', 'UPDATE') as name,
         has_column_privilege('authenticated', 'public.users', 'locale', 'UPDATE') as locale`;
 
-    expect(kept).toEqual({ suppliers: true, orgs: true, name: true, locale: true });
+    expect(kept).toEqual({
+      whole_tables: true,
+      supplier: true,
+      orgs: true,
+      name: true,
+      locale: true,
+    });
   });
 });

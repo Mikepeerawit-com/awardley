@@ -79,6 +79,14 @@ export function submittedTender(formData: FormData): SubmittedTender {
 }
 
 /**
+ * The Owner a form names, or undefined from one that drew no picker. A picker sent back
+ * empty stays a blank, which is refused, rather than passing for a form that never asked.
+ */
+export function postedOwner(formData: FormData): string | undefined {
+  return formData.has("ownerUserId") ? text(formData, "ownerUserId") : undefined;
+}
+
+/**
  * An Item that is already saved, as the form shows it.
  *
  * The domain says `description: string | null` and `quantity: number`; a form has

@@ -1362,12 +1362,15 @@ describe("who may correct a Quote", () => {
       .toBe(true);
   });
 
-  it("refuses another Assignee on the same Tender, and says which problem it is", async () => {
+  it("answers another Assignee on the same Tender as though it were not there", async () => {
     // Sourced-by is load-bearing: there is no unique index on (Item, supplier) because
     // two Assignees ringing the same supplier is expected and informative, and
     // `created_by_user_id` is the only field telling two otherwise identical rows apart.
     // If any Assignee could edit any Quote, the comparison view's duplicate banner would
     // stop reporting what it claims.
+    //
+    // `not_found` rather than `not_sourced_by_you`: the database does not show them
+    // the row (ADR-0044), so they are not told that a rival has quoted at all.
     const theirs = await signedInAs(rival.email);
     const quoteId = await aWrittenQuote(theirs);
 
@@ -1376,7 +1379,7 @@ describe("who may correct a Quote", () => {
       await signedInAs(colleague.email),
     );
 
-    expect(result).toEqual({ ok: false, reason: "not_sourced_by_you" });
+    expect(result).toEqual({ ok: false, reason: "not_found" });
     expect((await listQuotes(itemId, theirs))[0].unitPrice).toBe(125.5);
   });
 
@@ -1409,7 +1412,7 @@ describe("who may correct a Quote", () => {
         { quoteId, ...aCorrection({ unitPrice: 1 }) },
         await signedInAs(admin.email),
       ),
-    ).toEqual({ ok: false, reason: "not_sourced_by_you" });
+    ).toEqual({ ok: false, reason: "not_found" });
   });
 
   it("gives another org's Quote the same answer as a deleted one", async () => {
@@ -1596,7 +1599,7 @@ describe("taking a Quote back", () => {
 
     expect(
       await deleteQuote({ quoteId }, await signedInAs(colleague.email)),
-    ).toEqual({ ok: false, reason: "not_sourced_by_you" });
+    ).toEqual({ ok: false, reason: "not_found" });
     expect(await listQuotes(itemId, theirs)).toHaveLength(1);
   });
 
@@ -1616,7 +1619,7 @@ describe("taking a Quote back", () => {
 
     expect(await deleteQuote({ quoteId }, await signedInAs(admin.email))).toEqual({
       ok: false,
-      reason: "not_sourced_by_you",
+      reason: "not_found",
     });
   });
 
@@ -1885,7 +1888,8 @@ describe("ruling a Quote out", () => {
     expect(await selectionOf(itemId)).toBe(quoteId);
   });
 
-  it("asks everybody to confirm before a selection is cleared", async () => {
+  it("refuses a member who is not the Owner without telling them the Quote is Selected", async () => {
+    // `rival` neither owns the Tender nor sourced the Quote.
     const quoteId = await aWrittenQuote(await signedInAs(assignee.email));
     const theirs = await signedInAs(rival.email);
 
@@ -1896,7 +1900,7 @@ describe("ruling a Quote out", () => {
 
     expect(await ruleOutQuote({ quoteId, ruledOutAt }, theirs)).toEqual({
       ok: false,
-      reason: "clears_selection",
+      reason: "not_owner",
     });
     expect(await selectionOf(itemId)).toBe(quoteId);
   });

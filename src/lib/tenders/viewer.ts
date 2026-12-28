@@ -18,8 +18,8 @@
  * `@/lib/quotes/quotes` rather than beside the writes it guards.
  *
  * **This is not what makes anything safe.** It shapes what a loader returns, so that the
- * hidden data is absent from the payload rather than present behind a flag. Org isolation
- * is RLS's job and stays entirely RLS's job.
+ * hidden data is absent from the payload rather than present behind a flag. Org isolation,
+ * and who may read a price at all, are the database's job (ADR-0044).
  */
 
 /**

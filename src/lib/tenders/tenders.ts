@@ -13,6 +13,9 @@ import {
 import { getOrgSettings } from "@/lib/org/org";
 import { rescheduleReminders, scheduleReminders } from "@/lib/reminders/reminders";
 import type { Deadlines } from "@/lib/reminders/schedule";
+import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
+import { writeProblem } from "@/lib/supabase/plan-cap-refusal";
+import { createServiceClient } from "@/lib/supabase/service-client";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -175,11 +178,11 @@ const itemColumns =
   "client_request_number, outcome, outcome_at";
 
 /**
- * The database shapes the two read queries come back as, written out rather than
- * inferred. This project has no generated `Database` types, so PostgREST's inference
+ * The database shapes the two reads of a Tender and of its Items come back as, written out
+ * rather than inferred. The Items are a query of their own and never an embed, because the
+ * API cuts an embedded list at 1,000 rows too, and cannot be asked for the rest of it. This project has no generated `Database` types, so PostgREST's inference
  * from the select string has nothing to resolve an embed against and reports a to-one
- * join as an array. `overrideTypes` is where the two are reconciled, once, in the only
- * two places that read an embed.
+ * join as an array. `overrideTypes` is where the two are reconciled.
  */
 type OwnerEmbed = { name: string } | null;
 
@@ -210,11 +213,11 @@ type TenderDbRow = {
   owner_user_id: string;
   reporting_currency: string;
   owner: OwnerEmbed;
-  items: TenderItemDbRow[];
 };
 
-type TenderListDbRow = Omit<TenderDbRow, "items"> & {
-  items: (TenderListItem & { assignees: { user_id: string }[] })[];
+type TenderListItemDbRow = TenderListItem & {
+  tender_id: string;
+  assignees: { user_id: string }[];
 };
 
 export async function createTender(
@@ -255,12 +258,12 @@ export async function createTender(
     .single();
 
   if (isUnconfirmed(error)) {
-    await takeBack(id, supabase);
+    await undoTender(id, caller.orgId);
 
     return { ok: false, reason: "connection_lost" };
   }
 
-  if (error !== null || !data) return { ok: false, reason: "failed" };
+  if (error !== null || !data) return { ok: false, reason: writeProblem(error) };
 
   const { error: itemsError } = await supabase
     .from("tender_items")
@@ -271,7 +274,7 @@ export async function createTender(
   if (itemsError) {
     // PostgREST has no transaction across the two inserts, and a Tender with no Items
     // is a shape the rest of the app is entitled to assume cannot exist.
-    const gone = await takeBack(data.id, supabase);
+    const gone = await undoTender(data.id, caller.orgId);
 
     return {
       ok: false,
@@ -292,12 +295,40 @@ export async function createTender(
   );
 
   if (!scheduled) {
-    const gone = await takeBack(data.id, supabase);
+    const gone = await undoTender(data.id, caller.orgId);
 
     return { ok: false, reason: gone ? "failed" : "connection_lost" };
   }
 
   return { ok: true, tenderId: data.id, reference: data.reference };
+}
+
+/**
+ * Take back a Tender this same request has just entered and could not finish, and say whether
+ * it is gone.
+ *
+ * As the service role, because the one entering it may have named somebody else its Owner. RLS does not stand
+ * behind it, so the id must be the one this request chose for the Tender it was entering.
+ *
+ * Asked twice if it has to be: a Tender left behind has no Items, holds a place under the
+ * plan's cap and is recorded again by the person who was told it was not saved.
+ */
+async function undoTender(tenderId: string, orgId: string): Promise<boolean> {
+  const service = createServiceClient();
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const { error } = await service
+      .from("tenders")
+      .delete()
+      .eq("id", tenderId)
+      .eq("org_id", orgId);
+
+    if (error === null) return true;
+  }
+
+  console.warn(`Tender ${tenderId} could not be saved whole, and could not be removed.`);
+
+  return false;
 }
 
 /**
@@ -372,8 +403,8 @@ export async function updateTender(
 /**
  * Add a client's list to a Tender that already exists — all of it, or none.
  *
- * Adding Items opens no Tender, so no plan cap is asked (ADR-0040). They arrive with
- * nobody assigned, as any Item does (ADR-0033).
+ * Adding Items to an open Tender opens nothing, so no plan cap is asked first (ADR-0040).
+ * They arrive with nobody assigned, as any Item does (ADR-0033).
  */
 export async function addTenderItems(
   { tenderId, items }: { tenderId: string; items: TenderItemFields[] },
@@ -434,9 +465,12 @@ export async function addTenderItems(
 
   if (isUnconfirmed(error)) return { ok: false, reason: "connection_lost_adding" };
 
+  // Items added to a decided Tender reopen it, and the database refuses that at the cap.
+  // Left to it rather than asked first: one insert is the whole act, so there is nothing to
+  // undo, and the answer is the same `plan_limit`.
   return error === null
     ? { ok: true, added: items.length }
-    : { ok: false, reason: "failed" };
+    : { ok: false, reason: writeProblem(error) };
 }
 
 export async function updateTenderItem(
@@ -493,7 +527,9 @@ export async function removeTenderItem(
 
   const { error } = await supabase.from("tender_items").delete().eq("id", itemId);
 
-  return error === null ? { ok: true } : { ok: false, reason: "failed" };
+  // `plan_limit` only when somebody else removed the siblings since they were read, and
+  // this delete would have emptied a decided Tender.
+  return error === null ? { ok: true } : { ok: false, reason: writeProblem(error) };
 }
 
 /**
@@ -615,7 +651,7 @@ export async function setItemOutcome(
     .eq("id", itemId)
     .select("id");
 
-  if (error !== null) return { ok: false, reason: "failed" };
+  if (error !== null) return { ok: false, reason: writeProblem(error) };
 
   // Still checked after the write: the read above and this update are two statements, and
   // the Item can go between them.
@@ -697,33 +733,55 @@ export async function removeAssignee(
  * are two more reads. `@/lib/tenders/worklist` is where that assembly lives, over this.
  */
 export async function listTenders(store: SessionCookieStore): Promise<TenderListRow[]> {
-  const { data } = await createSessionClient(store)
-    .from("tenders")
-    .select(
-      `${tenderColumns}, owner:users!tenders_owner_user_id_fkey(name), ` +
-        `items:tender_items(id, outcome, assignees:tender_item_assignees(user_id))`,
-    )
-    // The reader's screen states two dates on every row, and the client's is only the
-    // first of them: two Tenders due to the client on the same day are told apart by
-    // which one the office has to finish pricing first. `id` is not a fact about any
-    // screen — it is the last resort that keeps a list whose every date matches from
-    // reordering itself between two reads.
-    .order("client_submission_deadline")
-    .order("internal_quote_deadline")
-    .order("id")
-    .overrideTypes<TenderListDbRow[], { merge: false }>();
+  // Signed out is an empty list rather than a read that fails.
+  if (!(await currentUser(store))) return [];
 
-  return (data ?? []).map((row) => ({
-    ...tenderSummary(row),
-    items: row.items.map(({ id, outcome }) => ({ id, outcome })),
-    // The union, deduplicated: under competing the same person holds every Item, and
-    // Mine asks about them once.
-    assigneeUserIds: [
-      ...new Set(
-        row.items.flatMap((item) => item.assignees.map((assignee) => assignee.user_id)),
-      ),
-    ],
-  }));
+  const supabase = createSessionClient(store);
+  const rows = await everyRow<TenderDbRow>((from, to) =>
+    supabase
+      .from("tenders")
+      .select(`${tenderColumns}, owner:users!tenders_owner_user_id_fkey(name)`)
+      // The reader's screen states two dates on every row, and the client's is only the
+      // first of them: two Tenders due to the client on the same day are told apart by
+      // which one the office has to finish pricing first. `id` is not a fact about any
+      // screen — it is the last resort that keeps a list whose every date matches from
+      // reordering itself between two reads.
+      .order("client_submission_deadline")
+      .order("internal_quote_deadline")
+      .order("id")
+      .range(from, to)
+      .overrideTypes<TenderDbRow[], { merge: false }>(),
+  );
+  const items = await everyRowAbout<TenderListItemDbRow>(
+    rows.map((row) => row.id),
+    (ids, from, to) =>
+      supabase
+        .from("tender_items")
+        .select("id, tender_id, outcome, assignees:tender_item_assignees(user_id)")
+        .in("tender_id", ids)
+        .order("id")
+        .range(from, to)
+        .overrideTypes<TenderListItemDbRow[], { merge: false }>(),
+  );
+  const byTender = new Map<string, TenderListItemDbRow[]>(rows.map((row) => [row.id, []]));
+
+  for (const item of items) byTender.get(item.tender_id)?.push(item);
+
+  return rows.map((row) => {
+    const itsItems = byTender.get(row.id) ?? [];
+
+    return {
+      ...tenderSummary(row),
+      items: itsItems.map(({ id, outcome }) => ({ id, outcome })),
+      // The union, deduplicated: under competing the same person holds every Item, and
+      // Mine asks about them once.
+      assigneeUserIds: [
+        ...new Set(
+          itsItems.flatMap((item) => item.assignees.map((assignee) => assignee.user_id)),
+        ),
+      ],
+    };
+  });
 }
 
 /** One Tender with its Items and their Assignees, or null if the caller cannot see it. */
@@ -731,25 +789,34 @@ export async function getTender(
   tenderId: string,
   store: SessionCookieStore,
 ): Promise<Tender | null> {
-  const { data } = await createSessionClient(store)
+  const supabase = createSessionClient(store);
+  const { data } = await supabase
     .from("tenders")
-    .select(
-      `${tenderColumns}, owner:users!tenders_owner_user_id_fkey(name), ` +
-        `items:tender_items(${itemColumns}, assignees:tender_item_assignees(user:users(id, name)))`,
-    )
+    .select(`${tenderColumns}, owner:users!tenders_owner_user_id_fkey(name)`)
     .eq("id", tenderId)
-    // `ordinal` is the order the Items were typed in; `id` only breaks a tie between two
-    // that were added concurrently, so the list is never arbitrary twice running.
-    .order("ordinal", { referencedTable: "tender_items" })
-    .order("id", { referencedTable: "tender_items" })
     .maybeSingle()
     .overrideTypes<TenderDbRow, { merge: false }>();
 
   if (!data) return null;
 
+  // After the Tender rather than beside it: a mistyped address is answered above, as no
+  // Tender, before it can be a read of Items that fails.
+  const items = await everyRow<TenderItemDbRow>((from, to) =>
+    supabase
+      .from("tender_items")
+      .select(`${itemColumns}, assignees:tender_item_assignees(user:users(id, name))`)
+      .eq("tender_id", tenderId)
+      // `ordinal` is the order the Items were typed in; `id` only breaks a tie between two
+      // that were added concurrently, so the list is never arbitrary twice running.
+      .order("ordinal")
+      .order("id")
+      .range(from, to)
+      .overrideTypes<TenderItemDbRow[], { merge: false }>(),
+  );
+
   return {
     ...tenderSummary(data),
-    items: data.items.map((item) => ({
+    items: items.map((item) => ({
       id: item.id,
       productName: item.product_name,
       description: item.description,
@@ -801,28 +868,8 @@ function isUnconfirmed(error: { code?: string } | null): boolean {
   return error !== null && (!error.code || /^(PGRST001|08)/.test(error.code));
 }
 
-/**
- * Undo a Tender whose Items or reminders could not be written, and say whether it is gone.
- * Asked twice if it has to be: a Tender left behind has no Items, holds a place under the
- * plan's cap and is recorded again by the person who was told it was not saved.
- */
-async function takeBack(
-  tenderId: string,
-  supabase: ReturnType<typeof createSessionClient>,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const { error } = await supabase.from("tenders").delete().eq("id", tenderId);
-
-    if (error === null) return true;
-  }
-
-  console.warn(`Tender ${tenderId} could not be saved whole, and could not be removed.`);
-
-  return false;
-}
-
 /** snake_case off the wire to the camelCase the app speaks, in one place for both reads. */
-function tenderSummary(row: Omit<TenderDbRow, "items">): TenderSummary {
+function tenderSummary(row: TenderDbRow): TenderSummary {
   return {
     id: row.id,
     reference: row.reference,

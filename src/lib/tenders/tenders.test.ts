@@ -269,6 +269,22 @@ describe("createTender", () => {
     expect(result).toEqual({ ok: false, reason: "invalid_quantity" });
   });
 
+  it("leaves nothing behind when it cannot finish, whoever was to own the Tender", async () => {
+    const title = `Unfinished ${run}`;
+    // A character Postgres stores in no text, so the Tender goes in and its Items are refused.
+    const items = [
+      { productName: "Gloves\u0000", description: null, quantity: 1, unit: "box" },
+    ];
+
+    expect(
+      await createTender(
+        tenderInput({ title, ownerUserId: mate.id, items }),
+        await signedInAs(owner.email),
+      ),
+    ).toEqual({ ok: false, reason: "failed" });
+    expect((await service.from("tenders").select("id").eq("title", title)).data).toEqual([]);
+  });
+
   it("refuses an Internal Quote Deadline that falls after the Client Submission Deadline", async () => {
     // The internal one exists so the team can pick what to Bid. Behind the submission
     // deadline it chases nobody, and the Tender looks healthy while it is already lost.

@@ -16,6 +16,7 @@ import {
 } from "@/lib/images/stored-images";
 import { getOrgSettings } from "@/lib/org/org";
 import { capReached, referenceImageCap } from "@/lib/plan/plan";
+import { writeProblem } from "@/lib/supabase/plan-cap-refusal";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -68,10 +69,8 @@ export type ReferenceImageUpload = StoredImageUpload;
  * the count it is measured against is every Reference Image on the Tender whether placed
  * or not. Same promise, kept at the grain the upload really has.
  *
- * **Only signing is capped; `recordReferenceImages` never asks again** — see the note on
- * `signQuotePhotoUploads`, which is the same argument: the count was made when the token
- * was minted, and refusing after the phone has uploaded would refuse pictures already
- * sitting in Storage.
+ * **Signing is where the app asks, and the database asks again as the rows are written**
+ * — see the note on `signQuotePhotoUploads`, which is the same argument.
  */
 export async function signReferenceImageUploads(
   { tenderId, images }: { tenderId: string; images: PendingImage[] },
@@ -183,7 +182,7 @@ export async function recordReferenceImages(
     )
     .select("id");
 
-  if (error !== null || !data) return { ok: false, reason: "failed" };
+  if (error !== null || !data) return { ok: false, reason: writeProblem(error) };
 
   return { ok: true, imageIds: data.map((row) => row.id) };
 }

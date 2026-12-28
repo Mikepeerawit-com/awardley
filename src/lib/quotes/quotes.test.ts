@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
 import { failingRates, respondingRates, unreachableRates } from "@/lib/fx/rate-stub";
@@ -449,6 +449,24 @@ describe("entering a Quote", () => {
     // is a second supplier. One supplier must not split across rows, and two genuinely
     // different names must not collapse into one.
     expect((data ?? []).map((row) => row.name).sort()).toEqual(["ACE", "Ace Medical"]);
+  });
+
+  it("reads a * in a supplier's name as a *, and never as any name at all", async () => {
+    const store = await signedInAs(assignee.email);
+    const entered = ["Ace Medical", "A", "*", "Ace*Medical", "ace*medical", "A_e%*", "*"];
+
+    for (const supplierName of entered) await aWrittenQuote(store, { supplierName });
+
+    // Each Quote names what was typed, or the same name in the capitals it was first given.
+    expect((await listQuotes(itemId, store)).map((quote) => quote.supplierName)).toEqual([
+      "Ace Medical",
+      "A",
+      "*",
+      "Ace*Medical",
+      "Ace*Medical",
+      "A_e%*",
+      "*",
+    ]);
   });
 
   it("keeps one org's suppliers out of another's", async () => {
@@ -1414,6 +1432,126 @@ describe("who may correct a Quote", () => {
   });
 });
 
+describe("switching organisation in another tab while a Quote is being written", () => {
+  const lookAt = (org: string) =>
+    service.from("users").update({ active_org_id: org }).eq("id", rival.id);
+
+  /**
+   * `rival` may enter a Quote in both organisations. They switch when `act` says so, or as
+   * the rate is asked for where it hands on the boundary.
+   */
+  async function switchingMidway(
+    act: (boundary: FxBoundary, switchNow: () => Promise<void>) => Promise<void>,
+  ) {
+    const membership = { user_id: rival.id, org_id: otherOrgId };
+    const held = { ...membership, tender_item_id: otherItemId };
+    const staged = [
+      await service.from("memberships").insert(membership),
+      await service.from("tender_item_assignees").insert(held),
+    ];
+
+    expect(staged.map(({ error }) => error)).toEqual([null, null]);
+
+    const answer = rates(0.09).fetch!;
+    let switched = false;
+    const switchNow = async () => {
+      switched = (await lookAt(otherOrgId)).error === null;
+    };
+
+    try {
+      await act(
+        {
+          fetch: async (...request) => {
+            await switchNow();
+
+            return answer(...request);
+          },
+        },
+        switchNow,
+      );
+      expect(switched).toBe(true);
+    } finally {
+      await lookAt(orgId);
+      await service.from("tender_item_assignees").delete().match(held);
+      await service.from("memberships").delete().match(membership);
+    }
+  }
+
+  /** Which organisations have the supplier only one of them was to be told of. */
+  const toldOf = async () =>
+    (
+      await service
+        .from("suppliers")
+        .select("org_id")
+        .in("org_id", [orgId, otherOrgId])
+        .eq("name", "Told to one")
+    ).data;
+
+  it("files a new Quote's supplier nowhere but where the Item is", async () => {
+    const store = await signedInAs(rival.email);
+
+    await switchingMidway(async (boundary) => {
+      expect(
+        await createQuote(
+          aQuote({ supplierName: "Told to one", currency: foreignCurrency }),
+          store,
+          boundary,
+        ),
+      ).toEqual({ ok: false, reason: "failed" });
+      expect(await toldOf()).toEqual([{ org_id: orgId }]);
+    });
+  });
+
+  it("files a corrected Quote's supplier where the Quote is, and says it was not saved", async () => {
+    const store = await signedInAs(rival.email);
+    const quoteId = await aWrittenQuote(store, { currency: foreignCurrency }, rates(0.09));
+
+    await switchingMidway(async (boundary) => {
+      const correction = aCorrection({
+        supplierName: "Told to one",
+        unitPrice: 99,
+        quotedAt: "2026-08-19",
+      });
+
+      expect(await updateQuote({ quoteId, ...correction }, store, boundary)).toEqual({
+        ok: false,
+        reason: "not_found",
+      });
+      expect(await toldOf()).toEqual([{ org_id: orgId }]);
+      expect((await storedQuote(quoteId))?.unit_price).toBe(125.5);
+    });
+  });
+
+  it("does not say a Quote was deleted when it was not", async () => {
+    const store = await signedInAs(rival.email);
+    const quoteId = await aWrittenQuote(store);
+
+    await switchingMidway(async (_boundary, switchNow) => {
+      const real = globalThis.fetch;
+      const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        // The Quote has been read and found theirs to delete; this is the delete itself.
+        if (init?.method === "DELETE") {
+          spy.mockRestore();
+          await switchNow();
+        }
+
+        return real(input, init);
+      });
+
+      try {
+        expect(await deleteQuote({ quoteId }, store)).toEqual({
+          ok: false,
+          reason: "not_found",
+        });
+      } finally {
+        spy.mockRestore();
+      }
+
+      expect(await storedQuote(quoteId)).not.toBeNull();
+    });
+  });
+});
+
 describe("what a correction will not accept", () => {
   it("refuses exactly what entry refuses", async () => {
     // The same validation, not a second copy of it that can drift: a form that accepts
@@ -1744,6 +1882,22 @@ describe("ruling a Quote out", () => {
     });
 
     expect(await ruledOutMark(quoteId, store)).toBeNull();
+    expect(await selectionOf(itemId)).toBe(quoteId);
+  });
+
+  it("asks everybody to confirm before a selection is cleared", async () => {
+    const quoteId = await aWrittenQuote(await signedInAs(assignee.email));
+    const theirs = await signedInAs(rival.email);
+
+    await service
+      .from("tender_items")
+      .update({ selected_quote_id: quoteId })
+      .eq("id", itemId);
+
+    expect(await ruleOutQuote({ quoteId, ruledOutAt }, theirs)).toEqual({
+      ok: false,
+      reason: "clears_selection",
+    });
     expect(await selectionOf(itemId)).toBe(quoteId);
   });
 

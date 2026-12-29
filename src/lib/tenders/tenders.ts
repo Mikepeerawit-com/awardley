@@ -24,6 +24,7 @@ import { capReached } from "@/lib/plan/plan";
 import { isItemOutcome, tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
 import { announceOutcome, type OutboundBoundary } from "./outcome-news";
 import { itemAsSubmitted } from "./tender-form";
+import { ownsTender } from "./viewer";
 
 /**
  * Recording a Tender, its Items, and who is working it.
@@ -33,7 +34,8 @@ import { itemAsSubmitted } from "./tender-form";
  * rules RLS cannot express — a Tender always has at least one Item, the Internal Quote
  * Deadline comes first, and only the Owner may assign somebody other than themselves.
  * Under ten trusted users there is no editing gate beyond org membership: anyone who
- * can see a Tender may fix a typo in it. Its Owner is the exception (ADR-0044).
+ * can see a Tender may fix a typo in it. Who owns it, whether its Bid went out and how its
+ * Items ended are the exceptions, and the database holds those too (ADR-0044).
  */
 
 export type TenderItemFields = {
@@ -68,6 +70,7 @@ export const tenderProblems = [
   "forbidden",
   "not_found",
   "not_owner",
+  "not_owner_outcome",
   "unassignable",
   "incomplete",
   "invalid_date",
@@ -603,10 +606,9 @@ export async function removeTenderItem(
  * The instant is passed in rather than read here — the clock belongs to the request
  * boundary (ADR-0010), so a test can record a Bid as having gone out last Tuesday.
  *
- * The Owner is accountable for the Bid going out on time, and is who the reminders reach.
- * Recording that it *did* go out is not gated on them all the same: under ten trusted
- * users anyone who can see a Tender may write to it, and the colleague who pressed send
- * while the Owner was on a plane must be able to say so.
+ * The Owner is accountable for the Bid going out on time, is who the reminders reach, and is
+ * the only one who may record that it did (ADR-0044). A colleague who pressed send for them
+ * tells them so.
  */
 export async function recordSubmission(
   { tenderId, submittedAt }: { tenderId: string; submittedAt: Date | null },
@@ -616,17 +618,39 @@ export async function recordSubmission(
 
   if (!caller) return { ok: false, reason: "forbidden" };
 
-  const { data, error } = await createSessionClient(store)
+  const supabase = createSessionClient(store);
+  const { data: tender, error: unread } = await supabase
+    .from("tenders")
+    .select("owner_user_id")
+    .eq("id", tenderId)
+    .maybeSingle();
+
+  // A read that failed says nothing about whether the Tender is there.
+  if (unread !== null) return { ok: false, reason: "failed" };
+
+  // Another org's Tender and a deleted one are the same answer through RLS, and the same
+  // answer is the right one to give.
+  if (!tender) return { ok: false, reason: "not_found" };
+
+  if (!ownsTender({ ownerUserId: tender.owner_user_id, callerId: caller.id })) {
+    return { ok: false, reason: "not_owner_outcome" };
+  }
+
+  const { data, error } = await supabase
     .from("tenders")
     .update({ submitted_at: submittedAt === null ? null : submittedAt.toISOString() })
     .eq("id", tenderId)
     .select("id");
 
-  if (error !== null) return { ok: false, reason: "failed" };
+  if (error !== null) return { ok: false, reason: outcomeWriteProblem(error) };
 
-  // Another org's Tender and a deleted one are the same answer through RLS, and the same
-  // answer is the right one to give.
+  // Still checked after the write: the read above and this update are two statements.
   return data.length === 1 ? { ok: true } : { ok: false, reason: "not_found" };
+}
+
+/** The database asks who the Owner is again, and answers for a hand-over made since the read. */
+function outcomeWriteProblem(error: { code: string }): TenderProblem {
+  return error.code === "42501" ? "not_owner_outcome" : writeProblem(error);
 }
 
 /**
@@ -644,6 +668,9 @@ export async function recordSubmission(
  * `outcome_at` moves with the Outcome and is cleared with it, which the `outcome_dated`
  * CHECK requires and which metrics like "won this month" depend on: `updated_at` is not a
  * decision date. The instant comes from the request boundary (ADR-0010).
+ *
+ * The Owner's alone, as {@link recordSubmission} is, and asked before anything is written or
+ * announced: the news it sends cannot be taken back.
  */
 export async function setItemOutcome(
   {
@@ -675,15 +702,30 @@ export async function setItemOutcome(
   }
 
   const supabase = createSessionClient(store);
-  const { data: item } = await supabase
+  const { data: item, error: unread } = await supabase
     .from("tender_items")
-    .select("outcome, tender_id")
+    .select("outcome, tender_id, tender:tenders(owner_user_id)")
     .eq("id", itemId)
-    .maybeSingle();
+    .maybeSingle()
+    .overrideTypes<
+      {
+        outcome: ItemOutcome | null;
+        tender_id: string;
+        tender: { owner_user_id: string } | null;
+      },
+      { merge: false }
+    >();
+
+  // A read that failed says nothing about whether the Item is there.
+  if (unread !== null) return { ok: false, reason: "failed" };
 
   // Another org's Item and a deleted one are the same answer through RLS, and the same
   // answer is the right one to give.
-  if (!item) return { ok: false, reason: "not_found" };
+  if (!item?.tender) return { ok: false, reason: "not_found" };
+
+  if (!ownsTender({ ownerUserId: item.tender.owner_user_id, callerId: caller.id })) {
+    return { ok: false, reason: "not_owner_outcome" };
+  }
 
   // Recording the Outcome an Item already has is not a decision, and must not re-date the
   // one that was really taken. `outcome_at` is what "won this month" is counted on, so a
@@ -710,7 +752,7 @@ export async function setItemOutcome(
     .eq("id", itemId)
     .select("id");
 
-  if (error !== null) return { ok: false, reason: writeProblem(error) };
+  if (error !== null) return { ok: false, reason: outcomeWriteProblem(error) };
 
   // Still checked after the write: the read above and this update are two statements, and
   // the Item can go between them.

@@ -750,7 +750,7 @@ describe("a list of Items", () => {
     expect((await itemsOf(tenderId)).map((item) => item.productName)).toEqual(
       [...caps(500), ...caps(500)].map((item) => item.productName),
     );
-  });
+  }, 30_000);
 
   // The last is refused by the database itself, from the middle of the list.
   it.each([

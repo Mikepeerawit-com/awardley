@@ -19,6 +19,8 @@ import { SignupForm } from "@/components/auth/signup-form";
 import { WorkingSheet } from "@/components/comparison/working-sheet";
 import { ImageCountBadge } from "@/components/images/image-count-badge";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { TenderFiles } from "@/components/files/tender-files";
+import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
 import { EditQuoteForm } from "@/components/quotes/edit-quote-form";
 import { ItemBrief } from "@/components/quotes/item-brief";
 import { NoSupplierFoundForm } from "@/components/quotes/no-supplier-found-form";
@@ -61,8 +63,10 @@ import { instantDayFormat } from "@/lib/calendar-date";
 // imported from it would throw the moment a browser test loaded this file.
 import type { SheetItem } from "@/lib/comparison/sheet";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
+import type { TenderFile } from "@/lib/files/files";
 import type { ReferenceImage } from "@/lib/images/reference-images";
 import type { Member, Membership, OwnerOption } from "@/lib/org/members";
+import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 import { blankQuote, quoteAsSubmitted } from "@/lib/quotes/quote-form";
 import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
 import type { MyWorkRow } from "@/lib/tenders/my-work";
@@ -385,9 +389,11 @@ export function screens(m: Messages) {
               nowhere else, so a Margin that went unreadable in the dark was a defect with
               no test standing anywhere near it. */}
           <Section id="items" title={m.tenders.sections.items}>
+            <PriceSheetStep tenderId={tender.id} summary={priceSheet} />
             <WorkingSheet
               tenderId={tender.id}
               items={sheetItems}
+              tenderItems={tender.items}
               photos={quotePhotos}
               referenceImages={referenceImages}
               reportingCurrency={tender.reportingCurrency}
@@ -396,7 +402,11 @@ export function screens(m: Messages) {
               // the app, and a fixture drawn without it would measure a shorter page than
               // any Owner on a plan with it ever sees.
               moneyLayer
+              priceSheet={priceSheet}
             />
+          </Section>
+          <Section id="files" title={m.files.title}>
+            <TenderFiles tenderId={tender.id} files={ownerFiles} timezone="Asia/Bangkok" />
           </Section>
           {/* The fold **shut**, as the page draws it and as a reader arriving from a
               Reminder really meets this screen. What is behind it is measured by
@@ -482,9 +492,11 @@ export function screens(m: Messages) {
             items={yourOutstanding(tender.ownerUserId)}
           />
           <Section id="items" title={m.tenders.sections.items}>
+            <PriceSheetStep tenderId={tender.id} summary={priceSheet} />
             <WorkingSheet
               tenderId={tender.id}
               items={sheetItems}
+              tenderItems={tender.items}
               photos={quotePhotos}
               referenceImages={referenceImages}
               reportingCurrency={tender.reportingCurrency}
@@ -493,9 +505,82 @@ export function screens(m: Messages) {
               // the app, and a fixture drawn without it would measure a shorter page than
               // any Owner on a plan with it ever sees.
               moneyLayer
+              priceSheet={priceSheet}
             />
           </Section>
+          <Section id="files" title={m.files.title}>
+            <TenderFiles tenderId={tender.id} files={ownerFiles} timezone="Asia/Bangkok" />
+          </Section>
           <Fold id="tender-facts" title={m.tenders.sections.facts} defaultOpen>
+            <TenderFacts tender={tender} />
+          </Fold>
+          <Section id="assignees" title={m.tenders.assignees.title}>
+            <div className="flex min-w-0 flex-col gap-group">
+              {tender.items.map((item) => (
+                <div key={item.id} className="flex min-w-0 flex-col gap-field">
+                  <h3 className="type-subhead min-w-0 break-words">
+                    {item.productName}
+                  </h3>
+                  <AssigneeControls
+                    tenderId={tender.id}
+                    itemId={item.id}
+                    itemName={item.productName}
+                    assignees={item.assignees}
+                    members={members}
+                    callerId="user-somchai"
+                    isOwner
+                  />
+                </div>
+              ))}
+            </div>
+          </Section>
+        </Body>
+      ),
+    },
+    // The Owner's Tender screen with the price-sheet step open, so the contact sheet
+    // photographs it in both languages and both themes, and every shared guard walks it.
+    "a tender, price sheet open": {
+      measure: 768,
+      body: (
+        <Body location={tenderBar}>
+          <ScreenHeader
+            heading={tender.clientName}
+            actions={
+              <Button variant="outline" className="h-11">
+                {m.tenders.edit}
+              </Button>
+            }
+          >
+            <p className="type-quiet break-words">{tender.title}</p>
+          </ScreenHeader>
+          <TenderSections sections={ownerSections} />
+          <TenderDeadlines
+            tender={tender}
+            today={fixtureToday}
+            timezone="Asia/Bangkok"
+            decided={false}
+          />
+          <OutstandingBand
+            tenderId={tender.id}
+            items={yourOutstanding(tender.ownerUserId)}
+          />
+          <Section id="items" title={m.tenders.sections.items}>
+            <PriceSheetStep tenderId={tender.id} summary={openPriceSheet} defaultOpen />
+            <WorkingSheet
+              tenderId={tender.id}
+              items={sheetItems}
+              tenderItems={tender.items}
+              photos={quotePhotos}
+              referenceImages={referenceImages}
+              reportingCurrency={tender.reportingCurrency}
+              moneyLayer
+              priceSheet={openPriceSheet}
+            />
+          </Section>
+          <Section id="files" title={m.files.title}>
+            <TenderFiles tenderId={tender.id} files={ownerFiles} timezone="Asia/Bangkok" />
+          </Section>
+          <Fold id="tender-facts" title={m.tenders.sections.facts}>
             <TenderFacts tender={tender} />
           </Fold>
           <Section id="assignees" title={m.tenders.assignees.title}>
@@ -563,6 +648,9 @@ export function screens(m: Messages) {
               referenceImages={referenceImages}
             />
           </Section>
+          <Section id="files" title={m.files.title}>
+            <TenderFiles tenderId={tender.id} files={assigneeFiles} timezone="Asia/Bangkok" />
+          </Section>
           {/* Shut, as the page draws it. What is inside is measured on
               `"a tender with its folds open"`. */}
           <Fold id="tender-facts" title={m.tenders.sections.facts}>
@@ -589,6 +677,54 @@ export function screens(m: Messages) {
                 </div>
               ))}
             </div>
+          </Section>
+        </Body>
+      ),
+    },
+    // Tender files in its three everyday shapes: empty, several files, and confirm open.
+    // Focused entries so the contact sheet shows all three clearly in both locales and
+    // themes, and every shared guard (390px, contrast, focus, 44px targets, pending) walks
+    // each one.
+    "tender files, no files": {
+      measure: 768,
+      body: (
+        <Body location={tenderBar}>
+          <ScreenHeader heading="Northstar Clinic">
+            <p className="type-quiet break-words">{tender.title}</p>
+          </ScreenHeader>
+          <Section id="files" title={m.files.title}>
+            <TenderFiles tenderId={tender.id} files={[]} timezone="Asia/Bangkok" />
+          </Section>
+        </Body>
+      ),
+    },
+    "tender files, several files": {
+      measure: 768,
+      body: (
+        <Body location={tenderBar}>
+          <ScreenHeader heading="Northstar Clinic">
+            <p className="type-quiet break-words">{tender.title}</p>
+          </ScreenHeader>
+          <Section id="files" title={m.files.title}>
+            <TenderFiles tenderId={tender.id} files={contactSheetFiles} timezone="Asia/Bangkok" />
+          </Section>
+        </Body>
+      ),
+    },
+    "tender files, confirm remove open": {
+      measure: 768,
+      body: (
+        <Body location={tenderBar}>
+          <ScreenHeader heading="Northstar Clinic">
+            <p className="type-quiet break-words">{tender.title}</p>
+          </ScreenHeader>
+          <Section id="files" title={m.files.title}>
+            <TenderFiles
+              tenderId={tender.id}
+              files={contactSheetFiles}
+              timezone="Asia/Bangkok"
+              defaultConfirmFileId={contactSheetFiles[0].id}
+            />
           </Section>
         </Body>
       ),
@@ -1708,6 +1844,68 @@ const assigneeSections = [
   { id: "assignees", label: "tenders.assignees.title" },
 ];
 
+/** Two files: one with a name that has nothing in it to break at. */
+const ownerFiles: TenderFile[] = [
+  {
+    id: "file-specification",
+    name: "Specification_sterile_consumables_fiscal_year_2026_final_signed_copy.pdf",
+    byteSize: 3_460_300,
+    uploadedAt: "2026-08-02T03:00:00Z",
+    uploadedByName: "Somchai Prasertkul",
+    mayRemove: true,
+  },
+  {
+    id: "file-list",
+    name: "产品清单 2026.xlsx",
+    byteSize: 48_200,
+    uploadedAt: "2026-08-01T03:00:00Z",
+    uploadedByName: "Nok",
+    mayRemove: true,
+  },
+];
+
+/** Several made-up files with made-up uploader names, for the files contact sheet entries. */
+const contactSheetFiles: TenderFile[] = [
+  {
+    id: "file-northstar-spec",
+    name: "NorthstarClinic_SterileConsumables_Specification_2026_FinalSignedCopy.pdf",
+    byteSize: 3_460_300,
+    uploadedAt: "2026-08-02T20:00:00Z",
+    uploadedByName: "Ari Somsak",
+    mayRemove: true,
+  },
+  {
+    id: "file-northstar-list",
+    name: "北星诊所二零二六年度医用耗材采购清单.xlsx",
+    byteSize: 48_200,
+    uploadedAt: "2026-08-01T14:30:00Z",
+    uploadedByName: "Mei Lin",
+    mayRemove: true,
+  },
+  {
+    id: "file-delivery-notes",
+    name: "Delivery_and_packing_notes.docx",
+    byteSize: 215_040,
+    uploadedAt: "2026-07-31T09:15:00Z",
+    uploadedByName: "Danai Wattana",
+    mayRemove: false,
+  },
+  {
+    id: "file-ward-quantities",
+    name: "Ward_quantities_Q3.xls",
+    byteSize: 1_258_291,
+    uploadedAt: "2026-07-30T05:00:00Z",
+    uploadedByName: "Suda Kanya",
+    mayRemove: true,
+  },
+];
+
+/** The same two, to a reader who added only the second. */
+const assigneeFiles = ownerFiles.map((file) => ({
+  ...file,
+  mayRemove: file.id === "file-list",
+}));
+
 export const tender: Tender = {
   id: "8f14e45f-ceea-4d67-b4a7-4c5e2f6a1b90",
   reference: "TR-2026-0142",
@@ -2408,6 +2606,22 @@ const sheetItems: SheetItem[] = [
     sellingPricePerUnit: null,
   }),
 ];
+
+/** Shut, as the page draws it. */
+const priceSheet: PriceSheetSummary = { priced: 2, total: 2, leftOut: 0, alternatives: [] };
+
+/** Open, showing priced, unpriced, left-out Items and an Alternative in both languages. */
+const openPriceSheet: PriceSheetSummary = {
+  priced: 3,
+  total: 4,
+  leftOut: 1,
+  alternatives: [
+    {
+      productName: items[1].productName,
+      offeredInstead: "Three-ply medical mask, earloop, Type IIR",
+    },
+  ],
+};
 
 /**
  * One Item as the sheet reads it: the Item, its Quotes, and the pricing stated beside it.

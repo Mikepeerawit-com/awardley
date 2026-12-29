@@ -11,15 +11,18 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
  * and controls at 44px so they are hittable on a phone.
  *
  * The language switcher is here rather than only behind the login, because someone who
- * cannot read the form cannot get past it.
+ * cannot read the form cannot get past it. The one screen without it is the Join page,
+ * which already says everything in both languages.
  */
 export function AuthScreen({
   title,
   description,
+  languageSwitcher = true,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   description?: string;
+  languageSwitcher?: boolean;
   /**
    * Optional: a signed-out screen can be a notice with nothing to fill in, as `/signup`
    * is on a deployment with no `SIGNUP_CODE`.
@@ -38,9 +41,11 @@ export function AuthScreen({
 
         {children}
 
-        <footer className="flex justify-center pt-2">
-          <LocaleSwitcher />
-        </footer>
+        {languageSwitcher ? (
+          <footer className="flex justify-center pt-2">
+            <LocaleSwitcher />
+          </footer>
+        ) : null}
       </main>
     </div>
   );

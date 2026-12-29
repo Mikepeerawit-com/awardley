@@ -14,11 +14,13 @@ import { inviteStatuses, wecomUserIdStatuses } from "@/lib/auth/invite";
 import { pricingProblems, selectionProblems } from "@/lib/comparison/sheet";
 import { checkoutRefusals, portalRefusals } from "@/lib/billing/checkout";
 import { trialRefusals } from "@/lib/billing/trial";
+import { fileProblems } from "@/lib/files/files";
 import { fxBufferStatuses } from "@/lib/org/fx-buffer";
 import { membershipDisableStatuses } from "@/lib/org/members";
 import { imageProblems } from "@/lib/images/images";
 import { lineProblems, listProblems } from "@/lib/item-list/lines";
 import { moneyDirections } from "@/lib/money/direction";
+import { priceSheetWords } from "@/lib/price-sheet/words";
 import { matchTypes, quoteProblems } from "@/lib/quotes/quotes";
 import { tenderOutcomes } from "@/lib/tenders/outcome";
 import { groupRobotStatuses } from "@/lib/wecom/group-robot";
@@ -187,6 +189,96 @@ describe.each(locales)("%s wording", (locale) => {
     );
 
     expect(missing).toEqual([]);
+  });
+
+  it("has wording for every reason a file can be refused", () => {
+    const missing = fileProblems.filter((problem) => !flat.has(`files.error.${problem}`));
+
+    expect(missing).toEqual([]);
+  });
+
+  it("keeps files wording short, consistent and actionable at 390px", () => {
+    const t = createTranslator({
+      locale,
+      messages: messages(locale) as unknown as typeof en,
+      namespace: "files",
+    });
+    const all = messages(locale) as unknown as typeof en;
+
+    // Match words already used across the app for Remove, Keep it, uploading and try again.
+    expect(t("remove")).toBe(all.tenders.assignees.remove);
+    expect(t("removing")).toBe(all.tenders.assignees.removing);
+    expect(t("removeCancel")).toBe(all.quotes.deleteCancel);
+
+    if (locale === "en") {
+      expect(t("uploading", { done: 1, total: 3 })).toBe("Uploading 1 of 3…");
+      expect(t("count", { count: 1 })).toBe("1 file");
+      expect(t("count", { count: 3 })).toBe("3 files");
+      expect(t("notUploaded", { count: 1 })).toMatch(/^1 file did not finish uploading.*try again\.$/i);
+      expect(t("notUploaded", { count: 3 })).toMatch(/^3 files did not finish uploading.*try again\.$/i);
+      expect(t("error.not_found")).toMatch(/\btender\b/i);
+      expect(t("error.not_yours")).toMatch(/\btender's owner\b/i);
+      expect(t("error.failed")).toMatch(/try again/i);
+    } else {
+      expect(t("uploading", { done: 1, total: 3 })).toContain("正在上传");
+      expect(t("uploading", { done: 1, total: 3 })).toContain("1");
+      expect(t("uploading", { done: 1, total: 3 })).toContain("3");
+      expect(t("count", { count: 1 })).toBe("1 个文件");
+      expect(t("count", { count: 3 })).toBe("3 个文件");
+      expect(t("notUploaded", { count: 1 })).toContain("1 个文件");
+      expect(t("notUploaded", { count: 1 })).toContain("重试");
+      expect(t("notUploaded", { count: 3 })).toContain("3 个文件");
+      expect(t("error.not_found")).toContain("招标");
+      expect(t("error.not_yours")).toContain("招标");
+      expect(t("error.not_yours")).toContain("负责人");
+      expect(t("error.failed")).toContain("重试");
+    }
+
+    // Empty state is one quiet line and does not repeat the hint above it.
+    expect(t("none")).not.toContain("PDF");
+    expect(t("none")).not.toContain("20 MB");
+    expect(t("none")).not.toBe(t("hint"));
+
+    // Every refusal is one short sentence that says what to do next.
+    const refusals = [
+      ...fileProblems.map((problem) => t(`error.${problem}`)),
+      t("notUploaded", { count: 1 }),
+      t("notUploaded", { count: 3 }),
+    ];
+    const refusalLimit = locale === "en" ? 65 : 32;
+    const secondSentence = locale === "en" ? /\.\s+\S/ : /。\s*\S/;
+
+    for (const line of refusals) {
+      expect(line.length, line).toBeLessThanOrEqual(refusalLimit);
+      expect(line, line).not.toMatch(secondSentence);
+    }
+
+    // Every files string stays short enough for a 390px phone screen and avoids retired terms.
+    const rendered = [
+      t("title"),
+      t("dropArea"),
+      t("add"),
+      t("adding"),
+      t("hint"),
+      t("everyone"),
+      t("uploading", { done: 3, total: 10 }),
+      t("count", { count: 10 }),
+      t("none"),
+      t("unreadable"),
+      t("remove"),
+      t("removeConfirm"),
+      t("removeCancel"),
+      t("removing"),
+      t("cannotOpen"),
+      ...refusals,
+    ];
+    const limit = locale === "en" ? 70 : 38;
+
+    for (const line of rendered) {
+      expect(line.length, line).toBeLessThanOrEqual(limit);
+      expect(line, line).not.toMatch(/\b(rfq|enquiry|line item|sku)\b/i);
+      expect(line, line).not.toContain("标书");
+    }
   });
 
   it("has wording for every reason a selection can be refused", () => {
@@ -418,6 +510,95 @@ describe.each(locales)("%s wording", (locale) => {
 
     expect(missing).toEqual([]);
   });
+
+  it("has wording for every price-sheet problem, empty state, status and file heading", () => {
+    const keys = [
+      "priceSheet.open",
+      "priceSheet.close",
+      "priceSheet.priced",
+      "priceSheet.onePriced",
+      "priceSheet.nonePriced",
+      "priceSheet.allLeftOut",
+      "priceSheet.unpriced",
+      "priceSheet.leftOut",
+      "priceSheet.alternatives",
+      "priceSheet.offeredInstead",
+      "priceSheet.showAll",
+      "priceSheet.unreadable",
+      "priceSheet.vat",
+      "priceSheet.wrongVat",
+      "priceSheet.download",
+      "priceSheet.starting",
+      "priceSheet.cannotDownload",
+    ];
+    const missing = keys.filter((key) => !flat.has(key));
+
+    expect(missing).toEqual([]);
+
+    const headings = Object.values(priceSheetWords(locale, 700));
+
+    expect(headings.every((word) => word !== "" && !word.includes("priceSheet"))).toBe(true);
+  });
+
+  it("uses CONTEXT.md words and proper singular and plural on the price sheet", () => {
+    const t = createTranslator({
+      locale,
+      messages: messages(locale) as unknown as typeof en,
+      namespace: "priceSheet",
+    });
+
+    if (locale === "en") {
+      expect(t("priced", { priced: 1, total: 18 })).toBe("1 of 18 items has a price");
+      expect(t("priced", { priced: 15, total: 18 })).toBe("15 of 18 items have a price");
+      expect(t("onePriced")).toBe("1 item has a price");
+      expect(t("nonePriced")).toMatch(/\bitem\b/i);
+      expect(t("allLeftOut")).toMatch(/\bitem\b/i);
+      expect(t("allLeftOut")).toMatch(/\btender\b/i);
+      expect(t("unpriced", { count: 1 })).toMatch(/^1 item stays\b/);
+      expect(t("unpriced", { count: 3 })).toMatch(/^3 items stay\b/);
+      expect(t("leftOut", { count: 1 })).toMatch(/^1 item is\b/);
+      expect(t("leftOut", { count: 2 })).toMatch(/^2 items are\b/);
+      expect(t("alternatives", { count: 1 })).toMatch(/^1 item is an alternative\b/);
+      expect(t("alternatives", { count: 3 })).toMatch(/^3 items are alternatives\b/);
+    } else {
+      expect(t("priced", { priced: 1, total: 18 })).toContain("产品项");
+      expect(t("priced", { priced: 15, total: 18 })).toContain("产品项");
+      expect(t("onePriced")).toContain("产品项");
+      expect(t("nonePriced")).toContain("产品项");
+      expect(t("allLeftOut")).toContain("产品项");
+      expect(t("allLeftOut")).toContain("招标");
+      expect(t("unpriced", { count: 1 })).toContain("产品项");
+      expect(t("leftOut", { count: 1 })).toContain("产品项");
+      expect(t("alternatives", { count: 1 })).toContain("产品项");
+    }
+
+    // Every price-sheet sentence stays short enough for a 390px phone screen.
+    const rendered = [
+      t("open"),
+      t("close"),
+      t("priced", { priced: 15, total: 18 }),
+      t("onePriced"),
+      t("nonePriced"),
+      t("allLeftOut"),
+      t("unpriced", { count: 3 }),
+      t("leftOut", { count: 2 }),
+      t("alternatives", { count: 3 }),
+      t("offeredInstead", { name: "Glove B" }),
+      t("showAll", { count: 12 }),
+      t("unreadable"),
+      t("vat"),
+      t("wrongVat"),
+      t("download"),
+      t("starting"),
+      t("cannotDownload"),
+    ];
+    const limit = locale === "en" ? 90 : 40;
+
+    for (const line of rendered) {
+      expect(line.length, line).toBeLessThanOrEqual(limit);
+      expect(line, line).not.toMatch(/\b(rfq|enquiry|line item|sku)\b/i);
+    }
+  });
 });
 
 /**
@@ -482,12 +663,16 @@ describe("the two roles in Chinese", () => {
     // other assertion here stays green. That is this ticket's own fault with the roles
     // exchanged, which is the one regression a fix like this actually invites.
     //
-    // One key is exempt by decision rather than by oversight. **Nobody Sourcing** names
+    // Two keys are exempt by decision rather than by oversight. **Nobody Sourcing** names
     // the role in Chinese — 暂无参与人 says who is absent, and #174 is explicit that it is
     // the Assignee's word and never the Owner's — while its settled English, "Nobody
-    // sourcing", says what is not happening. The pair is the glossary's, so this file
-    // does not get to make English name an Assignee there.
-    const exempt = new Set(["tenders.assignees.nobodySourcing"]);
+    // sourcing", says what is not happening. **Add me** (`tenders.assignees.addMe`) names
+    // the role in Chinese — 将我添加为参与人 — so the button clearly assigns the current
+    // user to the item rather than reading like an invitation, while English stays "Add me".
+    const exempt = new Set([
+      "tenders.assignees.nobodySourcing",
+      "tenders.assignees.addMe",
+    ]);
 
     const misused = [...chinese]
       .filter(([, message]) => message.includes("参与人"))

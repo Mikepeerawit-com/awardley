@@ -1,16 +1,30 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createServiceClient } from "@/lib/supabase/service-client";
-import { createSessionClient, memoryCookieStore } from "@/lib/supabase/session-client";
+import { memoryCookieStore } from "@/lib/supabase/session-client";
 
 import { invite } from "./invite";
+import { joinWithInvite } from "./invite-join";
 import { setPassword } from "./password";
 import { chooseLocale } from "./preferences";
 import { currentUser, signIn } from "./session";
 
+// The real route handler, with a jar standing in for the browser that opened the link.
+const opened = memoryCookieStore();
+
+vi.mock("next/headers", () => ({ cookies: async () => opened }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`redirect:${to}`);
+  },
+}));
+
+const { GET } = await import("@/app/auth/confirm/route");
+
 /**
- * The whole way in, once: an Org Admin invites, the email arrives, the link in it
- * works, the invitee sets a password and can sign back in with it.
+ * The whole way in, once: an Org Admin invites, the email arrives, the link in it is
+ * opened twice and still works, Join spends it, the invitee sets a password and can sign
+ * back in with it.
  *
  * This one goes through the real mail catcher rather than reaching past it, because the
  * email template is where the riskiest decision in this ticket lives. Supabase's default
@@ -125,18 +139,36 @@ describe("invitation, end to end", () => {
     // it into Safari, so the advice is unfollowable as well as wrong.
     expect(body.toLowerCase()).not.toContain("open in your browser");
 
-    const tokenHash = /token_hash=([^&"'\s]+)/.exec(body)?.[1];
+    const href = /href="([^"]*\/auth\/confirm[^"]*)"/.exec(body)?.[1];
 
-    expect(tokenHash).toBeDefined();
+    expect(href).toBeDefined();
 
-    // What /auth/confirm does with that link.
+    // Opened twice before Join is pressed. Opening does not use the link up (#218).
+    let tokenHash = "";
+
+    for (let opening = 0; opening < 2; opening += 1) {
+      const response = await GET(new Request(href!.replaceAll("&amp;", "&")));
+      const page = new URL(response.headers.get("location")!, "http://app.example.test");
+
+      expect(page.pathname).toBe("/auth/confirm/join");
+      tokenHash = page.searchParams.get("token_hash")!;
+    }
+
+    expect(opened.written.size).toBe(0);
+
+    // Pressing Join on that page.
     const inviteeStore = memoryCookieStore();
-    const { error } = await createSessionClient(inviteeStore).auth.verifyOtp({
-      type: "invite",
-      token_hash: tokenHash!,
-    });
 
-    expect(error).toBeNull();
+    await expect(joinWithInvite(tokenHash, inviteeStore)).resolves.toEqual({ ok: true });
+
+    // And once is all it is good for.
+    const second = memoryCookieStore();
+
+    await expect(joinWithInvite(tokenHash, second)).resolves.toEqual({
+      ok: false,
+      reason: "link_invalid",
+    });
+    expect(second.written.size).toBe(0);
 
     await expect(setPassword(invitedPassword, inviteeStore)).resolves.toEqual({
       ok: true,

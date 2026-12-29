@@ -141,6 +141,40 @@
       "failed": "保存失败，请重试。"
     }
   },
+  "files": {
+    "title": "文件",
+    "dropArea": "拖入或选择文件",
+    "add": "添加文件",
+    "adding": "添加中…",
+    "hint": "拖入或选择 PDF、Excel 或 Word 文件，每个不超过 20 MB。",
+    "everyone": "公司里的所有人都可以打开。",
+    "uploading": "正在上传 {done} / {total}…",
+    "count": "{count, plural, other {# 个文件}}",
+    "none": "还没有文件。",
+    "unreadable": "文件无法加载，请刷新页面。",
+    "about": "{size}，{name}，{date}",
+    "remove": "移除",
+    "removeNamed": "移除 {name}",
+    "removePrompt": "确定移除 {name} 吗？",
+    "removeConfirm": "确认移除",
+    "removeCancel": "保留",
+    "removing": "移除中…",
+    "cannotOpen": "无法打开此文件，请返回并刷新页面。",
+    "notUploaded": "{count, plural, other {# 个文件没有上传完成，请重试。}}",
+    "error": {
+      "forbidden": "你尚未登录，请登录后重试。",
+      "not_found": "该招标或文件已不存在，请刷新页面。",
+      "no_files": "请至少选择一个文件。",
+      "too_many": "一次最多添加 10 个文件，请分批添加。",
+      "too_large": "每个文件不能超过 20 MB，请换小文件重试。",
+      "empty": "空文件无法添加，请选择其他文件重试。",
+      "wrong_type": "请只选择 PDF、Excel 或 Word 文件再重试。",
+      "not_uploaded": "文件没有上传完成，请重试。",
+      "not_yours": "请让添加者或该招标的负责人来移除。",
+      "not_removed": "移除失败，请重试。",
+      "failed": "保存失败，请重试。"
+    }
+  },
   "myWork": {
     "title": "我的工作",
     "description": "你还没有答复的产品项。录入报价，或说明找不到供应商，这一行就会消失。",
@@ -282,7 +316,7 @@
       "pick": "选择要添加的同事",
       "add": "添加",
       "adding": "添加中…",
-      "addMe": "加入我",
+      "addMe": "将我添加为参与人",
       "addingMe": "正在加入…",
       "remove": "移除",
       "removing": "移除中…",
@@ -332,35 +366,35 @@
     },
     "outcome": {
       "title": "结果",
-      "hint": "实际发生的事：我们的投标是否已送出，以及客户对每个产品项的裁决。",
+      "hint": "记录实际情况：投标是否已送出，以及客户对各产品项的决定。",
       "notSubmitted": "投标尚未送出。",
       "submittedOn": "投标已于 {date} 送出。",
-      "submittedHint": "由人手记录。客户递交截止日过后，这里仍是空的，就表示投标从未送出。",
+      "submittedHint": "需手动记录。过了客户投标截止日期，如果这里仍为空，就表示投标从未送出。",
       "record": "记录投标已送出",
       "recording": "记录中…",
       "clear": "其实还没送出",
       "clearing": "撤销中…",
       "pick": "{item} 的结果",
-      "undecided": "尚未裁决",
-      "decidedOn": "{date} 裁决",
+      "undecided": "结果待定",
+      "decidedOn": "结果确定日期：{date}",
       "value": {
-        "won": "赢单",
-        "lost": "丢单",
+        "won": "中标",
+        "lost": "未中标",
         "no_bid": "未投标",
         "cancelled": "客户已取消",
-        "partial": "部分赢单"
+        "partial": "部分中标"
       },
       "tenderOutcome": "本次招标：",
       "noOutcome": "尚无结果。",
       "noOutcomeNote": "投标尚未送出。",
-      "awaitingDecision": "等待裁决。",
-      "awaitingDecisionNote": "已送出，客户尚未对每个产品项作出裁决。值得催一催。",
+      "awaitingDecision": "等待客户决标。",
+      "awaitingDecisionNote": "投标已送出，还有产品项的结果待客户确定。建议跟进。",
       "explain": {
-        "won": "送到客户手上的产品项全部赢下。",
-        "lost": "送到客户手上的产品项全部丢失。",
+        "won": "提交给客户的产品项均已中标。",
+        "lost": "提交给客户的产品项均未中标。",
         "no_bid": "这次招标我们没有投标。",
         "cancelled": "客户取消了全部产品项。",
-        "partial": "部分赢单、部分丢单。"
+        "partial": "有些产品项中标，有些未中标。"
       },
       "save": "保存",
       "saving": "保存中…"
@@ -376,7 +410,10 @@
       "empty": "清单为空。",
       "needLook": "{count, plural, other {# 行}}需要检查",
       "ready": "所有行都已就绪。",
-      "leftOut": "未读取 {count, plural, other {# 行}}：隐藏行、合计或备注。",
+      "leftOut": "未读取 {count, plural, other {# 行}}：隐藏行、合计或重复的表头。",
+      "unreadRows": "有 {count, plural, other {# 行}}未能识别。请查看是否有需要添加的产品项：",
+      "moreUnread": "再显示 {count, plural, other {# 行}}",
+      "fullRow": "显示整行",
       "unused": "未使用的列：{columns}",
       "change": "修改清单",
       "back": "返回产品项",
@@ -503,7 +540,7 @@
       "invalid_date": "请检查报价日期——它不是一个真实的日期。",
       "unsupported_currency": "该币种没有公布的参考汇率，价格无法换算。请供应商改用所提供的币种之一报价。",
       "alternative_unnamed": "替代品必须写明供应商实际报价的产品名称。",
-      "no_rate": "该币种的汇率取不到，且从未存过任何一次。请稍后重试，或改用{currency}录入价格。",
+      "no_rate": "暂时无法获取该币种的汇率，系统中也没有该币种的历史汇率。请稍后重试，或改用{currency}录入价格。",
       "failed": "保存失败，请重试。"
     }
   },
@@ -512,7 +549,8 @@
       "undecided": "{count, plural, =1 {共 {total} 个产品项，还有 1 个尚未选定报价} other {共 {total} 个产品项，还有 # 个尚未选定报价}}",
       "undecidedRest": "它们已在下方展开；已定的产品项则收起。",
       "allDecided": "每个产品项都已选定报价。",
-      "allDecidedRest": "可以着手编制投标了。"
+      "allDecidedRest": "可以着手编制投标文件了。",
+      "unpriced": "还有 {count, plural, other {# 个产品项}}没有售价。"
     },
     "label": {
       "selectedQuote": "已选定报价",
@@ -541,7 +579,7 @@
         "forbidden": "你尚未登录。",
         "not_owner": "只有本次招标的负责人才能填写到岸成本和售价。",
         "not_found": "该产品项已不在本次招标中。",
-        "not_on_plan": "价格与利润不在你所在套餐的功能范围内。",
+        "not_on_plan": "你的套餐不包含价格与毛利功能。",
         "invalid_amount": "请填写{currency}金额，或留空。",
         "failed": "金额保存失败，请重试。"
       }
@@ -599,12 +637,12 @@
       },
       "tooClose": {
         "title": "汇率已冻结，差距不足以定论。",
-        "body": "{leader} 比 {runnerUp} 低 {gap}%，但 {supplier} 的汇率冻结于 {date}。两条报价的汇率冻结日不同，其漂移已大于这点差距——别只看价格，两家都再核一遍。"
+        "body": "{leader} 比 {runnerUp} 低 {gap}%，但 {supplier} 的汇率冻结于 {date}。两份报价的汇率冻结日期不同，汇率变动幅度已超过报价差距。别只看价格，两份报价都要再核对一下。"
       },
       "duplicateSupplier": {
         "title": "同一供应商，报了不止一次。",
         "body": "{supplier} 报了 {prices}——全部保留，差异本身就是要看的东西。",
-        "price": "对 {name} 报 {amount}",
+        "price": "{amount}（给 {name}）",
         "and": "，"
       }
     },
@@ -613,6 +651,45 @@
       "not_owner": "只有本次招标的负责人才能选定报价。",
       "not_found": "该报价已不在这个产品项下。",
       "failed": "选定失败，请重试。"
+    }
+  },
+  "priceSheet": {
+    "open": "价格表",
+    "close": "关闭",
+    "priced": "{priced, plural, =1 {共 {total} 个产品项，1 个有售价} other {共 {total} 个产品项，# 个有售价}}",
+    "onePriced": "1 个产品项已有售价",
+    "nonePriced": "还没有产品项有售价，合计为 0。",
+    "allLeftOut": "本招标的所有产品项均未投标或已取消，表中没有可列内容。",
+    "unpriced": "{count, plural, other {# 个产品项}}没有售价：保留在表中，不计入合计。",
+    "leftOut": "{count, plural, other {# 个产品项}}未列入：未投标或已取消。",
+    "alternatives": "{count, plural, other {# 个产品项}}是替代品，客户会看到：",
+    "offeredInstead": "提供的替代品：{name}",
+    "showAll": "显示全部 {count, number} 个",
+    "unreadable": "无法读取产品项，请刷新页面。",
+    "vat": "增值税 %",
+    "wrongVat": "请填写 0 到 100 的数字，如 7 或 7.5。",
+    "download": "下载",
+    "starting": "正在开始下载。",
+    "cannotDownload": "无法下载此价格表，请返回并刷新页面。",
+    "file": {
+      "sheet": "价格表",
+      "client": "客户",
+      "reference": "编号",
+      "date": "日期",
+      "currency": "币种",
+      "number": "序号",
+      "name": "产品项",
+      "specification": "规格",
+      "offeredInstead": "提供的替代品",
+      "materialCode": "物料编码",
+      "clientRequestNumber": "客户申请编号",
+      "quantity": "数量",
+      "unit": "单位",
+      "unitPrice": "不含税单价",
+      "net": "不含税金额",
+      "vat": "增值税 {rate}%",
+      "gross": "含税金额",
+      "total": "合计"
     }
   },
   "money": {
@@ -667,8 +744,8 @@
           "not_admin": "只有组织管理员可以发送。",
           "not_found": "此人不在你的组织中。",
           "no_userid": "请先保存对方的企业微信 userid。",
-          "send_failed": "企业微信没有接收这条消息。没有人收到通知,请重试。",
-          "no_robot": "还没有配置群机器人,无法发送。"
+          "send_failed": "企业微信没有接收这条消息。没有人收到通知，请重试。",
+          "no_robot": "还没有配置群机器人，无法发送。"
         }
       }
     },
@@ -690,29 +767,29 @@
   },
   "groupRobot": {
     "title": "群机器人",
-    "description": "所有催办、结果通知和每日摘要都通过这个企业微信群机器人发出。每个组织一个。",
-    "configured": "已配置。最近修改:{when}。",
+    "description": "所有提醒、结果通知和每日摘要都通过这个企业微信群机器人发出。每个组织一个。",
+    "configured": "已配置。最近修改：{when}。",
     "notConfigured": "尚未配置——目前没有任何人会收到通知。",
     "label": "Webhook 地址",
     "placeholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-    "help": "在群里的机器人设置中复制。请当作密码对待:拿到它的人都能以本应用的身份在该群发言。保存后不会再次显示。",
+    "help": "在群里的机器人设置中复制。请当作密码对待：拿到它的人都能以本应用的身份在该群发言。保存后不会再次显示。",
     "save": "保存",
     "saving": "保存中…",
     "remove": "删除",
     "removing": "删除中…",
     "status": {
-      "saved": "已保存。请到「成员」页面发送一条测试 @ 提醒,确认能送达。",
-      "cleared": "已删除。在保存新的地址之前,不会向群里发送任何消息。",
+      "saved": "已保存。请到“成员”页面发送一条测试 @ 提醒，确认能送达。",
+      "cleared": "已删除。在保存新的地址之前，不会向群里发送任何消息。",
       "not_admin": "只有组织管理员可以修改。",
-      "not_a_wecom_webhook": "这不是企业微信群机器人的 webhook 地址。它应以 https://qyapi.weixin.qq.com/ 开头,并带有 key 参数。",
-      "save_failed": "保存失败。地址未被修改,请重试。"
+      "not_a_wecom_webhook": "这不是企业微信群机器人的 webhook 地址。它应以 https://qyapi.weixin.qq.com/ 开头，并带有 key 参数。",
+      "save_failed": "保存失败。地址未被修改，请重试。"
     }
   },
   "currencyConversion": {
     "title": "外币报价换算",
     "description": "供应商用其他币种报价时，换算成{currency}用的是市场汇率再往上加一点，因为银行给的汇率比市场差。这里设置的就是加多少。",
     "current": "目前外币报价按市场汇率上浮 {percent}% 换算。",
-    "label": "在市场汇率之上加价（%）",
+    "label": "市场汇率上浮比例（%）",
     "help": "调高会让外币报价显示得比市场价略贵，宁可错在这个方向；调低则会让每一次投标看起来比实际便宜。",
     "affects": "只影响从现在起录入的报价。已经录入的报价仍按当时的汇率计算，唯一的例外是有人更正某条报价的报价日期——那会按新日期重新计算。",
     "save": "保存",
@@ -720,7 +797,7 @@
     "status": {
       "saved": "已保存。从现在起录入的报价按新数值换算。",
       "not_admin": "只有组织管理员可以修改。",
-      "not_on_plan": "价格与利润不在你所在套餐的功能范围内。",
+      "not_on_plan": "你的套餐不包含价格与毛利功能。",
       "not_a_percentage": "这不是一个数字。请填写百分比，例如 2 或 2.5。",
       "out_of_range": "请填写 0 到 10 之间的百分比。把 2 写成 200 会让所有外币报价变成三倍。",
       "too_precise": "最多两位小数——填 2.25，而不是 2.255。",
@@ -730,7 +807,7 @@
   },
   "billing": {
     "title": "套餐",
-    "description": "这里是组织正在为什么付费，以及如何更改。银行卡由 Stripe 保管，本应用从不接触。",
+    "description": "查看组织当前的套餐及更改方式。银行卡信息由 Stripe 保管，本应用不会接触这些信息。",
     "plan": {
       "free": "你的组织目前使用免费套餐。",
       "paid": "你的组织目前使用付费套餐。"
@@ -739,7 +816,7 @@
       "ends": "免费试用到 {date} 为止。",
       "ended": "免费试用已于 {date} 结束。"
     },
-    "people": "当前套餐按 {paid} 人付费，其中 {live} 人现在在组织里。",
+    "people": "当前套餐按 {paid} 人付费，组织目前有 {live} 位成员。",
     "pastDue": "上一次扣款没有成功。Stripe 正在重试，请到付款管理页更换银行卡。",
     "thanks": "已收到。Stripe 确认付款后，套餐会马上更新。",
     "trialForm": {
@@ -764,7 +841,7 @@
       "already_paying": "这个组织已经在付费，没有可以开始的试用了。",
       "no_trial": "目前没有提供免费试用。",
       "save_failed": "没能保存下来。什么都没有改动，请重试。",
-      "no_origin": "本应用不知道自己的网址，Stripe 没有地方把你送回来。请告诉搭建它的同事。",
+      "no_origin": "未配置应用网址，Stripe 无法将你带回本应用。请联系负责部署的人员。",
       "too_few": "付费人数不能少于组织里现有的人数。",
       "no_customer": "还没有人为这个组织付过费，暂时没有可管理的内容。",
       "stripe_failed": "连不上 Stripe。没有产生任何扣款，请重试。"
@@ -777,7 +854,7 @@
         "internal_quote": "内部报价截止：{date}（{remaining}）。请打开“我的工作”，为你的每个产品项录入报价，或说明找不到供应商。",
         "client_submission": "客户投标截止：{date}（{remaining}）。请为每个产品项选定报价，把投标送到客户手上，再回来点“记录投标已送出”。",
         "submission_missed": "⚠️ 投标已错过！客户投标截止日期 {date} 已过，我方仍未提交。请立即联系客户，问清楚还能不能补交，并把结果记进系统。",
-        "decision_chase": "跟进客户决标：预计决标日期 {date}。请联系客户询问结果，再逐个产品项把裁决记进系统。"
+        "decision_chase": "跟进客户决标：预计决标日期 {date}。请向客户询问结果，再逐项录入系统。"
       },
       "items": "等待你报价的产品项：",
       "action": "请进入系统完成以上操作。"

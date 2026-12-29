@@ -53,6 +53,12 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  * project filter in `package.json` and never runs in CI — under ADR-0019 the CJK face is
  * drawn by the device, so only a developer's own machine renders what a reader sees.
  *
+ * **`.journey.ts` — the real built app, in a real browser, end to end.** Launches the
+ * built Next.js server on a free local port against the local Supabase stack (refusing to
+ * start against any non-local database address), walks each user journey in headless
+ * Chromium at 390×844, and stops everything it started. Excluded from `npm test` by the
+ * same project filter and run on demand via `npm run journeys`.
+ *
  * It began as one file guarding the comparison sheet, and #56 was what that cost: the app
  * shell's header overflowed on every screen for an org admin and no test could see it.
  * Every screen is an `async` Server Component, most of them behind a layout that gates on
@@ -62,6 +68,19 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  * #48 walked. That is why they are components rather than markup inlined in a page: a
  * screen with no such seam cannot be measured here at all.
  */
+const supabaseEnv = localSupabaseEnv();
+
+// Vitest 4.1.x evaluates multiple `--project=!…` flags with `.some()` and only applies
+// `isExcludedByProjectFilter` to `browser.enabled` projects — so `contact-sheet` and
+// `measure` are dropped by `--project=!contact-sheet --project=!measure --project=!journeys`
+// while a node project like `journeys` slips through. Honour `--project=!journeys` here
+// so `npm test` genuinely leaves `journeys` out.
+const journeysExcluded = process.argv.some(
+  (arg, index, argv) =>
+    arg === "--project=!journeys" ||
+    (arg === "--project" && argv[index + 1] === "!journeys"),
+);
+
 export default defineConfig({
   test: {
     projects: [
@@ -80,7 +99,7 @@ export default defineConfig({
           environment: "node",
           include: ["src/**/*.test.ts"],
           exclude: ["src/**/*.exclusive.test.ts"],
-          env: localSupabaseEnv(),
+          env: supabaseEnv,
         },
       },
       {
@@ -94,7 +113,7 @@ export default defineConfig({
           name: "exclusive",
           environment: "node",
           include: ["src/**/*.exclusive.test.ts"],
-          env: localSupabaseEnv(),
+          env: supabaseEnv,
           // Everything else has finished by the time this group starts, which is the
           // only thing that makes revoking a live grant safe.
           sequence: { groupOrder: 1 },
@@ -170,6 +189,40 @@ export default defineConfig({
           },
         },
       },
+      ...(journeysExcluded
+        ? []
+        : [
+            {
+              resolve: { tsconfigPaths: true },
+              // Journey setup seeds each test's isolated company and data through the same
+              // server-only helpers as the `server` project.
+              ssr: {
+                resolve: {
+                  conditions: ["react-server", "node", "module", "import", "default"],
+                },
+              },
+              test: {
+                name: "journeys",
+                environment: "node",
+                include: ["src/journeys/*.journey.ts"],
+                globalSetup: ["./src/journeys/global-setup.ts"],
+                setupFiles: ["./src/journeys/worker-guard.ts"],
+                env: {
+                  ...supabaseEnv,
+                  RESEND_API_KEY: "",
+                  EMAIL_FROM: "",
+                  // Carry whatever the caller's shell set before `localSupabaseEnv()` merged in,
+                  // so `global-setup.ts` can refuse a non-local database address from either
+                  // source before starting the app.
+                  JOURNEYS_SHELL_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+                  JOURNEYS_SHELL_DB_URL: process.env.SUPABASE_DB_URL ?? "",
+                },
+                testTimeout: 60_000,
+                hookTimeout: 120_000,
+                fileParallelism: false,
+              },
+            },
+          ]),
     ],
   },
 });

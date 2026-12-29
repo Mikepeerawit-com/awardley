@@ -270,6 +270,80 @@ describe("recording a Tender from a list", () => {
   });
 });
 
+describe("rows that were not read", () => {
+  const numbered = ["No.\tItem\tQty\tUnit", "1\tShoe cover\t300\tpair"];
+
+  it("are shown in the client's words, and hold nothing up", async () => {
+    const user = await pasteNew([...numbered, "Also 20 boxes of alcohol wipes"].join("\n"));
+
+    expect(screen.getByText("1 row was not read. Check for items to add:")).toBeDefined();
+    expect(screen.getByText("Also 20 boxes of alcohol wipes")).toBeDefined();
+    expect(screen.queryByText(/left out/)).toBeNull();
+
+    fillIn();
+    await user.click(button("Record tender"));
+    expect(posted(create).itemList).toHaveLength(1);
+  });
+
+  it("are still shown once every line is removed", async () => {
+    const user = await pasteNew([...numbered, "Also 20 boxes of alcohol wipes"].join("\n"));
+
+    await user.click(button(/Shoe cover/));
+    await user.click(button("Remove"));
+
+    expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
+    expect(screen.getByText("Also 20 boxes of alcohol wipes")).toBeDefined();
+  });
+
+  it("are shown when no line was read at all, and can be gone back to", async () => {
+    const user = await pasteNew("Item\tQty\tRemark\n\t\tAlso 8 masks");
+
+    expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
+    expect(screen.getByText("Also 8 masks")).toBeDefined();
+    expect(button("Record tender").disabled).toBe(true);
+
+    await user.click(button("Change the list"));
+    await user.click(button("Back to the items"));
+    expect(screen.getByText("Also 8 masks")).toBeDefined();
+  });
+
+  it("come fifty at a time, and a long one opens on its own", async () => {
+    const long = `Note 0 ${"word ".repeat(100)}end`;
+    const notes = [long, ...Array.from({ length: 99_999 }, (_unused, n) => `Note ${n + 1}`)];
+    const user = await pasteNew([...numbered, ...notes].join("\n"));
+    const shown = () =>
+      within(screen.getByRole("list", { name: /100,000 rows/ })).getAllByRole("listitem");
+
+    expect(shown()).toHaveLength(5);
+    expect(shown()[0].textContent).toContain(`${long.slice(0, 200)}…`);
+    expect(shown()[0].textContent).not.toContain("end");
+
+    await user.click(button("Show 50 more rows"));
+    expect(shown()).toHaveLength(55);
+
+    await user.click(button("Show the full row"));
+    expect(shown().map((entry) => entry.textContent)).toEqual(notes.slice(0, 55));
+  });
+
+  it("can all be reached", async () => {
+    const notes = Array.from({ length: 56 }, (_unused, n) => `Note ${n}`);
+    const user = await pasteNew([...numbered, ...notes].join("\n"));
+
+    await user.click(button("Show 50 more rows"));
+    await user.click(button("Show 1 more row"));
+
+    expect(screen.getByText("Note 55")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /more row/ })).toBeNull();
+  });
+
+  it("are only counted when they are a plain total", async () => {
+    await pasteNew([...numbered, "Total\t\t300"].join("\n"));
+
+    expect(screen.getByText("1 row left out: hidden, totals or repeated headings.")).toBeDefined();
+    expect(screen.queryByText(/not read/)).toBeNull();
+  });
+});
+
 describe("a file", () => {
   const picker = () => screen.getByLabelText<HTMLInputElement>("Choose a file", { selector: "input" });
   const pick = (file: File) => fireEvent.change(picker(), { target: { files: [file] } });

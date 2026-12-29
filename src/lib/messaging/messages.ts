@@ -148,8 +148,7 @@ const milestoneLines: Record<
     `⚠️ 投标已错过！客户投标截止日期 ${date} 已过，我方仍未提交。负责人请立即联系客户，` +
     `问清楚还能不能补交，并把结果记进系统。`,
   decision_chase: (date) =>
-    `跟进客户决标：预计决标日期 ${date}。负责人请联系客户询问结果，再逐个产品项把裁决` +
-    `记进系统。`,
+    `跟进客户决标：预计决标日期 ${date}。请负责人向客户询问结果，再逐项录入系统。`,
 };
 
 /** One milestone this Tender is being nudged about, as the message needs it. */

@@ -14,10 +14,10 @@ import { Button } from "@/components/ui/button";
 import { ChangeFigure } from "@/components/ui/change-figure";
 import { InitialsAvatar } from "@/components/ui/initials-avatar";
 import { calendarDate, calendarDateFormat } from "@/lib/calendar-date";
+import { bidReadiness } from "@/lib/comparison/bid-readiness";
 import { sheetTotals } from "@/lib/comparison/pricing";
 import {
   itemBanners,
-  itemsNeedingDecision,
   needsDecision,
   rankQuotes,
   type ItemBanner,
@@ -26,7 +26,9 @@ import {
 import type { SheetItem } from "@/lib/comparison/sheet";
 import type { ReferenceImage } from "@/lib/images/reference-images";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
+import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 import type { ItemSourcing, Quote } from "@/lib/quotes/quotes";
+import type { ItemOutcome } from "@/lib/tenders/outcome";
 
 /**
  * The comparison working sheet — the densest screen in v1, at every width there is.
@@ -76,13 +78,17 @@ import type { ItemSourcing, Quote } from "@/lib/quotes/quotes";
 export function WorkingSheet({
   tenderId,
   items,
+  tenderItems,
   photos,
   referenceImages,
   reportingCurrency,
   moneyLayer,
+  priceSheet,
 }: {
   tenderId: string;
   items: SheetItem[];
+  /** The Tender's own Items: an Outcome recorded on one takes it out of the Bid. */
+  tenderItems: { id: string; outcome: ItemOutcome | null }[];
   /** Every Quote's photos on the Tender, keyed by Quote — one query for the whole page. */
   photos: Map<string, QuotePhoto[]>;
   referenceImages: ReferenceImage[];
@@ -114,9 +120,23 @@ export function WorkingSheet({
    * — the whole of this screen except what we pay and what we charge.
    */
   moneyLayer: boolean;
+  /**
+   * The count the price sheet step above draws, so the two cannot disagree on how many
+   * Items have a selling price. Null on a plan without the money layer, and `"unknown"`
+   * when the plan could not be read.
+   */
+  priceSheet: PriceSheetSummary | "unreadable" | "unknown" | null;
 }) {
   const t = useTranslations("comparison");
-  const undecided = itemsNeedingDecision(items);
+  const readiness = bidReadiness({ items, tenderItems, priceSheet });
+  const rest =
+    readiness.state === "undecided"
+      ? t("header.undecidedRest")
+      : readiness.state === "unpriced"
+        ? t("header.unpriced", { count: readiness.count })
+        : readiness.state === "ready"
+          ? t("header.allDecidedRest")
+          : null;
 
   return (
     // A `div` since the Tender detail draws every part inside a `Section`: this was a
@@ -129,13 +149,11 @@ export function WorkingSheet({
           landing here what the page is currently about. */}
       <div className="bg-muted/60 flex flex-wrap items-baseline gap-x-2 gap-y-1 rounded-surface px-4 py-3">
         <span className="text-sm font-medium">
-          {undecided === 0
-            ? t("header.allDecided")
-            : t("header.undecided", { count: undecided, total: items.length })}
+          {readiness.state === "undecided"
+            ? t("header.undecided", { count: readiness.count, total: items.length })
+            : t("header.allDecided")}
         </span>
-        <span className="text-muted-foreground text-sm">
-          {undecided === 0 ? t("header.allDecidedRest") : t("header.undecidedRest")}
-        </span>
+        {rest === null ? null : <span className="text-muted-foreground text-sm">{rest}</span>}
       </div>
 
       {/* A list, not a table: the Item's blocks wrap into a column where there is no room

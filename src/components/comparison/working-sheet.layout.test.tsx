@@ -214,6 +214,7 @@ function renderSheet() {
           <WorkingSheet
             tenderId={tenderId}
             items={items}
+            tenderItems={items.map(({ id }) => ({ id, outcome: null }))}
             photos={photos}
             referenceImages={referenceImages}
             reportingCurrency="THB"
@@ -222,6 +223,7 @@ function renderSheet() {
             // on the page. A plan without it measures narrower by construction, so the
             // bar is cleared here or nowhere.
             moneyLayer
+            priceSheet={null}
           />
         </main>
       </div>

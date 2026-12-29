@@ -389,7 +389,7 @@ export function BilingualSpecimen() {
           <p className="bg-card px-4 py-2.5 text-xs font-medium text-muted-foreground">中文</p>
 
           <Field label="数量" value={QUANTITY} />
-          <Field label="已选报价" value={money(1795)} />
+          <Field label="已选定报价" value={money(1795)} />
         </div>
       </div>
     </Plate>

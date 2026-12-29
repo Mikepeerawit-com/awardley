@@ -183,6 +183,7 @@ export function useItemList({
     entries,
     lines,
     leftOut: list?.leftOut ?? 0,
+    unreadRows: list?.unreadRows ?? none,
     unusedColumns: list?.unusedColumns ?? [],
     markedCount: problems.filter((each) => each.length > 0).length,
     read,

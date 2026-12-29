@@ -4,6 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { WorkingSheet } from "@/components/comparison/working-sheet";
+import { TenderFiles } from "@/components/files/tender-files";
+import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
 import { Screen } from "@/components/screen";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
 import { OutcomePanel } from "@/components/tenders/outcome-panel";
@@ -89,7 +91,7 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
   // and good for the hour, which is why this screen cannot be cached beyond the request
   // that drew it.
   const view = await loadTenderScreen(id, user.id, store);
-  const { tender, members, timezone, referenceImages, unassignedImages, outstandingForYou } =
+  const { tender, members, timezone, referenceImages, unassignedImages, files, outstandingForYou } =
     view;
 
   // Another org's Tender and a deleted one are the same answer through RLS, and the
@@ -97,6 +99,7 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
   if (!tender) notFound();
 
   const t = await getTranslations("tenders");
+  const filesTitle = (await getTranslations("files"))("title");
   // The day it is **in the org's timezone**, resolved once here from an injected instant
   // (ADR-0010) and handed down — never reached for in the middle. Vercel runs UTC, so a
   // server-local boundary would light this screen's deadlines seven hours early. The
@@ -119,6 +122,10 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
   // that had no distance in it to cover. Only the {@link Section}s are destinations, and
   // `TenderSections` draws nothing below two of them — so the Owner's 4786px screen gets
   // the bar and the Assignee's short one does not.
+  //
+  // **Files is a Section and is not in it either.** Measured at 390px in `en`, a fourth link
+  // takes the Owner's bar from one row to two, on every scroll of the longest screen here,
+  // to reach the part of it that is looked up.
   const sections: TenderSectionLink[] = [
     { id: "items", label: isComparison ? "tenders.sections.items" : "tenders.yourItems.title" },
     ...(isComparison ? [{ id: "outcome", label: "tenders.outcome.title" }] : []),
@@ -182,9 +189,15 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
       {view.screen === "comparison" ? (
         <>
           <Section id="items" title={t("sections.items")}>
+            {/* Above the sheet rather than under it: with a client's list of 500 Items the
+                foot of the sheet is a long way down for the one button that sends it. */}
+            {view.priceSheet && view.priceSheet !== "unknown" ? (
+              <PriceSheetStep tenderId={tender.id} summary={view.priceSheet} />
+            ) : null}
             <WorkingSheet
               tenderId={tender.id}
               items={view.sheet.items}
+              tenderItems={tender.items}
               photos={view.sheet.photos}
               referenceImages={referenceImages}
               // The sheet's own answer where it has one, because taking it from the read
@@ -205,6 +218,7 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
               // nulls them — so this decides only whether the fields and the totals bar
               // are drawn.
               moneyLayer={view.moneyLayer}
+              priceSheet={view.priceSheet}
             />
           </Section>
 
@@ -222,6 +236,12 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
           />
         </Section>
       )}
+
+      {/* After the work and the same for every reader: what the client sent and what we
+          keep beside it is looked up, and the Items are what somebody came for. */}
+      <Section id="files" title={filesTitle}>
+        <TenderFiles tenderId={tender.id} files={files} timezone={timezone} />
+      </Section>
 
       {/* Unassigned images are shown on the Tender rather than held back until somebody
           places them: they are the ones with work outstanding, and the placing itself

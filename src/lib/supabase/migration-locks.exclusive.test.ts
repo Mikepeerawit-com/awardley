@@ -28,6 +28,14 @@ const migrations = [
     makeRoom: "alter table invite_sends rename to invite_sends_before",
     undo: "drop table invite_sends",
   },
+  {
+    file: "20261229020000_the_owner_records_the_outcome.sql",
+    busy: "tenders",
+    makeRoom:
+      "alter function guard_outcome() rename to guard_outcome_before; " +
+      "alter function keep_item_id() rename to keep_item_id_before",
+    undo: "drop function guard_outcome(), keep_item_id() cascade",
+  },
 ];
 
 const read = (file: string) =>

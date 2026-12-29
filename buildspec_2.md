@@ -71,7 +71,7 @@ Three shaping ideas run through the whole design:
 29. As a user, I want margin to compute live as I type the selling price, so that I can find the price I want to bid rather than calculating it elsewhere.
 30. As a user, I want a margin derived from an unconfirmed Landed Cost shown as provisional rather than as a number, so that I never read an understated cost as a real one.
 31. As a user, I want photo counts that open a lightbox rather than thumbnail strips, so that photos do not eat the horizontal room the numbers need.
-32. As a user, I want to record an Outcome per Tender Item, so that a client awarding half the tender to a competitor can be recorded truthfully.
+32. As an Owner, I want to record an Outcome per Tender Item, so that a client awarding half the tender to a competitor can be recorded truthfully.
 
 **Seeing what to do next**
 
@@ -349,6 +349,8 @@ create table notifications (
 ```
 
 **RLS:** enable row-level security on every table with a single policy — an authenticated user whose `users` row is not disabled has full read/write access to rows in their `org_id`. This is necessary because Supabase's anon key reaches the browser and unprotected `public` tables are readable through PostgREST. It is **not** a permission model: there is deliberately **no column-level restriction on cost, selling price or margin**, because under ten trusted users everyone is permitted to see everything, and the `role` enum was removed for the same reason.
+
+**Superseded in part by [ADR-0044](docs/adr/0044-the-database-keeps-prices-to-the-owner.md):** recording that the Bid went out, setting an Item's Outcome, and taking either back are the Tender Owner's alone, in the app and in the database. That ADR also says who may read and write the prices.
 
 ### Four schema decisions a future reader will want to undo
 

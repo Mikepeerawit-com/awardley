@@ -22,13 +22,34 @@ say why in the reader's language.
 
 **Only the Owner hands a Tender over.** If they have been Disabled, an Org Admin can. The
 Org Admin still sees nothing extra (ADR-0020), and a Tender is handed over only to a live
-member. The rest of a Tender stays anybody's to correct.
+member. The rest of a Tender stays anybody's to correct, but for what came of it (below).
 
 `updateTender` asks the same question first and says why in words, and the edit form offers
 the Owner picker only to whoever may use it. Everybody else reads the Owner's name there, and
 their form sends no Owner at all, so saving a date cannot undo a hand-over made meanwhile. A
 Tender always has an Owner: a blank one is refused, and Disabling somebody leaves their
 Tenders in their name until an Org Admin hands them over.
+
+## The Owner records the Outcome
+
+Decided 29 December 2026. Only the Owner records that the Bid went out, sets an Item's
+Outcome, or takes either back. A colleague who sent the Bid for an absent Owner tells them so.
+What was recorded decides whether a Tender reads as Submission Missed or won, and a win or a
+loss sends Outcome News that cannot be unsent, so it belongs to the person accountable for the
+Bid.
+
+- **Held in both places, like the rest.** `recordSubmission` and `setItemOutcome` refuse
+  before anything is written or announced. Triggers on `tenders` and `tender_items` hold a
+  member's own session to it, on a new row as well as an old one. Both go by who the Owner is
+  when the write is made.
+- **The database refuses only a change**, unlike a decision on money: everybody may read these
+  columns, so nothing is learned from a write that changes nothing. The two functions are for
+  recording and nothing else, and refuse everybody but the Owner whatever is sent.
+- **An Item's id is given out once.** The database chooses it and it never changes, so an
+  Outcome always belongs to the Item it was recorded on. Anybody may still remove an Item, and
+  add a new one with nothing recorded.
+- **An Org Admin gets no right of their own.** If the Owner is Disabled, the Tender is handed
+  over first, by the rule above, and its new Owner records. Doing both in one write is refused.
 
 ## What was turned down
 

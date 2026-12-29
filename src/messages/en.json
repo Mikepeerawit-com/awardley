@@ -341,6 +341,7 @@
       "forbidden": "You are not signed in, or this is the owner's to change.",
       "not_found": "That tender is no longer there.",
       "not_owner": "Only the tender's owner can hand it to somebody else. If the owner has been disabled, an Administrator can.",
+      "not_owner_outcome": "Only the tender's owner can record that the bid went out, or the outcome of an item.",
       "unassignable": "That person cannot be given this tender — they may have left the team.",
       "incomplete": "Fill in the client, the title, and every field on each item.",
       "invalid_date": "Check the dates — one of them is not a real day.",

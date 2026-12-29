@@ -125,8 +125,10 @@ Assignee. A role, not a rank — every user can create Tenders and be an Assigne
 **Ownership is accountability, not exclusive write access.** Under ten trusted users there
 is no editing gate beyond org membership: anyone who can see a Tender may correct it or its
 Tender Items. What ownership does confer is named elsewhere — comparing and the money
-(ADR-0020), and assigning somebody other than yourself. So a Tender is its Owner's to hand
-over and nobody else's, until they are **Disabled**, when an Org Admin can (ADR-0044). Said here because two documents have
+(ADR-0020), assigning somebody other than yourself, and recording what came of it: only the
+Owner records that the Bid went out or an Item's **Outcome**, or takes either back
+(ADR-0044). So a Tender is its Owner's to hand over and nobody else's, until they are
+**Disabled**, when an Org Admin can (ADR-0044). Said here because two documents have
 now called the edit surface "the Owner's screen" on the strength of the glossary not saying
 otherwise.
 _Label_: en "Owner" · zh 负责人 — held for this term alone.

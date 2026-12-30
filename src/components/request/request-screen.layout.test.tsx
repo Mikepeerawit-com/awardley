@@ -338,6 +338,37 @@ describe.each(locales)("a client request, in %s", (locale, messages) => {
     expectNoSidewaysScroll();
   });
 
+  // The columns are counted in the font's own "0", and digits of one width are a little wider
+  // than that in the app's font. 100 on two lines reads as 10.
+  it.each(widths)("writes every quantity on one line at $width px", async ({ width, height }) => {
+    for (const quantities of [[100, 50], [888, 7], [1000, 100], [1234567.5, 100]]) {
+      await page.viewport(width, height);
+      const { container, unmount } = render(
+        <Screen locale={locale} messages={messages} at="requests">
+          <RequestScreen
+            view={ownersView(quantities.map((quantity, index) => anItem({ id: `item-${index}`, quantity })))}
+            readerId={mali.id}
+            asked={{ item: null, people: null }}
+            today="2026-08-12"
+          />
+        </Screen>,
+      );
+      const numbers = [...container.querySelectorAll<HTMLElement>(".item-row .c-quantity > .tabular-nums")];
+
+      expect(numbers).toHaveLength(quantities.length);
+      for (const number of numbers) {
+        const line = document.createRange();
+
+        number.style.letterSpacing = "0.02em";
+        line.selectNodeContents(number);
+        expect(line.getClientRects(), number.textContent!).toHaveLength(1);
+        // A computer has a column for it, and it stays inside.
+        if (width >= 1024) expect(number.scrollWidth).toBeLessThanOrEqual(number.clientWidth);
+      }
+      unmount();
+    }
+  });
+
   it.each([1024, 1240, desk.width])("holds every heading over its column at %ipx", async (width) => {
     await page.viewport(width, 900);
     const { container } = draw("a tender, everything open");

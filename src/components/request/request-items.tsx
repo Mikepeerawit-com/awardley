@@ -155,7 +155,7 @@ export function RequestItems({
       <>
         <span className="c-line text-ink-faint lg:text-muted-foreground text-[13px] lg:text-sm">
           <span className="c-quantity min-w-0 break-words lg:grid lg:grid-cols-[var(--q)_minmax(0,1fr)] lg:gap-x-1.5 lg:py-1 lg:leading-4">
-            <span className="tabular-nums lg:text-right">{format.number(item.quantity)}</span>{" "}
+            <span className="tabular-nums whitespace-nowrap lg:text-right">{format.number(item.quantity)}</span>{" "}
             <span className="min-w-0 break-words">{item.unit}</span>
           </span>
           <span className="c-who min-w-0 break-words lg:pr-[var(--air)] lg:leading-4">
@@ -438,7 +438,9 @@ function columns(
   const whole = longest(prices.map(({ unitPrice }) => number(Math.trunc(unitPrice))));
 
   return {
-    "--q": `max(24px, ${longest(items.map((item) => number(item.quantity)))}ch)`,
+    // Half a character more: `ch` is the font's own "0", which can be narrower than its digits of
+    // one width, and nothing else in 100 would make up for it.
+    "--q": `max(24px, ${longest(items.map((item) => number(item.quantity))) + 0.5}ch)`,
     // The point is counted as one of the digits, which are wider.
     "--amount": `${whole + 1 + places}ch`,
     "--places": places,

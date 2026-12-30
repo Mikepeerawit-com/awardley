@@ -36,6 +36,14 @@ const migrations = [
       "alter function keep_item_id() rename to keep_item_id_before",
     undo: "drop function guard_outcome(), keep_item_id() cascade",
   },
+  {
+    file: "20261229040000_an_unconfirmed_cost_follows_its_price.sql",
+    busy: "tender_items",
+    makeRoom: "select 1",
+    undo: `drop trigger tender_items_landed_cost_follows on tender_items;
+      drop trigger tender_items_landed_cost_follows_unit on tender_items;
+      drop trigger quotes_landed_cost_follows on quotes`,
+  },
 ];
 
 const read = (file: string) =>

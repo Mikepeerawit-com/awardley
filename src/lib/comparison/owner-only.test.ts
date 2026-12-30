@@ -96,9 +96,7 @@ async function stagedTender(org_id: string, owner: Role, sourcedBy: Role): Promi
 
 /** The five acts, each on one Item or its Quote. */
 const acts = {
-  "select a Quote": (on: Staged, who: ReturnType<typeof memoryCookieStore>) =>
-    selectQuote({ tenderItemId: on.item, quoteId: on.quote }, who),
-  "set the Landed Cost": (on, who) =>
+  "set the Landed Cost": (on: Staged, who: ReturnType<typeof memoryCookieStore>) =>
     setLandedCost({ tenderItemId: on.item, landedCostPerUnit: 999, confirmedAt: at }, who),
   "set the selling price": (on, who) =>
     setSellingPrice({ tenderItemId: on.item, sellingPricePerUnit: 999 }, who),
@@ -108,6 +106,9 @@ const acts = {
       who,
     ),
   "reopen a Quote": (on, who) => clearRuledOut(on.quote, who),
+  // After reopening it, because a Ruled Out Quote cannot be Selected.
+  "select a Quote": (on, who) =>
+    selectQuote({ tenderItemId: on.item, quoteId: on.quote }, who),
 } satisfies Record<
   string,
   (on: Staged, who: ReturnType<typeof memoryCookieStore>) => Promise<{ ok: boolean }>
@@ -320,6 +321,7 @@ describe("the Owner", () => {
   it("may do all five", async () => {
     expect(await answers(here, stores.owner)).toEqual(everyAct({ ok: true }));
     expect(await stored(here)).toMatchObject({
+      selected_quote_id: here.quote,
       landed_cost_per_unit: 999,
       selling_price_per_unit: 999,
       ...unjudged,
@@ -403,6 +405,8 @@ describe("the Owner", () => {
 
   it("does not select a Quote that could not be read, or empty the cost for it", async () => {
     await update("tender_items", here.item, { landed_cost_confirmed_at: null });
+    // Reopened, so that nothing but the missing read is in the way of selecting it.
+    await update("quotes", here.quote, unjudged);
 
     const before = await stored(here);
 

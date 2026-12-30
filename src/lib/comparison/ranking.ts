@@ -299,7 +299,9 @@ export function itemsNeedingDecision(items: ComparedItem[]): number {
  *
  * Exported because the Landed Cost pre-fill in `@/lib/comparison/pricing` refuses on the
  * same question this ranks on, and two spellings of "the same unit" would eventually
- * disagree — leaving a cost pre-filled from a Quote the sheet had refused to rank.
+ * disagree — leaving a cost pre-filled from a Quote the sheet had refused to rank. The
+ * database has to spell it a second time, in `prefilled_landed_cost`: change one, change
+ * the other.
  */
 export function sameUnit(one: string, other: string): boolean {
   return one.trim().toLowerCase() === other.trim().toLowerCase();

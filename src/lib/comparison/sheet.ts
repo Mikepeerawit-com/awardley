@@ -1,7 +1,6 @@
 import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
-import { prefillLandedCost } from "@/lib/comparison/pricing";
 import { listQuotePhotosByQuote, type QuotePhoto } from "@/lib/images/quote-photos";
 import { decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
 import {
@@ -194,10 +193,9 @@ export async function getComparisonSheet(
  * **Only the Tender's Owner may.** ADR-0020 makes comparing the Owner's act and draws
  * the button for nobody else. It is refused here too, and by the database (ADR-0044). Being an Assignee, or an Org Admin, does not come into it.
  *
- * Selecting also **pre-fills the Landed Cost**, in the same statement — see
- * `prefillLandedCost` for the rule and for why a hand-edited cost is never overwritten by
- * one. It is one statement rather than two because a selection the composite foreign key
- * refuses must not leave a cost behind from the Quote it refused.
+ * Selecting also **pre-fills the Landed Cost**, and the database does that in the same
+ * statement, by `prefillLandedCost`'s rule (ADR-0014). Only the selection is sent. The
+ * database refuses a Quote that is Ruled Out (ADR-0032).
  */
 export async function selectQuote(
   { tenderItemId, quoteId }: { tenderItemId: string; quoteId: string },
@@ -218,40 +216,28 @@ export async function selectQuote(
     orgId: item.org_id,
   });
 
-  // Refused rather than guessed at: read as undecided, it would put a pre-fill over a
-  // Landed Cost somebody typed.
+  // Pressing the Selected Quote takes the selection off, so what is Selected has to be known.
   if (unread !== null) return { ok: false, reason: "failed" };
   if (decision === null) return { ok: false, reason: "not_found" };
 
   const selection = decision.selected_quote_id === quoteId ? null : quoteId;
-  // The frozen converted price of the Quote being selected — never re-marked to today's rate,
-  // so the cost pre-filled here is the one the ranking was drawn from. A Quote on another
-  // Item is readable through RLS and is refused below by the composite foreign key, which
-  // rolls this pre-fill back with the selection that asked for it.
-  const quote = selection === null ? null : await readQuoteForPrefill(selection, store);
 
-  // Not there to read is not there to select.
-  if (selection !== null && quote === null) return { ok: false, reason: "not_found" };
-
-  const prefill = prefillLandedCost(
-    { unit: item.unit, landedCostConfirmedAt: decision.landed_cost_confirmed_at },
-    quote,
-  );
+  // Not there to read is not there to select. A Quote on another Item is readable, and is
+  // refused below by the composite foreign key.
+  if (selection !== null && !(await canReadQuote(selection, store))) {
+    return { ok: false, reason: "not_found" };
+  }
 
   const { data, error } = await supabase
     .from("tender_items")
-    .update({
-      selected_quote_id: selection,
-      // Absent, not null: a hand-edited cost is left exactly as it was found.
-      ...(prefill === null ? {} : { landed_cost_per_unit: prefill.landedCostPerUnit }),
-    })
+    .update({ selected_quote_id: selection })
     .eq("id", tenderItemId)
     .select("id")
     .maybeSingle();
 
   // A Quote belonging to a *different* Item fails the composite foreign key rather than
   // being written, which is the schema doing what a check here would have had to. From
-  // this side it is the same thing as no such Quote, and says so.
+  // this side it is the same thing as no such Quote, and says so. So is one Ruled Out.
   if (error !== null) return { ok: false, reason: "not_found" };
 
   return data ? { ok: true } : { ok: false, reason: "failed" };
@@ -428,25 +414,15 @@ type PricingPatch = {
   selling_price_per_unit?: number | null;
 };
 
-/** The Selected Quote's frozen converted price and the unit it was given in. */
-async function readQuoteForPrefill(
-  quoteId: string,
-  store: SessionCookieStore,
-): Promise<{ quotedUnit: string; unitPriceReporting: number } | null> {
-  const supabase = createSessionClient(store);
-  const { data } = await supabase
+/** Whether the caller can read this Quote now. */
+async function canReadQuote(quoteId: string, store: SessionCookieStore): Promise<boolean> {
+  const { data } = await createSessionClient(store)
     .from("quotes")
-    .select("quoted_unit, unit_price_reporting")
+    .select("id")
     .eq("id", quoteId)
     .maybeSingle();
 
-  if (!data) return null;
-
-  return {
-    quotedUnit: data.quoted_unit,
-    // `numeric` crosses the wire in a type wider than the column holds.
-    unitPriceReporting: Number(data.unit_price_reporting),
-  };
+  return data !== null;
 }
 
 type ItemToDecide = {

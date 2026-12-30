@@ -133,7 +133,8 @@ race where somebody selected it between render and press. Holding both states at
 rejected as incoherent rather than as difficult: `Selected` is _"the Quote we chose to build
 our Bid from"_ and Ruled Out means unsuitable, and a Quote carrying both is a sentence the
 sheet cannot render. The mirror case does not arise — a stub has no `Select` button, so an
-Owner reopens the Quote and then selects it.
+Owner reopens the Quote and then selects it. The database refuses the selection of a Quote
+that is Ruled Out, whichever screen it was sent from.
 
 **A correction clears the mark when it changes the offer's identity, and not otherwise.**
 `supplierName`, `matchType`, `alternativeProductName` and `quotedUnit` clear it;

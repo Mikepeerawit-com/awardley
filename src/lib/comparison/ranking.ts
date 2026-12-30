@@ -9,7 +9,7 @@ import type { MatchType } from "@/lib/quotes/quotes";
  * broken, it looks authoritative — a `1` beside a price that is per box, sitting above
  * prices that are per piece — and the person reading it rings a supplier who is fifty
  * times dearer than the one they thought they were shown. So the refusal here is
- * Item-wide and total: no rank numbers, no `lowest` chip, nothing on the Item ordered.
+ * Item-wide and total: nothing on the Item is ordered.
  *
  * Arithmetic only, over rows something else has already read. Nothing in here reaches for
  * a database, a translation or a request, which is what lets the interesting cases — one
@@ -270,23 +270,6 @@ function duplicateSuppliers(quotes: ComparedQuote[]): ItemBanner[] {
         currency: quote.currency,
       })),
     }));
-}
-
-/**
- * Does this Item still need a Quote selected?
- *
- * The whole of the sheet's openness, and it is derived on every render rather than
- * remembered. An Item with no Selected Quote opens expanded and a decided one folds away,
- * so the page opens showing exactly the work that is left. A stored "is expanded" flag
- * would drift from that within a visit.
- */
-export function needsDecision(item: ComparedItem): boolean {
-  return item.selectedQuoteId === null;
-}
-
-/** What the header counts: "2 of 4 Items still need a Quote selected". */
-export function itemsNeedingDecision(items: ComparedItem[]): number {
-  return items.filter(needsDecision).length;
 }
 
 /**

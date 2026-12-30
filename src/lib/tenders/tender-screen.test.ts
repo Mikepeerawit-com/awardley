@@ -29,6 +29,7 @@ import {
   setItemOutcome,
 } from "@/lib/tenders/tenders";
 
+import { requestItems, requestPageState } from "./request-items";
 import { loadTenderScreen, type TenderScreenData } from "./tender-screen";
 
 /**
@@ -423,6 +424,15 @@ function reducedScreen(screen: TenderScreenData) {
   return screen;
 }
 
+/** What the page asks of this reader, on a day before either of the Tender's dates. */
+function nextStepOf(screen: TenderScreenData, readerId: string) {
+  if (screen.tender === null) throw new Error("there is no such Tender for this reader");
+
+  const view = { ...screen, tender: screen.tender };
+
+  return requestPageState(view, requestItems(view, readerId), readerId, "2026-08-02").step;
+}
+
 describe("loading the tender screen", () => {
   it("returns the Tender with everything the screen draws beside it", async () => {
     const screen = await loadTenderScreen(tenderId, owner.id, store);
@@ -434,14 +444,28 @@ describe("loading the tender screen", () => {
     expect(screen.referenceImages).toHaveLength(3);
   });
 
-  it("separates the Reference Images nobody has placed yet", async () => {
+  it("keeps the Reference Images nobody has placed yet among the others", async () => {
     const screen = await loadTenderScreen(tenderId, owner.id, store);
 
-    expect(screen.unassignedImages).toHaveLength(1);
-    expect(screen.unassignedImages[0].tenderItemId).toBeNull();
-    // The other two are still in the full list — split, not filtered out.
-    expect(screen.referenceImages.filter((image) => image.tenderItemId !== null))
-      .toHaveLength(2);
+    expect(
+      screen.referenceImages.filter((image) => image.tenderItemId === null),
+    ).toHaveLength(1);
+    // The plan this suite is on has no limit.
+    expect(screen.pictureAllowance).toBeNull();
+  });
+
+  it("says how many more Reference Images the plan has room for", async () => {
+    const cap = (photos_per_item_cap: number | null) =>
+      service.from("plans").update({ photos_per_item_cap }).eq("id", planId);
+
+    await cap(2);
+
+    try {
+      // Two for each of the two Items, and three are there.
+      expect((await loadTenderScreen(tenderId, owner.id, store)).pictureAllowance).toBe(1);
+    } finally {
+      await cap(null);
+    }
   });
 
   it("answers a Tender that does not exist with null, rather than throwing", async () => {
@@ -454,26 +478,19 @@ describe("loading the tender screen", () => {
     // back — fail-closed, on the path where the page is about to call `notFound()`.
     expect(reducedScreen(screen).items).toEqual([]);
     expect(screen.referenceImages).toEqual([]);
-    expect(screen.unassignedImages).toEqual([]);
   });
 
-  it("names the Items this reader has not answered for", async () => {
-    const screen = await loadTenderScreen(tenderId, owner.id, store);
+  // What this reader is asked to do next, through the page's own sentence for it. The states
+  // are `next-step.test.ts`'s; these are that the reads carry the right facts to it.
 
-    expect(screen.outstandingForYou.map((item) => item.id).sort()).toEqual(
-      [itemId, otherItemId].sort(),
-    );
-    expect(screen.outstandingForYou.map((item) => item.productName)).toContain(
-      "Nitrile gloves, powder-free",
-    );
+  it("asks this reader for a price on the Items they have not answered for", async () => {
+    expect(await stepFor(owner.id, store)).toEqual({ kind: "add", items: [itemId, otherItemId] });
   });
 
   it("drops an Item once this reader has entered a Quote on it", async () => {
     await aQuote({ tenderItemId: itemId }, store);
 
-    const screen = await loadTenderScreen(tenderId, owner.id, store);
-
-    expect(screen.outstandingForYou.map((item) => item.id)).toEqual([otherItemId]);
+    expect(await stepFor(owner.id, store)).toEqual({ kind: "add", items: [otherItemId] });
   });
 
   it("treats No Supplier Found as an answer, not as a gap", async () => {
@@ -485,37 +502,24 @@ describe("loading the tender screen", () => {
     );
 
     expect(recorded.ok).toBe(true);
-
-    const screen = await loadTenderScreen(tenderId, owner.id, store);
-
-    expect(screen.outstandingForYou).toEqual([]);
+    // The Owner owes no price now, and moves on to the one there is to choose.
+    expect(await stepFor(owner.id, store)).toEqual({ kind: "choose", items: [itemId] });
   });
 
-  it("is unmoved by what another Assignee has or has not done", async () => {
-    // The Owner answered for both Items in the two tests above. The colleague has
-    // answered for neither, and still owes both — a band that reported the *team's*
-    // outstanding work would now be empty for them, which is precisely the report this
-    // is not.
-    const theirs = await loadTenderScreen(tenderId, mate.id, mateStore);
-
-    expect(theirs.outstandingForYou.map((item) => item.id).sort()).toEqual(
-      [itemId, otherItemId].sort(),
-    );
-
-    // And the Owner, who answered for both, is still owed nothing by their colleague's
-    // silence.
-    const mine = await loadTenderScreen(tenderId, owner.id, store);
-
-    expect(mine.outstandingForYou).toEqual([]);
+  it("asks a colleague for their own prices, whatever anybody else has found", async () => {
+    // The Owner answered for both Items in the two tests above. The colleague has answered
+    // for neither, and is asked for both: saying otherwise would tell them that somebody
+    // else had found a price (ADR-0020).
+    expect(await stepFor(mate.id, mateStore)).toEqual({
+      kind: "add",
+      items: [itemId, otherItemId],
+    });
   });
 
-  it("owes nothing to somebody who is not an Assignee", async () => {
+  it("asks nothing of somebody who is not an Assignee", async () => {
     // Under ADR-0004 only an Assignee may enter a Quote, and Assignees enrol themselves.
-    // Every Item would otherwise read as outstanding for a reader who cannot act on any
-    // of them, with links to a screen that would refuse them.
-    const stranger = await loadTenderScreen(tenderId, outsider.id, store);
-
-    expect(stranger.outstandingForYou).toEqual([]);
+    // Every Item would otherwise read as outstanding for a reader who holds none of them.
+    expect(await stepFor(outsider.id, store)).toEqual({ kind: "owner" });
   });
 
   it("answers another org's Tender the same way, and reads none of it", async () => {
@@ -530,8 +534,7 @@ describe("loading the tender screen", () => {
   });
 
   // The two below are read through the colleague, who has answered for neither Item and
-  // so still owes both. They are the only reader on this fixture with anything left to
-  // owe, which is what makes a band that empties visible at all.
+  // so still owes both.
 
   it("drops an Item somebody has recorded an Outcome on", async () => {
     // Nobody is going to price an Item the Owner decided not to bid. Naming it would link
@@ -542,30 +545,31 @@ describe("loading the tender screen", () => {
     );
 
     expect(decided.ok).toBe(true);
-
-    const theirs = await loadTenderScreen(tenderId, mate.id, mateStore);
-
-    expect(theirs.outstandingForYou.map((item) => item.id)).toEqual([otherItemId]);
+    expect(await stepFor(mate.id, mateStore)).toEqual({ kind: "add", items: [otherItemId] });
   });
 
-  it("owes nothing once the Bid has gone out", async () => {
+  it("asks nothing once the Bid has gone out", async () => {
     // Sourcing a price for a Tender already with the client changes nothing — the same
     // reading ADR-0005 takes when it stops nagging one. The colleague still owes the
-    // second Item by every other measure, and the band goes quiet anyway.
+    // second Item by every other measure, and is asked for nothing anyway.
     const submitted = await recordSubmission(
       { tenderId, submittedAt: new Date("2026-08-27T09:00:00Z") },
       store,
     );
 
     expect(submitted.ok).toBe(true);
+    expect(await stepFor(mate.id, mateStore)).toEqual({ kind: "owner" });
 
+    // Still the Tender, still every Item — it is the step that emptied, not the screen.
     const theirs = await loadTenderScreen(tenderId, mate.id, mateStore);
 
-    expect(theirs.outstandingForYou).toEqual([]);
-    // Still the Tender, still every Item — it is the band that emptied, not the screen.
     expect(theirs.tender?.id).toBe(tenderId);
     expect(reducedScreen(theirs).items).toHaveLength(2);
   });
+
+  async function stepFor(readerId: string, as: SessionCookieStore) {
+    return nextStepOf(await loadTenderScreen(tenderId, readerId, as), readerId);
+  }
 });
 
 /**
@@ -947,21 +951,16 @@ describe("what each viewer is handed", () => {
     expect(screen.sheet.items[0].quotes).toHaveLength(2);
   });
 
-  it("still names what a non-Owner Assignee owes", async () => {
-    // The band is per-viewer and was already; this is that it survived the split. The
-    // rival has answered for both Items, so the Owner's colleague is the one with
-    // anything left — the second Item, which they have now refused, and the first, which
-    // they quoted. Which leaves nothing, and the rival owing nothing either.
-    const theirs = reducedScreen(
-      await loadTenderScreen(viewed.tenderId, rival.id, rivalStore),
-    );
+  it("still knows what a non-Owner Assignee owes", async () => {
+    // The step is per-viewer. The rival quoted one Item and gave up on the other, so they
+    // owe nothing; the onlooker holds nothing, so neither do they.
+    for (const [reader, as] of [
+      [rival, rivalStore],
+      [bystander, bystanderStore],
+    ] as const) {
+      const screen = await loadTenderScreen(viewed.tenderId, reader.id, as);
 
-    expect(theirs.outstandingForYou).toEqual([]);
-
-    const onlooker = reducedScreen(
-      await loadTenderScreen(viewed.tenderId, bystander.id, bystanderStore),
-    );
-
-    expect(onlooker.outstandingForYou).toEqual([]);
+      expect(nextStepOf(reducedScreen(screen), reader.id)).toEqual({ kind: "owner" });
+    }
   });
 });

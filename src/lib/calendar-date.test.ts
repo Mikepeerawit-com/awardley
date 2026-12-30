@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   calendarDate,
   calendarDateFormat,
+  dayParts,
   daysBetween,
   isCalendarDate,
   plusDays,
@@ -85,5 +86,16 @@ describe("daysBetween", () => {
     // Europe puts its clocks back on 25 October 2026. Seven 24-hour steps from a local
     // midnight is six days and twenty-three hours, and rounds to the wrong day.
     expect(daysBetween("2026-10-22", "2026-10-29")).toBe(7);
+  });
+});
+
+describe("dayParts", () => {
+  it("says the year only of a day more than half a year away", () => {
+    expect(dayParts("2027-01-02", "2026-12-27")).toEqual({
+      form: "short",
+      values: { year: "2027", month: "1", day: 2 },
+    });
+    expect(dayParts("2026-03-09", "2026-12-27").form).toBe("full");
+    expect(dayParts("2027-12-26", "2026-12-27").form).toBe("full");
   });
 });

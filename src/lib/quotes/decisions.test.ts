@@ -194,7 +194,7 @@ describe("a Tender too long for one answer", { timeout: 30_000 }, () => {
     // All but the one the API would have left out, so without it this reads as Quoted.
     await quotesOn([...ids].sort().slice(0, -1));
 
-    const { sections } = await listWorklist(today, owner);
+    const { sections } = await listWorklist(today, owner, { viewerId: people[0] });
 
     expect(sections.flatMap((section) => section.tenders).find((row) => row.id === long))
       .toMatchObject({ itemCount: ids.length, notYetSourced: 1, progress: "sourcing" });
@@ -220,21 +220,21 @@ it("lists every Quote on an Item that has too many for one answer", async () => 
 });
 
 it("keeps every Tender on a worklist too long for one answer", async () => {
-  const before = (await listWorklist(today, owner)).total;
+  const before = (await listWorklist(today, owner, { viewerId: people[0] })).total;
 
   await insertAll("tenders", itemIds.map(aTender));
 
-  expect((await listWorklist(today, owner)).total).toBe(before + itemIds.length);
+  expect((await listWorklist(today, owner, { viewerId: people[0] })).total).toBe(before + itemIds.length);
 }, 30_000);
 
 it.each<[string, string, () => Promise<unknown>]>([
   ["the sheet", "tender_items", () => getComparisonSheet(tender, owner)],
   ["the sheet", "quotes", () => getComparisonSheet(tender, owner)],
   ["an Item's Quotes", "quotes", () => listQuotes(itemIds[0], owner, tender)],
-  ["the worklist", "tenders", () => listWorklist(today, owner)],
-  ["the worklist", "tender_items", () => listWorklist(today, owner)],
+  ["the worklist", "tenders", () => listWorklist(today, owner, { viewerId: people[0] })],
+  ["the worklist", "tender_items", () => listWorklist(today, owner, { viewerId: people[0] })],
   ["a Tender", "tender_items", () => getTender(tender, owner)],
-  ["the worklist", "no_supplier_found", () => listWorklist(today, owner)],
+  ["the worklist", "no_supplier_found", () => listWorklist(today, owner, { viewerId: people[0] })],
   ["My work", "tender_item_assignees", () => listMyWork(today, newcomer)],
   ["My work", "tender_items", () => listMyWork(today, newcomer)],
   ["My work", "quotes", () => listMyWork(today, newcomer)],

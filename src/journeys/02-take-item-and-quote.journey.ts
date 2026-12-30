@@ -6,9 +6,11 @@ import type { Locale } from "@/i18n/config";
 import {
   escapeRegex,
   goBack,
+  itemRow,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openListTools,
   signInInBrowser,
   waitVisible,
   withPhoneSession,
@@ -25,8 +27,7 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * - `createQuoteAction` failing to persist or revalidate the entered supplier and price.
  * - The "Edit" link or `updateQuoteAction` failing to save the corrected price, failing
  *   to redirect back to the Item sourcing screen, or leaving the old price visible.
- * - The Tender detail screen's `SourcingList` failing to show the corrected Quote on the
- *   Item.
+ * - The page of the client request failing to show the corrected Quote on the Item.
  */
 
 const fixturesByLocale: Record<
@@ -129,7 +130,9 @@ describe.each<Locale>(["en", "zh-Hans"])(
         });
 
         // Not yet assigned, so the Tender is under Everything rather than Mine.
-        await page.getByRole("button", { name: t.tenders.filter.everything }).click();
+        await (await openListTools(page, t))
+          .getByRole("link", { name: t.tenders.filter.everything })
+          .click();
         const tenderRow = page.getByRole("link", {
           name: new RegExp(escapeRegex(data.clientName)),
         });
@@ -138,7 +141,11 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await tenderRow.click();
 
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
-        await page.getByRole("button", { name: t.tenders.sourcing.source }).click();
+        // Not one of the people finding its price: the row says "Add me", and opened it says "Add price".
+        await waitVisible(
+          itemRow(page, data.productName).getByRole("button", { name: t.tenders.assignees.addMe }),
+        );
+        await page.getByRole("link", { name: t.tenders.sourcing.source }).click();
 
         // Take the Item by enrolling as an Assignee; only then does the Quote form appear.
         await waitVisible(page.getByText(t.quotes.notAssignee));

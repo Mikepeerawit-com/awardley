@@ -1,5 +1,7 @@
 # The comparison sheet is one responsive design, and the table reflows into cards at 768px
 
+> **28 December 2026.** The table becomes rows at 1024px and not at 768px since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), with rank and line total gone. Standing: one design that reflows, and never a table that scrolls sideways.
+
 Ticket 09 ([#10](https://github.com/Mikepeerawit-com/tender-tracker/issues/10)) settled the comparison working sheet at desktop width and rejected cards explicitly — they *"lost decisively, collapsing at ~4 of the 8 competing Quotes the compete-not-divide model makes normal"* (ADR-0004). Mobile parity arrived after that verdict and re-opened it, because a 9-column table with inline numeric editing does not survive a 390px viewport.
 
 The decision is **one responsive design, not two layouts**. There is a single component tree and a single set of behaviours; below the breakpoint the dense table reflows into stacked quote cards, and nothing else about the screen changes. The thing ticket 09 rejected at 1280px is the thing that works at 390px — the density argument runs the other way once the width is gone.

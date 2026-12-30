@@ -1,8 +1,10 @@
 import { afterEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
+import { selectQuote, setSellingPrice } from "@/lib/comparison/sheet";
 import { respondingRates } from "@/lib/fx/rate-stub";
-import { createQuote, recordNoSupplierFound } from "@/lib/quotes/quotes";
+import { listMembers } from "@/lib/org/members";
+import { createQuote, recordNoSupplierFound, ruleOutQuote } from "@/lib/quotes/quotes";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import {
   memoryCookieStore,
@@ -14,13 +16,14 @@ import {
   createTender,
   getTender,
   recordSubmission,
+  removeAssignee,
   setItemOutcome,
   type TenderFields,
   type TenderItemFields,
 } from "./tenders";
-import { worklistGroups, type WorklistGroup } from "./progress";
-import { listWorklist } from "./worklist";
-import { everything } from "./worklist-filter";
+import { requestGroups, type RequestGroup } from "./next-step";
+import { finishedShown, listWorklist } from "./worklist";
+import { everything, landingFilter } from "./worklist-filter";
 
 /**
  * The worklist, read the way the screen reads it: through the session client, against
@@ -46,6 +49,7 @@ const today = "2026-08-10";
 const service = createServiceClient();
 
 const owner = { id: "", email: `worklist-owner-${run}@example.test` };
+const colleague = { id: "", email: `worklist-colleague-${run}@example.test` };
 const outsider = { id: "", email: `worklist-outsider-${run}@example.test` };
 
 let orgId = "";
@@ -152,7 +156,11 @@ async function aTender(
 }
 
 /** One supplier's price on an Item, through the real write path with a stubbed rate. */
-async function aQuote(tenderItemId: string, supplierName = "Ace Medical"): Promise<string> {
+async function aQuote(
+  tenderItemId: string,
+  supplierName = "Ace Medical",
+  by = owner,
+): Promise<string> {
   const result = await createQuote(
     {
       tenderItemId,
@@ -166,7 +174,7 @@ async function aQuote(tenderItemId: string, supplierName = "Ace Medical"): Promi
       detailNotes: null,
       quotedAt: "2026-08-05",
     },
-    await signedInAs(owner.email),
+    await signedInAs(by.email),
     respondingRates(1),
   );
 
@@ -175,14 +183,19 @@ async function aQuote(tenderItemId: string, supplierName = "Ace Medical"): Promi
   return result.quoteId;
 }
 
-/** The worklist's groups as the Owner sees them. */
-async function worklist() {
-  return (await listWorklist(today, await signedInAs(owner.email))).sections;
+/** The worklist's groups as somebody sees them, the Owner unless said otherwise. */
+async function worklist(as = owner) {
+  const list = await listWorklist(today, await signedInAs(as.email), {
+    viewerId: as.id,
+    priceSheet: "yes",
+  });
+
+  return list.sections;
 }
 
 /** Which group a Tender landed in, or null when the list does not carry it at all. */
-async function groupOf(tenderId: string): Promise<WorklistGroup | null> {
-  const sections = await worklist();
+async function groupOf(tenderId: string, as = owner): Promise<RequestGroup | null> {
+  const sections = await worklist(as);
   const found = sections
     .filter((section) => section.tenders.some((tender) => tender.id === tenderId))
     .map((section) => section.group);
@@ -199,6 +212,7 @@ beforeAll(async () => {
   otherOrgId = await createOrg(`Worklist other ${run}`);
 
   await createMember(orgId, owner);
+  await createMember(orgId, colleague);
   await createMember(otherOrgId, outsider);
 });
 
@@ -208,7 +222,7 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  const memberIds = [owner.id, outsider.id].filter(Boolean);
+  const memberIds = [owner.id, colleague.id, outsider.id].filter(Boolean);
 
   await service.from("users").delete().in("id", memberIds);
 
@@ -226,57 +240,51 @@ describe("listWorklist", () => {
     // empty group is the screen's business, not the assembly's.
     const sections = await worklist();
 
-    expect(sections.map((section) => section.group)).toEqual([...worklistGroups]);
+    expect(sections.map((section) => section.group)).toEqual([...requestGroups]);
     expect(sections.every((section) => section.tenders.length === 0)).toBe(true);
   });
 
-  it("puts every Tender in exactly one group, and sorts each by the client's deadline", async () => {
-    // Six Tenders at once. Built one after another this was the slowest test in the
-    // repo — 5039 ms in a full parallel run, *past* vitest's 5000 ms and reported green
-    // only because the clock and the assertion were racing (#105). Every group below is
-    // decided by dates and Quote rows, never by the order the six arrived in, so the
-    // waiting is all this gives up.
-    const [missed, overdue, quiet, alsoQuiet, priced, sent] = await Promise.all([
+  it("puts every Tender in exactly one group, and sorts each by the date it states", async () => {
+    // Staged at once: every group below is decided by dates and rows, never by the order
+    // they arrived in, and one after another this was the slowest test in the repo (#105).
+    const [missed, late, later, soon, sent, sentLater] = await Promise.all([
       aTender({
         internalQuoteDeadline: "2026-08-01",
         clientSubmissionDeadline: "2026-08-05",
       }),
-      // Overdue on sourcing, but that is a fact about the *row* now. It groups by
-      // Progress like everything else, and its Progress is `new`.
-      aTender({ internalQuoteDeadline: "2026-08-05" }),
-      aTender({ clientSubmissionDeadline: "2026-09-05" }),
-      aTender({ clientSubmissionDeadline: "2026-08-30" }),
-      aTender({ items: [anItem(), anItem("Surgical masks")] }),
+      aTender({ internalQuoteDeadline: "2026-08-05", clientSubmissionDeadline: "2026-09-20" }),
+      aTender({ internalQuoteDeadline: "2026-08-28", clientSubmissionDeadline: "2026-08-29" }),
+      aTender({ internalQuoteDeadline: "2026-08-20", clientSubmissionDeadline: "2026-09-05" }),
+      aTender(),
       aTender(),
     ]);
+    const store = await signedInAs(owner.email);
 
-    // These two are what make `priced` and `sent` the groups they are named for, so they
-    // wait for the Tenders rather than joining them.
-    await aQuote(priced.itemIds[0]);
     await recordSubmission(
       { tenderId: sent.id, submittedAt: new Date("2026-08-08T09:00:00Z") },
-      await signedInAs(owner.email),
+      store,
+    );
+    await recordSubmission(
+      { tenderId: sentLater.id, submittedAt: new Date("2026-08-09T09:00:00Z") },
+      store,
     );
 
     const sections = await worklist();
-    const placed = sections.flatMap((section) => section.tenders.map((row) => row.id));
 
-    expect(new Set(placed).size).toBe(placed.length);
     expect(sections.map((section) => section.tenders.map((row) => row.id))).toEqual([
       [missed.id],
-      // Soonest client submission deadline first, within a group as across the list. The
-      // order is inherited from `listTenders`, never decided here. Three different client
-      // deadlines on purpose: what a tie does is the next test's question, and this one
-      // would answer it by luck.
-      [alsoQuiet.id, overdue.id, quiet.id],
-      [priced.id],
+      // By the day the prices are needed, which is the day the row states. The client's
+      // days run the other way, so the order the rows are read in would be the wrong one.
+      [late.id, soon.id, later.id],
       [],
-      [sent.id],
+      // The last one sent is the first one read.
+      [sentLater.id, sent.id],
+      [],
     ]);
   });
 
-  it("breaks a tie on the client's deadline with the internal one", async () => {
-    // Two Tenders due to the client on the same day, which the date the list sorts on
+  it("breaks a tie on the date it states with the other one", async () => {
+    // Two Tenders whose prices are needed on the same day, which the date the list sorts on
     // cannot order. Created in the *opposite* order to the one asserted, so that insert
     // order — what an untiebroken read of a fresh heap hands back — is the wrong answer
     // rather than accidentally the right one. Take the tiebreaker back out of
@@ -284,8 +292,8 @@ describe("listWorklist", () => {
     // asserting a tie rather than inheriting one (ADR-0016). The `id` key behind this
     // one is the next test's question.
     const later = await aTender({
-      internalQuoteDeadline: "2026-08-26",
-      clientSubmissionDeadline: "2026-09-10",
+      internalQuoteDeadline: "2026-08-20",
+      clientSubmissionDeadline: "2026-09-12",
     });
     const sooner = await aTender({
       internalQuoteDeadline: "2026-08-20",
@@ -294,7 +302,7 @@ describe("listWorklist", () => {
 
     const grouped = (await worklist()).filter((section) => section.tenders.length > 0);
 
-    // Both are `new`, so they share a group and what is read below is the order *within*
+    // Both ask the Owner for a price, so they share a group and what is read below is the order *within*
     // a list — not the order of the groups around it, which would answer by accident.
     expect(grouped).toHaveLength(1);
     expect(grouped[0].tenders.map((row) => row.id)).toEqual([sooner.id, later.id]);
@@ -334,66 +342,220 @@ describe("listWorklist", () => {
     );
   });
 
-  it("labels every row with whichever deadlines are inside the rolling window", async () => {
-    const internal = await aTender({
-      internalQuoteDeadline: "2026-08-12",
-      clientSubmissionDeadline: "2026-09-30",
-    });
-    const both = await aTender({
-      internalQuoteDeadline: "2026-08-11",
-      clientSubmissionDeadline: "2026-08-13",
-    });
+  it("says when a price is late, and takes the red back once somebody has answered", async () => {
+    const { id, itemIds } = await aTender({ internalQuoteDeadline: "2026-08-05" });
 
-    const labels = new Map(
-      (await worklist())
-        .flatMap((section) => section.tenders)
-        .map((row) => [row.id, row.dueDeadlines] as const),
+    expect((await groupRow(id)).state.due).toEqual({ kind: "prices", late: true });
+    expect((await groupRow(id)).notYetSourced).toBe(1);
+
+    const recorded = await recordNoSupplierFound(
+      { tenderItemId: itemIds[0], note: "Nobody stocks this size." },
+      await signedInAs(owner.email),
     );
 
-    // The case a client-deadline-only window misses: the Tender reads "due 30 Sep" and
-    // looks healthy while the deadline that needs work is on Wednesday.
-    expect(labels.get(internal.id)).toEqual(["internal_quote"]);
-    expect(labels.get(both.id)).toEqual(["internal_quote", "client_submission"]);
+    expect(recorded.ok).toBe(true);
+    // They answered, so the nag stops, where counting "Items with no Quote" would go on.
+    expect((await groupRow(id)).state).toMatchObject({
+      step: { kind: "no_supplier", items: itemIds },
+      due: { kind: "client", late: false },
+    });
+    expect((await groupRow(id)).notYetSourced).toBe(0);
   });
 
-  it("gives a row with nothing inside the window an empty label and a calm lamp", async () => {
-    // `dueDeadlines` is populated for every row now, where it used to be filled for one
-    // block only. Empty here means *nothing is due within seven days*, which is a fact
-    // about this Tender — not a fact about which pile it landed in.
-    const quiet = await aTender();
-    const row = await groupRow(quiet.id);
+  it("walks the Owner's next step from asking to making the price sheet", async () => {
+    const { id, itemIds } = await aTender();
+    const store = await signedInAs(owner.email);
+    const step = async () => (await groupRow(id)).state.step;
+    const [tenderItemId] = itemIds;
 
-    expect(row.dueDeadlines).toEqual([]);
-    expect(row.status).toEqual({
-      kind: "due",
-      tone: "calm",
-      deadline: "internal_quote",
-      days: 15,
+    await removeAssignee({ tenderItemId, userId: owner.id }, store);
+    expect(await step()).toEqual({ kind: "ask", items: itemIds });
+
+    await addAssignee({ tenderItemId, userId: colleague.id }, store);
+    expect(await step()).toEqual({ kind: "wait", items: itemIds, people: [colleague.id] });
+
+    const quoteId = await aQuote(tenderItemId, "Ace Medical", colleague);
+    expect(await step()).toEqual({ kind: "choose", items: itemIds });
+
+    await selectQuote({ tenderItemId, quoteId }, store);
+    expect(await step()).toEqual({ kind: "price_sheet", unsold: itemIds });
+
+    await setSellingPrice({ tenderItemId, sellingPricePerUnit: 200 }, store);
+    expect(await step()).toEqual({ kind: "price_sheet", unsold: [] });
+
+    // On a plan without a sheet nobody is told to make one, and where the plan is not known
+    // nobody is told that the prices can go out either.
+    for (const [priceSheet, kind] of [["no", "chosen"], [undefined, "unread"]] as const) {
+      const plain = await listWorklist(today, store, { viewerId: owner.id, priceSheet });
+
+      expect(plain.sections.flatMap((section) => section.tenders)[0].state.step).toEqual({ kind });
+    }
+  });
+
+  it("asks for somebody new once the only person asked has left the company", async () => {
+    const leaver = { id: "", email: `worklist-leaver-${run}@example.test` };
+    const store = await signedInAs(owner.email);
+
+    await createMember(orgId, leaver);
+
+    const tender = await aTender({
+      items: [anItem(), anItem("Gauze")],
+      internalQuoteDeadline: "2026-08-09",
+    });
+    const [alone, shared] = tender.itemIds;
+
+    for (const [tenderItemId, userId] of [
+      [alone, leaver.id],
+      [shared, leaver.id],
+      [shared, colleague.id],
+    ]) {
+      expect((await addAssignee({ tenderItemId, userId }, store)).ok).toBe(true);
+    }
+    for (const tenderItemId of tender.itemIds) {
+      expect((await removeAssignee({ tenderItemId, userId: owner.id }, store)).ok).toBe(true);
+    }
+
+    const state = async () => {
+      const { sections } = await listWorklist(today, store, {
+        viewerId: owner.id,
+        members: await listMembers(store),
+      });
+
+      return sections.flatMap(({ tenders }) => tenders).find(({ id }) => id === tender.id)!.state;
+    };
+
+    expect((await state()).step).toMatchObject({ kind: "ask_again", items: tender.itemIds });
+
+    const { error } = await service
+      .from("memberships")
+      .update({ disabled_at: "2026-08-08T00:00:00Z" })
+      .eq("user_id", leaver.id);
+
+    expect(error).toBeNull();
+    expect(await state()).toMatchObject({
+      group: "needs_you",
+      step: { kind: "ask", items: [alone] },
+    });
+
+    // With somebody new on the first, both wait for who is still here.
+    await addAssignee({ tenderItemId: alone, userId: colleague.id }, store);
+    expect((await state()).step).toEqual({
+      kind: "ask_again",
+      items: tender.itemIds,
+      people: [colleague.id],
     });
   });
 
-  it("states each row's own urgency, wherever the group put it", async () => {
-    // The whole point of moving urgency off the heading: two Tenders in the same group
-    // say different things, because the trouble is a property of the Tender rather than
-    // of the pile. Both of these are Progress `new`.
-    const overdue = await aTender({
+  it("tells somebody who is not the Owner nothing a colleague's price would change", async () => {
+    // The Owner and the colleague each hold one Item; the colleague watches the Owner's.
+    const { id, itemIds } = await aTender({
       internalQuoteDeadline: "2026-08-05",
       items: [anItem(), anItem("Surgical masks")],
     });
-    const calm = await aTender();
+    const store = await signedInAs(owner.email);
 
-    expect(await groupOf(overdue.id)).toBe("new");
-    expect(await groupOf(calm.id)).toBe("new");
+    await addAssignee({ tenderItemId: itemIds[1], userId: colleague.id }, store);
+    const drawn = async () => {
+      const { state, finishedAt } = await groupRow(id, colleague);
 
-    expect((await groupRow(overdue.id)).status).toEqual({
-      kind: "unsourced",
-      tone: "alarm",
-      count: 2,
-      total: 2,
+      return { state, finishedAt };
+    };
+    const before = await drawn();
+
+    expect(before).toMatchObject({
+      state: {
+        step: { kind: "add", items: [itemIds[1]] },
+        count: { priced: 0, total: 1 },
+        due: { kind: "prices", late: true },
+        group: "needs_you",
+      },
     });
-    expect((await groupRow(overdue.id)).notYetSourced).toBe(2);
-    expect((await groupRow(calm.id)).status.tone).toBe("calm");
-    expect((await groupRow(calm.id)).notYetSourced).toBe(1);
+
+    // A price on the Item they do not hold, a price of somebody else's on the one they do,
+    // and the Owner's choice. The row holds still through all three.
+    await aQuote(itemIds[0]);
+    const quoteId = await aQuote(itemIds[1]);
+    await selectQuote({ tenderItemId: itemIds[1], quoteId }, store);
+
+    expect(await drawn()).toEqual(before);
+
+    await aQuote(itemIds[1], "Bangkok Medical", colleague);
+
+    expect((await drawn()).state).toMatchObject({
+      group: "waiting",
+      step: { kind: "owner" },
+      count: { priced: 1, total: 1 },
+    });
+  });
+
+  it("lets no filter tell somebody who is not the Owner of a colleague's price", async () => {
+    const { id, itemIds } = await aTender({ items: [anItem(), anItem("Surgical masks")] });
+    const store = await signedInAs(owner.email);
+    const theirs = await signedInAs(colleague.email);
+
+    await addAssignee({ tenderItemId: itemIds[1], userId: colleague.id }, store);
+
+    /** Whether each filter keeps it, and what the screen counts beside it. */
+    const kept = async (as: { id: string }, with_: SessionCookieStore) =>
+      Object.fromEntries(
+        await Promise.all(
+          Object.entries({
+            new: { progress: ["new"] },
+            sourcing: { progress: ["sourcing"] },
+            quoted: { progress: ["quoted"] },
+            needsPrices: { notYetSourced: true },
+          } satisfies Record<string, Partial<typeof everything>>).map(async ([name, over]) => {
+            const list = await listWorklist(today, with_, {
+              filter: { ...everything, ...over } as typeof everything,
+              viewerId: as.id,
+            });
+            const drawn = list.sections.flatMap((section) => section.tenders);
+
+            expect([list.matched, list.onList]).toEqual([drawn.length, 1]);
+
+            return [name, drawn.some((row) => row.id === id)];
+          }),
+        ),
+      );
+    const owes = { new: true, sourcing: false, quoted: false, needsPrices: true };
+
+    expect(await kept(colleague, theirs)).toEqual(owes);
+
+    await aQuote(itemIds[0]);
+    await aQuote(itemIds[1]);
+
+    // The Owner's list moves with the two prices, and the colleague's does not.
+    expect(await kept(owner, store)).toEqual({ ...owes, new: false, quoted: true, needsPrices: false });
+    expect(await kept(colleague, theirs)).toEqual(owes);
+
+    // Their own does move it.
+    await aQuote(itemIds[1], "Bangkok Medical", colleague);
+    expect(await kept(colleague, theirs)).toEqual({
+      ...owes,
+      new: false,
+      quoted: true,
+      needsPrices: false,
+    });
+  });
+
+  it("asks for no choice where every price is Ruled Out", async () => {
+    const { id, itemIds } = await aTender({ items: [anItem(), anItem("Surgical masks")] });
+    const store = await signedInAs(owner.email);
+    const step = async () => (await groupRow(id)).state.step;
+    const out = await aQuote(itemIds[0]);
+    const standing = await aQuote(itemIds[1]);
+
+    expect(await step()).toEqual({ kind: "choose", items: itemIds });
+
+    expect((await ruleOutQuote({ quoteId: out, ruledOutAt: new Date("2026-08-09T09:00:00Z") }, store)).ok).toBe(true);
+    expect(await step()).toEqual({ kind: "choose", items: [itemIds[1]] });
+
+    await selectQuote({ tenderItemId: itemIds[1], quoteId: standing }, store);
+    expect(await step()).toEqual({ kind: "all_ruled_out", items: [itemIds[0]] });
+
+    // A second price beside the one ruled out is one to choose.
+    await aQuote(itemIds[0], "Bangkok Medical");
+    expect(await step()).toEqual({ kind: "choose", items: [itemIds[0]] });
   });
 
   it("derives Progress from the Quote rows, and takes it back when they go", async () => {
@@ -440,24 +602,7 @@ describe("listWorklist", () => {
     expect((await groupRow(id)).progress).toBe("submitted");
   });
 
-  it("stops calling an Item overdue once somebody records No Supplier Found on it", async () => {
-    const { id, itemIds } = await aTender({ internalQuoteDeadline: "2026-08-05" });
-
-    expect((await groupRow(id)).status).toMatchObject({ kind: "unsourced", count: 1 });
-
-    const recorded = await recordNoSupplierFound(
-      { tenderItemId: itemIds[0], note: "Nobody stocks this size." },
-      await signedInAs(owner.email),
-    );
-
-    expect(recorded.ok).toBe(true);
-    // The point of the third sourcing state: the Assignee answered, so the nag stops —
-    // where counting "Items with no Quote" would have gone on nagging them.
-    expect((await groupRow(id)).status).not.toMatchObject({ kind: "unsourced" });
-    expect((await groupRow(id)).notYetSourced).toBe(0);
-  });
-
-  it("keeps a Submission Missed Tender out of the default active list", async () => {
+  it("pins a Submission Missed Tender above the rest until an Outcome is recorded", async () => {
     // No column implies Submission Missed — it is the *absence* of `submitted_at` — so
     // "everything else" has to exclude it explicitly or the fatal case hides in the pile.
     const { id, itemIds } = await aTender({
@@ -465,7 +610,7 @@ describe("listWorklist", () => {
       clientSubmissionDeadline: "2026-08-05",
     });
 
-    expect(await groupOf(id)).toBe("submission_missed");
+    expect(await groupOf(id)).toBe("missed");
 
     await setItemOutcome(
       { itemId: itemIds[0], outcome: "lost", decidedAt: new Date("2026-08-11T09:00:00Z") },
@@ -473,18 +618,109 @@ describe("listWorklist", () => {
     );
 
     // It leaves when an Outcome is recorded, and not before.
-    expect(await groupOf(id)).toBeNull();
+    expect(await groupOf(id)).toBe("finished");
   });
 
-  it("takes a written-off Tender off the list", async () => {
+  it("puts a written-off Tender with the finished, and draws those in Everything alone", async () => {
     const { id, itemIds } = await aTender();
+    const store = await signedInAs(owner.email);
+    const drawn = async (filter: Partial<typeof everything>) => {
+      const list = await listWorklist(today, store, {
+        filter: { ...everything, ...filter },
+        viewerId: owner.id,
+      });
+
+      // Finished is not work, whichever way it is looked at.
+      expect([list.onList, list.matched]).toEqual([0, 0]);
+
+      return list.sections.flatMap((section) => section.tenders).map((row) => row.id);
+    };
 
     await setItemOutcome(
       { itemId: itemIds[0], outcome: "no_bid", decidedAt: new Date("2026-08-09T09:00:00Z") },
-      await signedInAs(owner.email),
+      store,
     );
 
-    expect(await groupOf(id)).toBeNull();
+    expect(await groupOf(id)).toBe("finished");
+    expect((await groupRow(id)).finishedAt).toMatch(/^2026-08-09T09:00/);
+    expect(await drawn({})).toEqual([id]);
+    expect(await drawn(landingFilter)).toEqual([]);
+    expect(await drawn({ ...landingFilter, text: "bangkok" })).toEqual([id]);
+    expect(await drawn({ progress: ["new"] })).toEqual([]);
+    expect(await drawn({ notYetSourced: true })).toEqual([]);
+  });
+
+  it("draws the latest finished Tenders, and says how many there are", async () => {
+    const all = Array.from({ length: finishedShown + 1 }, (_, index) => ({
+      ...{ id: crypto.randomUUID(), org_id: orgId, owner_user_id: owner.id },
+      ...{ reference: `T-9${String(index).padStart(3, "0")}`, client_name: "Siam Harbor" },
+      ...{ title: "Gloves", date_received: "2026-08-01", reporting_currency: "THB" },
+      ...{ internal_quote_deadline: "2026-08-25", client_submission_deadline: "2026-09-01" },
+    }));
+
+    await service.from("tenders").insert(all).throwOnError();
+    await service
+      .from("tender_items")
+      .insert(
+        all.map(({ id }, index) => ({
+          ...{ org_id: orgId, tender_id: id, ordinal: 0, product_name: "Gloves", quantity: 1 },
+          ...{ unit: "piece", outcome: "lost" },
+          outcome_at: new Date(Date.UTC(2026, 6, 1, index)).toISOString(),
+        })),
+      )
+      .throwOnError();
+
+    const finished = (await worklist()).find((section) => section.group === "finished")!;
+
+    expect(finished.total).toBe(all.length);
+    expect(finished.tenders.map((row) => row.id)).toEqual(
+      all.slice(1).reverse().map((row) => row.id),
+    );
+  });
+
+  it("takes the latest by the day they were finished, whoever owns them", async () => {
+    // Sent long ago and answered last, against fifty sent later and answered before it.
+    const all = Array.from({ length: finishedShown + 1 }, (_, index) => ({
+      id: crypto.randomUUID(),
+      org_id: orgId,
+      owner_user_id: index % 2 === 0 ? owner.id : colleague.id,
+      reference: `T-8${String(index).padStart(3, "0")}`,
+      client_name: "Siam Harbor",
+      title: "Gloves",
+      date_received: "2026-05-01",
+      reporting_currency: "THB",
+      internal_quote_deadline: "2026-05-25",
+      client_submission_deadline: "2026-06-01",
+      submitted_at: new Date(Date.UTC(2026, 5, 1, finishedShown - index)).toISOString(),
+    }));
+
+    await service.from("tenders").insert(all).throwOnError();
+    await service
+      .from("tender_items")
+      .insert(
+        all.map(({ id }, index) => ({
+          org_id: orgId,
+          tender_id: id,
+          ordinal: 0,
+          product_name: "Gloves",
+          quantity: 1,
+          unit: "piece",
+          outcome: "lost",
+          outcome_at: new Date(Date.UTC(2026, 6, 1, index)).toISOString(),
+        })),
+      )
+      .throwOnError();
+
+    for (const reader of [owner, colleague]) {
+      const finished = (await worklist(reader)).find((section) => section.group === "finished")!;
+
+      expect(finished.tenders.map((row) => row.id)).toEqual(
+        all.slice(1).reverse().map((row) => row.id),
+      );
+      // The day itself is still said to the Owner alone.
+      expect(finished.tenders.every((row) => (row.finishedAt !== null) === row.isOwner)).toBe(true);
+      expect(new Set(finished.tenders.map((row) => row.isOwner)).size).toBe(2);
+    }
   });
 
   it("carries what a row shows: the reference, the Owner's name and the Item count", async () => {
@@ -512,8 +748,8 @@ describe("listWorklist", () => {
 
     const list = await listWorklist(today, await signedInAs(owner.email));
 
-    expect(await groupOf(id)).toBeNull();
-    expect(list.sections.flatMap((section) => section.tenders)).toEqual([]);
+    expect(await groupOf(id)).toBe("finished");
+    expect(list.onList).toBe(0);
     expect(list.total).toBe(1);
   });
 
@@ -564,8 +800,8 @@ describe("listWorklist", () => {
 });
 
 /** The one row a test is about, wherever the list put it. */
-async function groupRow(tenderId: string) {
-  const sections = await worklist();
+async function groupRow(tenderId: string, as = owner) {
+  const sections = await worklist(as);
   const row = sections
     .flatMap((section) => section.tenders)
     .find((tender) => tender.id === tenderId);

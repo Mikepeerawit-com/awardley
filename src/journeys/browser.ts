@@ -373,6 +373,32 @@ export async function goBack(page: Page, t: Messages): Promise<void> {
   await page.getByRole("navigation", { name: t.nav.here }).getByRole("link").click();
 }
 
+/** The list's views and finer choices, which a phone keeps behind the search in the top line. */
+export async function openListTools(page: Page, t: Messages): Promise<Locator> {
+  // A phone with a search in use has them beside the search, and the usual ones out of sight.
+  const tools = page
+    .locator("details")
+    .filter({ hasText: t.tenders.filter.progressLabel, visible: true });
+
+  await tools.locator("summary").click();
+
+  return tools;
+}
+
+/** One line of the "···" at the top of a client request. */
+export async function openRequestMenu(page: Page, t: Messages): Promise<Locator> {
+  await page.getByRole("button", { name: t.tenders.request.more, exact: true }).click();
+
+  return page.getByRole("dialog");
+}
+
+/** An Item's row on the client request, and whatever stands open under it. */
+export function itemRow(page: Page, productName: string): Locator {
+  return page
+    .locator("#items li.item")
+    .filter({ has: page.getByRole("button", { name: productName, exact: true }) });
+}
+
 export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

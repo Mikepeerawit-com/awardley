@@ -166,6 +166,10 @@ async function expectLegible(
 ): Promise<void> {
   for (const width of widths) {
     await page.viewport(width.width, width.height);
+    // Read at rest: a button a press has just changed is still on its way between two colours.
+    for (const change of document.getAnimations()) {
+      if (change instanceof CSSTransition) change.finish();
+    }
 
     expectGroundIs(theme, container, name);
 

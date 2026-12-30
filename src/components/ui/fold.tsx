@@ -24,9 +24,7 @@ import { ChevronDown } from "lucide-react";
  * nothing written here to make it so — `aria-expanded` is the browser's to maintain, and
  * a hand-rolled button plus `useState` would be three more things to get wrong.
  *
- * **Open is a prop rather than a memory.** {@link ItemDisclosure} derives its openness
- * from whether the Item still needs work, and this follows the same posture for the same
- * reason: the screen should open showing the work that is left, not showing whatever the
+ * **Open is a prop rather than a memory.** The screen should open showing the work that is left, not showing whatever the
  * reader happened to poke at last week. `defaultOpen` is the caller's reading of that,
  * and nothing here persists a thing.
  *
@@ -34,7 +32,7 @@ import { ChevronDown } from "lucide-react";
  * on a control whose text is 13px — and it is stated as a minimum height rather than as
  * padding, because these headings are two Han glyphs in `zh-Hans` and several words in
  * `en`, and a target sized by its text clears the floor in one language and misses it in
- * the other. `target.layout.test.tsx` caught exactly that on the reduce bar.
+ * the other. `target.layout.test.tsx` caught exactly that once.
  *
  * The marker is removed in both spellings — `list-style` for every engine that follows
  * the standard, and `::-webkit-details-marker` for the Safari that does not — because a
@@ -50,7 +48,7 @@ export function Fold({
   children,
 }: {
   /**
-   * Stable, and the same string {@link TenderSections} links to.
+   * Stable, so that a link can land on it.
    *
    * **A jump to a shut fold scrolls it into view and leaves it shut**, which is the
    * browser's own behaviour and is left alone deliberately. There is no markup that opens
@@ -87,7 +85,7 @@ export function Fold({
     <details
       id={id}
       open={defaultOpen}
-      className="group bg-card rounded-surface shadow-surface min-w-0 scroll-mt-[calc(var(--spacing-top)+var(--links-height,6rem)+0.5rem)] lg:scroll-mt-[calc(var(--links-height,2.5rem)+0.5rem)] overflow-hidden"
+      className="group bg-card rounded-surface shadow-surface min-w-0 scroll-mt-[calc(var(--spacing-top)+0.5rem)] lg:scroll-mt-2 overflow-hidden"
     >
       <summary className="hover:bg-hover flex min-h-11 lg:min-h-8 min-w-0 cursor-pointer list-none items-center gap-2.5 px-4 py-2 transition-colors [&::-webkit-details-marker]:hidden">
         <ChevronDown

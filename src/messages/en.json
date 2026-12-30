@@ -151,10 +151,9 @@
     "hint": "Drop or pick PDF, Excel or Word files, up to 20 MB each.",
     "everyone": "Everyone in your company can open them.",
     "uploading": "Uploading {done} of {total}…",
-    "count": "{count, plural, =1 {# file} other {# files}}",
     "none": "No files yet.",
     "unreadable": "The files could not be loaded. Refresh the page.",
-    "about": "{size} · {name} · {date}",
+    "about": "{size} · {name}, {date}",
     "remove": "Remove",
     "removeNamed": "Remove {name}",
     "removePrompt": "Remove {name}?",
@@ -191,15 +190,25 @@
       "refine": "More filters",
       "progressLabel": "Progress",
       "mine": "Mine",
-      "notYetSourced": "Needs a price or “No supplier found”",
+      "notYetSourced": "Needs prices",
       "everything": "Everything",
       "clear": "Clear",
       "showing": "{matched} of {onList}",
-      "noMatch": "Nothing matches. Clear the search and filters to see all {onList}.",
+      "noMatch": "No client request matches these filters.",
       "suppressedMissed": "{count, plural, =1 {# client request past the client's date is} other {# client requests past the client's date are}} hidden by this filter.",
       "revealedMissed": "{count, plural, =1 {# client request past the client's date is} other {# client requests past the client's date are}} shown despite this filter.",
       "showMissed": "Show",
-      "hideMissed": "Hide"
+      "hideMissed": "Hide",
+      "notYetSourcedHint": "Client requests with an item that has neither a price nor “No supplier found”. Where you are not the owner, only the items you find prices for count, and only your own answers.",
+      "sent": "Sent",
+      "noMatchText": "No client request matches “{text}”. The search looks at the number, the client and what a client request is for.",
+      "noMatchTextHere": "Nothing in this view matches “{text}”. The search looks at the number, the client and what a client request is for.",
+      "clearText": "Clear search",
+      "searchEverything": "Search everything",
+      "closeSearch": "Close search",
+      "mineEmpty": "No open client request is yours.",
+      "showEverything": "Show everything",
+      "only": "Show only"
     },
     "empty": "No client requests yet.",
     "allClear": "Nothing to do. Every client request here is finished.",
@@ -210,7 +219,6 @@
     "tenderTitle": "What for",
     "owner": "Owner",
     "formerMember": "{name} (no longer active)",
-    "ownedBy": "Owner: {name}",
     "dateReceived": "Received",
     "internalQuoteDeadline": "Prices needed by",
     "internalQuoteHint": "When the people finding prices must have them in.",
@@ -223,66 +231,46 @@
     "notes": "Notes",
     "itemCount": "{count, plural, =1 {# item} other {# items}}",
     "sections": {
-      "jump": "On this page",
-      "items": "Items and prices",
-      "facts": "Details",
-      "unassignedImages": "Pictures not linked to an item"
+      "facts": "Details"
     },
     "group": {
-      "submission_missed": {
+      "missed": {
         "title": "Past the client's date",
         "hint": "Nothing was marked as sent, and the date for the client has passed. It stays here until an answer from the client is filled in."
       },
-      "new": {
-        "title": "New",
-        "hint": "Prices are still needed."
+      "needs_you": {
+        "title": "Needs you"
       },
-      "sourcing": {
-        "title": "Needs prices",
-        "hint": "Goes to the owner when the prices are in."
+      "waiting": {
+        "title": "Waiting for others"
       },
-      "quoted": {
-        "title": "With the owner",
-        "hint": "The owner decides what goes to the client."
+      "with_client": {
+        "title": "With the client"
       },
-      "submitted": {
-        "title": "With the client",
-        "hint": "Sent. The client has not answered for every item yet."
+      "finished": {
+        "title": "Finished"
       }
     },
     "progress": {
       "new": "New",
-      "sourcing": "Needs prices",
+      "sourcing": "Finding prices",
       "quoted": "With the owner",
-      "submitted": "With the client"
+      "submitted": "Sent"
+    },
+    "progressHint": {
+      "new": "Prices are still needed.",
+      "sourcing": "Goes to the owner when the prices are in.",
+      "quoted": "The owner decides what goes to the client."
     },
     "row": {
-      "submissionMissed": "Late for the client by {days, plural, =1 {# day} other {# days}}",
-      "unsourced": "{count} of {total} items need a price or “No supplier found”",
-      "awaitingDecision": "With the client since {date}",
       "due": {
         "internal_quote": {
           "today": "Prices needed today",
           "tomorrow": "Prices needed tomorrow",
           "on": "Prices needed by {date}",
           "passed": "Prices were needed by {date}"
-        },
-        "client_submission": {
-          "today": "To the client today",
-          "tomorrow": "To the client tomorrow",
-          "on": "To the client by {date}",
-          "passed": "Was due to the client {date}"
         }
       }
-    },
-    "outstanding": {
-      "title": "Prices to find",
-      "hint": "You have added no price for these items, and have not said that no supplier was found."
-    },
-    "yourItems": {
-      "title": "Items",
-      "hint": "The prices here are the ones you added. The owner compares everybody's.",
-      "yourQuotes": "Your prices"
     },
     "item": {
       "plural": "Items",
@@ -359,18 +347,10 @@
       "repeated_item": "Two items have the same material code and client's request number."
     },
     "sourcing": {
-      "quoted": "{count, plural, =1 {# price} other {# prices}}",
-      "noSupplierFound": "No supplier found: {count, plural, =1 {# person} other {# people}}",
-      "notYetSourced": "No price from you",
-      "nobodyYet": "No price or “No supplier found” yet",
       "source": "Add price"
     },
     "outcome": {
       "title": "Client's answer",
-      "hint": "Whether our prices went to the client, and what the client decided on each item.",
-      "notSubmitted": "Not sent to the client yet.",
-      "submittedOn": "Sent to the client {date}.",
-      "submittedHint": "Mark it by hand when it has gone to the client.",
       "record": "Mark as sent",
       "recording": "Saving…",
       "clear": "Not sent after all",
@@ -385,11 +365,6 @@
         "cancelled": "Cancelled by the client",
         "partial": "Partly won"
       },
-      "tenderOutcome": "This client request:",
-      "noOutcome": "No answer yet.",
-      "noOutcomeNote": "Not sent to the client yet.",
-      "awaitingDecision": "With the client.",
-      "awaitingDecisionNote": "Sent, and the client has not answered for every item.",
       "explain": {
         "won": "Every item sent to the client was won.",
         "lost": "Every item sent to the client was lost.",
@@ -448,6 +423,161 @@
         "due": "Fill in “To the client by”."
       },
       "showAll": "Show all {count, number}"
+    },
+    "columns": {
+      "next": "Next step",
+      "count": "Items with a price",
+      "people": "People finding prices",
+      "due": "Due"
+    },
+    "rowName": "{client}, {title}, {reference}",
+    "step": {
+      "ask": "Ask colleagues",
+      "askSelf": "Find prices",
+      "add": "{count, plural, =1 {Add price} other {Add # prices}}",
+      "askAgain": "{people, select, none {Ask again} other {Ask {people} again}}",
+      "wait": "Waiting for {count, plural, =1 {# price} other {# prices}}",
+      "choose": "{count, plural, =1 {Choose price} other {Choose prices}}",
+      "noSupplier": "No supplier for {count, plural, =1 {# item} other {# items}}",
+      "priceSheet": "Make the price sheet",
+      "chosen": "All prices chosen",
+      "client": "{count, plural, =0 {No answer yet} =1 {# answer to come} other {# answers to come}}",
+      "won": "Won {won} of {offered, plural, =1 {# item} other {# items}}",
+      "owner": "Owner: {name}"
+    },
+    "count": {
+      "all": "<priced>{priced}</priced> of {total}",
+      "own": "<priced>{priced}</priced> of your {total}"
+    },
+    "due": {
+      "late": "Late",
+      "prices": "Prices by <day></day>",
+      "client": "To client by <day></day>",
+      "sent": "Sent <day></day>",
+      "finished": "Finished <day></day>"
+    },
+    "when": {
+      "prices": "<words>Prices needed by </words>{day}",
+      "pricesLate": "<late>Late</late> · <words>needed by </words>{day}",
+      "client": "<words>To the client by </words>{day}",
+      "clientLate": "<late>Late</late> · <words>to the client by </words>{day}",
+      "sent": "Since {day}",
+      "finished": "Finished {day}"
+    },
+    "ring": {
+      "new": "New, nobody asked yet",
+      "open": "{priced} of {total, plural, =1 {# item} other {# items}} {total, plural, =1 {has} other {have}} a price{late, select, yes {, late} other {}}",
+      "own": "{priced} of your {total, plural, =1 {# item} other {# items}} {total, plural, =1 {has} other {have}} a price{late, select, yes {, late} other {}}",
+      "all": "{total, plural, =1 {The item has} other {All # items have}} a price",
+      "chosen": "{total, plural, =1 {Price chosen for the item} other {Prices chosen for all # items}}",
+      "sent": "With the client",
+      "done": "Finished"
+    },
+    "people": {
+      "more": "{names} +{count}",
+      "two": "{first} and {last}",
+      "others": "{first} and {others, plural, =1 {# other} other {# others}}",
+      "gone": "No longer active",
+      "list": "{first}, {last}"
+    },
+    "finishedMore": "These are the latest {shown} of {total}. Search to find an earlier one.",
+    "request": {
+      "more": "More",
+      "moreItem": "More for item {number}",
+      "morePrice": "More for the price from {supplier}",
+      "result": "Result",
+      "sentOn": "Sent to the client",
+      "finishedOn": "Finished",
+      "numbers": {
+        "two": "{a} and {b}",
+        "three": "{a}, {b} and {c}"
+      },
+      "items": "{count, plural, =1 {item {numbers}} =2 {items {numbers}} =3 {items {numbers}} other {# items}}",
+      "owed": "Show these items",
+      "itemsFirst": "{count, plural, =1 {Item {numbers}} =2 {Items {numbers}} =3 {Items {numbers}} other {# items}}",
+      "step": {
+        "ask": "Nobody is finding a price for {items} yet.",
+        "askSelf": "{items} still {count, plural, =1 {needs} other {need}} a price.",
+        "add": "{items} still {count, plural, =1 {needs} other {need}} your price.",
+        "askAgain": "{people, select, none {Ask again} other {Ask {people} again}}: {items} still {count, plural, =1 {needs} other {need}} a price.",
+        "noMoreReminders": "Awardley sends no more reminders for this date.",
+        "wait": "{people, select, none {Waiting} other {Waiting for {people}}}: {items} still {count, plural, =1 {needs} other {need}} a price.",
+        "choose": "Choose a price for {items}.",
+        "allRuledOut": "Every price for {items} is ruled out. Reopen one, or add another.",
+        "noSupplier": "No supplier was found for {items}. Add a price, or set the client's answer to “Not offered”.",
+        "answeredUnpriced": "{items} {count, plural, =1 {has} other {have}} the client's answer but no price. Add a price, or correct the answer.",
+        "unsold": "Fill in the selling price for {items}, then make the price sheet.",
+        "priceSheet": "Make the price sheet and send it to the client.",
+        "chosen": "Every price is chosen. Send the prices to the client.",
+        "unread": "Awardley could not read everything just now. Reload the page.",
+        "client": "Write down the client's answers: {count, plural, =1 {# item has} other {# items have}} no answer yet.",
+        "won": "Won {won} of {offered, plural, =1 {# item} other {# items}}.",
+        "nothing": "Nothing here is waiting for you."
+      },
+      "key": {
+        "sell": "Fill in prices",
+        "answer": "{count, plural, =1 {Fill in answer} other {Fill in answers}}",
+        "choose": "Choose price",
+        "addFor": "Add price for item {number}"
+      },
+      "about": {
+        "received": "Received {day}",
+        "expected": "Decision expected {day}",
+        "files": "{count, plural, =1 {# file} other {# files}}",
+        "pictures": "{count, plural, =1 {# client picture} other {# client pictures}}{loose, plural, =0 {} other {, # not linked to an item}}"
+      },
+      "count": {
+        "priced": "{priced} of {total} {total, plural, =1 {has} other {have}} a price",
+        "chosen": "{total} of {total} {total, plural, =1 {has} other {have}} a chosen price",
+        "own": "{priced} of your {total, plural, =1 {# item} other {# items}} {total, plural, =1 {has} other {have}} a price",
+        "answered": "{total, plural, =1 {You have answered your item} other {You have answered all # of your items}}",
+        "won": "{count} won",
+        "lost": "{count} lost",
+        "open": "{count} no answer yet",
+        "no_bid": "{count} not offered",
+        "cancelled": "{count} cancelled"
+      },
+      "columns": {
+        "supplierPrice": "Supplier price",
+        "yourPrices": "Your prices",
+        "each": "each"
+      },
+      "words": {
+        "not_chosen": "Not chosen yet",
+        "all_ruled_out": "Every price ruled out",
+        "different_only": "Different product only",
+        "no_supplier": "No supplier found",
+        "none": "No price yet"
+      },
+      "found": "{count, plural, =1 {# price} other {# prices}}",
+      "price": {
+        "about": "about {amount}",
+        "lineTotal": "{amount} for the item",
+        "notComparable": "No total: another unit",
+        "on": "{name} · {day}",
+        "different": "Different product",
+        "delivery": "Delivery",
+        "note": "Note",
+        "photos": "Photos",
+        "photo": "Photo {number}",
+        "addAnother": "Add another price",
+        "clear": "Take back the choice",
+        "clearing": "Taking it back…",
+        "reopen": "Reopen"
+      },
+      "notFinder": "You are not one of the people finding prices for this item.",
+      "picture": "Picture {number}",
+      "pictureOf": "{name}: for which item",
+      "itemNumber": "Item {number}",
+      "itemOption": "{number}. {name}",
+      "people": {
+        "title": "People finding prices for item {number}",
+        "you": "you",
+        "saved": "Saved.",
+        "savedAdded": "Saved. Awardley does not tell {name}."
+      },
+      "editItem": "Edit item",
+      "noneFromYou": "You have not added a price for this item yet."
     }
   },
   "quotes": {
@@ -468,9 +598,9 @@
     "quotedUnit": "The price is for one",
     "matchType": {
       "label": "Product",
-      "hint": "An alternative is a different product from the one the client asked for. It carries its own name.",
+      "hint": "A different product from the one the client asked for. It carries its own name.",
       "exact": "Exactly what was asked for",
-      "alternative": "Alternative"
+      "alternative": "Different product"
     },
     "alternativeProductName": "What the supplier offers",
     "leadTimeDays": "Delivery time, in days",
@@ -540,35 +670,18 @@
       "invalid_lead_time": "Delivery time has to be a whole number of days, or left blank.",
       "invalid_date": "Check the date of the price — it is not a real day.",
       "unsupported_currency": "No published rate exists for that currency, so the price could not be converted. Ask the supplier for a price in one of the currencies offered.",
-      "alternative_unnamed": "An alternative needs the name of the product the supplier offers.",
+      "alternative_unnamed": "A different product needs its name: what the supplier offers.",
       "no_rate": "No exchange rate could be reached for that currency, and none has ever been stored. Try again in a moment, or enter the price in {currency}.",
       "failed": "That could not be saved. Try again."
     }
   },
   "comparison": {
-    "header": {
-      "undecided": "{count, plural, =1 {# of {total} items still needs a price chosen} other {# of {total} items still need a price chosen}}",
-      "undecidedRest": "They are open below; the others are folded away.",
-      "allDecided": "A price is chosen for every item.",
-      "allDecidedRest": "Ready for the price sheet.",
-      "unpriced": "{count, plural, =1 {# item still has} other {# items still have}} no selling price."
-    },
     "label": {
-      "selectedQuote": "Chosen price",
       "landedCost": "Cost to us, each",
       "selling": "Selling price, each",
       "marginPerUnit": "Profit, each",
       "marginOnLine": "Profit, line"
     },
-    "twisty": {
-      "open": "Show the prices for {item}",
-      "fold": "Fold away {item}"
-    },
-    "referenceImages": {
-      "label": "Client pictures",
-      "open": "Open {count, plural, =1 {# client picture} other {# client pictures}} for {item}"
-    },
-    "needsDecision": "Not chosen yet ↓",
     "provisional": "Provisional",
     "pricing": {
       "landedCost": "Cost to us, each, for {item}, in {currency}",
@@ -594,55 +707,27 @@
     "noQuotes": "No price has been found for this item yet.",
     "select": "Choose",
     "selecting": "Choosing…",
-    "selected": "✓ Chosen",
-    "deselecting": "Clearing…",
+    "selected": "Chosen",
     "derivedNote": "{currency} figures are for comparing only, at the exchange rate saved with each price. Suppliers are paid in the currency of their own price.",
     "quote": {
-      "rank": "Rank",
       "supplier": "Supplier",
-      "sourcedBy": "Found by",
-      "quotedProduct": "Product offered",
-      "unitPrice": "Price, each",
-      "lineTotal": "Price, line",
-      "photos": "Photos",
-      "asRequested": "As requested",
-      "requested": "Requested: {product}",
-      "lowest": "lowest",
-      "notComparable": "Not comparable",
-      "openPhotos": "Open {count, plural, =1 {# photo} other {# photos}} from {supplier}",
       "ruleOut": "Rule out",
-      "ruleOutQuote": "Rule out the price from {supplier}",
       "rulingOut": "Ruling out…",
-      "rulingOutQuote": "Ruling out the price from {supplier}…",
       "ruleOutPrompt": "Rule out the price from {supplier}?",
       "ruleOutClearsSelection": "This is the price chosen for this item, and ruling it out clears that choice.",
       "ruleOutConfirm": "Rule it out",
       "ruleOutCancel": "Keep it",
       "ruledOut": "Ruled out",
       "reopen": "Reopen the price from {supplier}",
-      "reopening": "Reopening…",
-      "reopeningQuote": "Reopening the price from {supplier}…"
+      "reopening": "Reopening…"
     },
     "banner": {
-      "unitMismatch": {
-        "title": "Not ranked.",
-        "body": "Some prices are for a unit other than {unit}. Nothing here is ranked and nothing is marked lowest, because converting pack sizes silently would point at the wrong supplier."
-      },
-      "allAlternatives": {
-        "title": "No exact match.",
-        "body": "{count, plural, =1 {# price, and it is for an alternative} other {# prices, and all of them are for alternatives}} to {product}. The ranking is comparing different products."
-      },
-      "allRuledOut": {
-        "title": "Every price ruled out.",
-        "body": "{count, plural, =1 {# price was found and you ruled it out} other {# prices were found and you ruled out every one}}. This is not “No supplier found”: suppliers were found, and none of their prices fits. Ask the people finding prices for more, or reopen one."
-      },
-      "tooClose": {
-        "title": "Too close to call on these rates.",
-        "body": "{runnerUp} is {gap}% above {leader}, but the rate for {supplier} could not be looked up at the time, so it is the last known one, from {date}. A gap this small may come from the rates: check both before choosing on price alone."
-      },
+      "unitMismatch": "Some prices are for a unit other than {unit}, so the cheapest cannot be told from the numbers.",
+      "allAlternatives": "{count, plural, =1 {The only price for this item is for a different product than the client asked for.} other {All # prices for this item are for a different product than the client asked for.}}",
+      "allRuledOut": "{count, plural, =1 {The only price for this item is ruled out. Reopen it, or add another price.} other {All # prices for this item are ruled out. Reopen one, or add another price.}}",
+      "tooClose": "{runnerUp} is only {gap}% above {leader}, and the rate for {supplier} is the last known one, from {date}. Check both prices before you choose.",
       "duplicateSupplier": {
-        "title": "The same supplier, more than one price.",
-        "body": "{supplier} gave {prices}. Every one is kept, because the difference matters.",
+        "body": "{supplier} gave more than one price: {prices}.",
         "price": "{amount} to {name}",
         "and": " and "
       }
@@ -663,7 +748,7 @@
     "allLeftOut": "Every item is either not offered or cancelled. There is nothing to put on a price sheet.",
     "unpriced": "{count, plural, =1 {# item stays} other {# items stay}} on the sheet with no selling price, and out of the totals.",
     "leftOut": "{count, plural, =1 {# item is} other {# items are}} left out: not offered or cancelled.",
-    "alternatives": "{count, plural, =1 {# item is an alternative} other {# items are alternatives}}. The client will read:",
+    "alternatives": "{count, plural, =1 {# item is a different product} other {# items are different products}}. The client will read:",
     "offeredInstead": "Offered instead: {name}",
     "showAll": "Show all {count, number}",
     "unreadable": "Could not read the items. Reload the page.",
@@ -895,5 +980,9 @@
       "subject": "[Awardley] Confirm your email address",
       "body": "Please open the link below to choose a password and create your organisation. It works for 24 hours. If you did not ask for this, ignore this email."
     }
+  },
+  "day": {
+    "short": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}}",
+    "full": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {year}"
   }
 }

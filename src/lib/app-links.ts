@@ -138,7 +138,7 @@ export function linksFor(origin: string | null): AppLinks {
      * a group and every reader taps the same URL. Pointed at the default, it would show
      * each of them their own subset of a count the message states for the whole org —
      * and a colleague who owns none of the listed Tenders would tap "12 need attention"
-     * and land on an empty list. The reduce bar is one tap from here either way.
+     * and land on an empty list. The views are one tap from here either way.
      */
     tenders: () => link(`/tenders${worklistFilterQuery(everything)}`),
     tender: (tenderId) => link(`/tenders/${id(tenderId)}`),

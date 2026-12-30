@@ -9,9 +9,11 @@ import {
   captureAppResponses,
   escapeRegex,
   fetchFromPage,
+  itemRow,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openRequestMenu,
   signInInBrowser,
   waitVisible,
   withPhoneSession,
@@ -365,9 +367,13 @@ describe.each<Locale>(["en", "zh-Hans"])(
         // What must not be in the file is on this very screen.
         await waitVisible(page.getByText(data.suppliers.caps).first());
 
-        await page.getByRole("button", { name: t.priceSheet.open, exact: true }).click();
-        // The bar with the totals says the same thing in the same words, in a line of its own.
-        await waitVisible(page.getByRole("paragraph").filter({ hasText: data.priced }));
+        // One Item still has no price chosen, so the sheet is not the next step yet: it is in the
+        // menu, where it can be made at any time.
+        const sheet = await openRequestMenu(page, t);
+
+        await sheet.getByRole("button", { name: t.priceSheet.open, exact: true }).click();
+        // The foot of the page says the same thing in the same words.
+        await waitVisible(sheet.getByRole("paragraph").filter({ hasText: data.priced }));
         await waitVisible(page.getByText(data.unpriced, { exact: true }));
         await waitVisible(
           page.getByText(t.priceSheet.offeredInstead.replace("{name}", data.tape.offered)),
@@ -475,11 +481,12 @@ describe.each<Locale>(["en", "zh-Hans"])(
           .getByRole("link", { name: new RegExp(escapeRegex(data.clientName)) })
           .click();
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
-        // The whole screen has arrived, down to its last part.
+        // The whole screen has arrived, down to its last part, and is opened to all it holds.
+        for (const { product } of [data.gowns, data.tape, data.caps]) {
+          await itemRow(page, product).getByRole("button", { name: product, exact: true }).click();
+        }
         await waitVisible(page.getByText(data.suppliers.selected).first());
-        await waitVisible(
-          page.getByRole("heading", { level: 2, name: t.tenders.assignees.title }),
-        );
+        await waitVisible(page.getByRole("link", { name: t.tenders.item.add }));
         expect(await page.getByText(t.priceSheet.open, { exact: true }).count()).toBe(0);
         expect(await page.content()).not.toContain("/price-sheet");
         await assertNothingWithheld(`/tenders/${tender.id}`, data.suppliers.selected);

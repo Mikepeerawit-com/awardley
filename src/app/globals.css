@@ -113,6 +113,7 @@
   --color-hairline: var(--border);
   --color-hairline-soft: var(--hairline-soft);
   --color-surface: var(--card);
+  --color-scrim: var(--scrim);
 
   /* A button that is not the main one, the thing chosen in a set, and what is under a pointer. */
   --color-key: var(--key);
@@ -122,6 +123,11 @@
   --color-band: var(--band);
   --color-field: var(--field);
   --color-icon: var(--icon);
+
+  /* The ring at the head of a row: what is left, a request at rest, and one that is over. */
+  --color-ring-track: var(--ring-track);
+  --color-ring-rest: var(--ring-rest);
+  --color-ring-done: var(--ring-done);
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -201,8 +207,8 @@
  * | `landmark` | one landmark from the next, and the last one from the page's end | 40 |
  *
  * **A landmark is not a taste, it is what the accessibility tree already says it is.** The
- * region's own children are the screen's `header`, the jump `nav`, and every `Section` —
- * each a named landmark a screen reader lists and `TenderSections` links to (ADR-0026). A
+ * region's own children are the screen's `header` and every `Section` —
+ * each a named landmark a screen reader lists (ADR-0026). A
  * group is a thing *inside* one: a card, a `<fieldset>`, a run of rows. So the four steps
  * are the four levels of nesting a screen really has, one distance per level, and nothing
  * has to remember which of two numbers the middle of a screen wanted.
@@ -249,6 +255,9 @@
   --ink-2: #53555b;
   --ink-faint: #686a71;
   --icon: #7c7e86;
+  --ring-track: #cdced3;
+  --ring-rest: #8a8c94;
+  --ring-done: #8e9098;
 
   --brand: #2d5bd7;
   /* Darker in both themes, so that the white on it gains contrast under a pointer. */
@@ -282,6 +291,7 @@
   --card: var(--panel);
   --card-foreground: var(--ink);
   --popover: #fff;
+  --scrim: rgba(18, 19, 24, 0.32);
   --popover-foreground: var(--ink);
   --primary: var(--brand);
   --primary-foreground: var(--on-brand);
@@ -402,6 +412,9 @@
     --ink-2: #a6a7ad;
     --ink-faint: #8b8c93;
     --icon: #72737a;
+    --ring-track: #34353a;
+    --ring-rest: #6c6d75;
+    --ring-done: #6c6d75;
 
     --brand: #3f6be3;
     --brand-hover: #3661d6;
@@ -423,6 +436,7 @@
     --money-green: oklch(0.775 0.12 155);
 
     --popover: #19191c;
+    --scrim: rgba(0, 0, 0, 0.55);
     --secondary: #202022;
     --muted: #202022;
     --accent: #202022;
@@ -623,6 +637,363 @@
    */
   .money {
     font-variant-numeric: tabular-nums;
+  }
+
+  /**
+   * **The list's columns, stated once for the line that names them and for every row**
+   * (ADR-0045): the ring, the number, the client and what for, then the next step, the items
+   * with a price, the people and the date. Each is as wide as the longest words that go in it
+   * and carries its own air on the right. On a smaller computer the air goes first, then the
+   * people, then the count. A phone has no columns; its row is two lines.
+   */
+  .request-cols {
+    --air: 16px;
+    --w-next: 136px;
+    --w-count: 100px;
+    --w-people: 120px;
+    --w-due: 132px;
+  }
+
+  :lang(zh) .request-cols {
+    --w-next: 104px;
+    --w-count: 104px;
+    --w-people: 88px;
+    --w-due: 180px;
+  }
+
+  .request-cols > .col-count,
+  .request-cols > .col-people {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .request-cols {
+      display: grid;
+      align-items: center;
+      padding-inline: 20px;
+      grid-template-columns:
+        28px 56px fit-content(60%) minmax(0, 1fr)
+        calc(var(--w-next) + var(--air)) var(--w-due);
+    }
+  }
+
+  @media (min-width: 1141px) {
+    .request-cols {
+      grid-template-columns:
+        28px 56px fit-content(60%) minmax(0, 1fr)
+        calc(var(--w-next) + var(--air)) calc(var(--w-count) + var(--air)) var(--w-due);
+    }
+
+    .request-cols > .col-count {
+      display: block;
+    }
+  }
+
+  @media (min-width: 1276px) {
+    .request-cols {
+      grid-template-columns:
+        28px 56px fit-content(60%) minmax(0, 1fr)
+        calc(var(--w-next) + var(--air)) calc(var(--w-count) + var(--air))
+        calc(var(--w-people) + var(--air)) var(--w-due);
+    }
+
+    .request-cols > .col-people {
+      display: block;
+    }
+  }
+
+  @media (min-width: 1351px) {
+    .request-cols {
+      --air: 32px;
+    }
+  }
+
+  @media (min-width: 1421px) {
+    .request-cols {
+      --air: 48px;
+    }
+  }
+
+  /**
+   * **The items of one client request, and the prices under an opened one** (ADR-0045), on
+   * one set of columns: the arrow, the number, the item or the supplier, how many, who, the
+   * price, its supplier, how many prices, the row's own key, and More. So an amount in a row
+   * stands over the amounts under it, and their decimal points in one line.
+   *
+   * `--q`, `--amount` and `--no` are the widest quantity, amount and item number of the page,
+   * which the list states once; the columns grow by them and never cut a number.
+   *
+   * On a smaller computer the supplier's column narrows, then waits with the count of prices
+   * until the item is opened. A phone has no columns: an item is two lines, a price two or
+   * three, and what a wide screen puts in a column is said in the line under the name.
+   */
+  .items {
+    --air: 32px;
+    --w-who: 104px;
+    --w-supplier: 232px;
+    --w-found: 64px;
+  }
+  .item-cols,
+  .item-row,
+  .price-row {
+    display: grid;
+    align-items: center;
+  }
+  .item-cols {
+    display: none;
+  }
+  .item-row {
+    grid-template-columns: 16px auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(28px, auto);
+    gap: 4px 8px;
+    min-height: 68px;
+    padding: 8px 16px;
+  }
+  .item-row > .c-arrow {
+    grid-area: 1 / 1;
+    align-self: start;
+    margin-top: 2px;
+  }
+  .item-row > .c-no {
+    grid-area: 1 / 2;
+    align-self: start;
+    min-width: calc(var(--no) * 1ch);
+  }
+  .item-row > .c-name {
+    grid-area: 1 / 3;
+  }
+  .item-row > .c-price {
+    grid-area: 1 / 4;
+    align-self: start;
+  }
+  .item-row > .c-line {
+    grid-area: 2 / 2 / auto / 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+  }
+  .item-row > .c-key {
+    grid-area: 2 / 4;
+  }
+  .item-row[data-open] > .c-key {
+    margin-right: 36px;
+  }
+  /* In the second row, whatever the first one holds: a price for another unit is two lines. */
+  .item-row > .c-more {
+    position: relative;
+    grid-area: 2 / 4;
+    justify-self: end;
+    margin: -8px -12px -8px 0;
+  }
+  .c-line > * + *::before {
+    content: "·";
+    margin-inline: 6px;
+  }
+  .c-line > .c-supplier {
+    display: none;
+  }
+  .item-prices {
+    position: relative;
+    padding-bottom: 8px;
+  }
+  .item-prices::before {
+    content: "";
+    position: absolute;
+    left: 23.5px;
+    top: 0;
+    bottom: 8px;
+    width: 1px;
+    background: var(--line);
+  }
+  .price-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(28px, auto);
+    gap: 2px 8px;
+    padding: 6px 16px 6px 40px;
+  }
+  .price-row > .c-supplier {
+    grid-area: 1 / 1;
+  }
+  .price-row > .c-price {
+    grid-area: 1 / 2 / auto / 4;
+    align-self: start;
+  }
+  .price-row > .c-who {
+    grid-area: 2 / 1;
+  }
+  .price-row > .c-means {
+    grid-area: 3 / 1 / auto / 4;
+  }
+  .price-row > .c-key {
+    grid-area: 2 / 2;
+  }
+  .price-row > .c-more {
+    grid-area: 2 / 3;
+    margin: -8px -12px -8px 0;
+  }
+  .price-row > .c-also {
+    grid-area: 4 / 1 / auto / 4;
+  }
+  .price-row > .c-problem {
+    grid-area: 5 / 1 / auto / 4;
+  }
+  .item-row > .c-problem {
+    position: relative;
+    grid-area: 4 / 2 / auto / 5;
+  }
+  .item-block {
+    padding: 6px 16px 6px 40px;
+  }
+  /* On the narrowest phone a long key has a line of its own: beside the rest it would leave the
+     name above it a few letters a line. */
+  @media (max-width: 379px) {
+    .item-row > .c-key[data-wide] {
+      grid-area: 3 / 2 / auto / 5;
+    }
+    .item-row[data-open] > .c-key[data-wide] {
+      margin-right: 0;
+    }
+  }
+  @media (min-width: 64rem) {
+    .items {
+      --air: 16px;
+      --w-supplier: 16px;
+      --w-found: 0px;
+    }
+    .item-cols,
+    .item-row,
+    .price-row {
+      display: grid;
+      grid-template-columns:
+        28px 28px minmax(0, 1fr)
+        calc(var(--q) + 48px + var(--air)) calc(var(--w-who) + var(--air))
+        max(96px, calc(var(--amount) + 34px)) var(--w-supplier) var(--w-found)
+        104px 32px;
+      grid-template-rows: none;
+      gap: 0;
+      padding: 0 12px 0 20px;
+    }
+    .item-row {
+      min-height: 40px;
+    }
+    .item-row > *,
+    .item-row > .c-line > *,
+    .price-row > * {
+      grid-row: 1;
+    }
+    .item-row > .c-arrow {
+      grid-area: 1 / 1;
+      align-self: center;
+      margin-top: 0;
+    }
+    .item-row > .c-no {
+      grid-area: 1 / 2;
+      align-self: center;
+      min-width: 0;
+    }
+    .item-row > .c-name,
+    .price-row > .c-supplier {
+      grid-area: 1 / 3;
+    }
+    .item-row > .c-price,
+    .price-row > .c-price {
+      grid-area: 1 / 6;
+      align-self: center;
+    }
+    .item-row > .c-price[data-words] {
+      grid-column: 6 / 9;
+    }
+    .item-row > .c-line {
+      display: contents;
+    }
+    .c-line > * + *::before {
+      content: none;
+    }
+    .c-line > .c-quantity {
+      grid-column: 4;
+    }
+    .c-line > .c-who,
+    .price-row > .c-who {
+      grid-area: 1 / 5;
+    }
+    .c-line > .c-found {
+      display: none;
+    }
+    .item-row > .c-key,
+    .price-row > .c-key {
+      grid-area: 1 / 9;
+    }
+    .item-row[data-open] > .c-key {
+      margin-right: 0;
+    }
+    .price-row > .c-key[data-wide] {
+      grid-column: 7 / 10;
+    }
+    .item-row > .c-more {
+      position: absolute;
+      grid-area: auto;
+      top: 6px;
+      right: 12px;
+      margin: 0;
+    }
+    .price-row > .c-more {
+      grid-area: 1 / 10;
+      margin: 0;
+    }
+    .item-prices::before {
+      left: 27.5px;
+      bottom: 12px;
+    }
+    .price-row {
+      min-height: 32px;
+    }
+    .price-row > .c-means {
+      grid-area: 2 / 3 / auto / 7;
+      justify-self: end;
+      margin: -4px 0 6px;
+    }
+    .price-row > .c-also {
+      grid-area: 3 / 3 / auto / 10;
+    }
+    .price-row > .c-problem,
+    .item-row > .c-problem {
+      grid-area: 4 / 3 / auto / 10;
+    }
+    .item-row > .c-key[data-wide] {
+      grid-column: 7 / 10;
+    }
+    .item-block {
+      padding: 6px 44px 6px 76px;
+    }
+  }
+  @media (min-width: 1241px) {
+    .items {
+      --w-supplier: 184px;
+      --w-found: 64px;
+    }
+    .item-row > .c-price[data-words] {
+      grid-column: 6 / 8;
+    }
+    .c-line > .c-supplier {
+      display: block;
+      grid-column: 7;
+    }
+    .c-line > .c-found {
+      display: block;
+      grid-column: 8;
+    }
+    .price-row > .c-means {
+      grid-area: 1 / 7 / auto / 9;
+      justify-self: start;
+      margin: 0;
+    }
+  }
+  @media (min-width: 1351px) {
+    .items {
+      --air: 32px;
+      --w-supplier: 232px;
+    }
   }
 
   /* The arrow of a select, which is drawn without the browser's own. */

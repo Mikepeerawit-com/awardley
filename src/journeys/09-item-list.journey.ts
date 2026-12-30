@@ -9,6 +9,7 @@ import {
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openRequestMenu,
   signInInBrowser,
   waitVisible,
   withPhoneSession,
@@ -335,7 +336,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         expect(await world.savedItems(tenderIds[0])).toEqual(data.pastedItems);
 
         // The codes stand on the edit screen, Item by Item.
-        await page.getByRole("button", { name: t.tenders.edit }).click();
+        await (await openRequestMenu(page, t)).getByRole("link", { name: t.tenders.edit }).click();
         await waitVisible(page.getByRole("heading", { level: 1, name: t.tenders.edit }));
         expect(await itemsOnEditScreen(page, locale, data.pastedItems)).toEqual(
           asTyped(data.pastedItems),
@@ -402,11 +403,12 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await goBack(page, t);
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
 
-        for (const { quantity: count, unit } of everything) {
-          await waitVisible(
-            page.getByText(`${count.toLocaleString("en-US")} × ${unit}`, { exact: true }),
-          );
-        }
+        const quantities = page.locator("#items .c-quantity");
+
+        await waitVisible(quantities.first());
+        expect(await quantities.allInnerTexts()).toEqual(
+          everything.map(({ quantity: count, unit }) => `${count.toLocaleString("en-US")} ${unit}`),
+        );
       });
     });
 

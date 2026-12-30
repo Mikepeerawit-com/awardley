@@ -130,17 +130,20 @@ export type TenderSummary = TenderFields & {
  * fetching them per Tender would make the derivation depend on how many round trips the
  * caller made.
  */
-export type TenderListItem = { id: string; outcome: ItemOutcome | null };
+export type TenderListItem = {
+  id: string;
+  outcome: ItemOutcome | null;
+  /** Ids alone, as {@link TenderListRow.assigneeUserIds} is, and whose Item it is. */
+  assigneeUserIds: string[];
+};
 
 export type TenderListRow = TenderSummary & {
   items: TenderListItem[];
   /**
    * The user ids of everybody working this Tender — ids alone, never names.
    *
-   * The list needs to answer one question about people: *is this mine*. A name would
-   * answer a different one, cost a second embed on every row, and put a colleague's name
-   * in a payload the row never draws it in. `ownerName` is the exception and stays one:
-   * the row states who owns a Tender, and states nothing about who is sourcing it.
+   * The names are the page's to add, from the members it has already read (ADR-0045): a
+   * name embedded here would come back once for every Item its person holds.
    *
    * Assignment lives on the Item (ADR-0033), so this is the union across the Tender's
    * Items — kept at the Tender level because Mine's question did not move: holding any
@@ -219,8 +222,9 @@ type TenderDbRow = {
   owner: OwnerEmbed;
 };
 
-type TenderListItemDbRow = TenderListItem & {
+type TenderListItemDbRow = Omit<TenderListItem, "assigneeUserIds"> & {
   tender_id: string;
+  ordinal: number;
   assignees: { user_id: string }[];
 };
 
@@ -858,7 +862,7 @@ export async function listTenders(store: SessionCookieStore): Promise<TenderList
     (ids, from, to) =>
       supabase
         .from("tender_items")
-        .select("id, tender_id, outcome, assignees:tender_item_assignees(user_id)")
+        .select("id, tender_id, ordinal, outcome, assignees:tender_item_assignees(user_id)")
         .in("tender_id", ids)
         .order("id")
         .range(from, to)
@@ -869,11 +873,17 @@ export async function listTenders(store: SessionCookieStore): Promise<TenderList
   for (const item of items) byTender.get(item.tender_id)?.push(item);
 
   return rows.map((row) => {
-    const itsItems = byTender.get(row.id) ?? [];
+    // Read in the order of their ids, which is what pages safely, and handed over in the
+    // order the client gave them, which is what "the first one" means on a screen.
+    const itsItems = (byTender.get(row.id) ?? []).sort((a, b) => a.ordinal - b.ordinal);
 
     return {
       ...tenderSummary(row),
-      items: itsItems.map(({ id, outcome }) => ({ id, outcome })),
+      items: itsItems.map(({ id, outcome, assignees }) => ({
+        id,
+        outcome,
+        assigneeUserIds: assignees.map((assignee) => assignee.user_id),
+      })),
       // The union, deduplicated: under competing the same person holds every Item, and
       // Mine asks about them once.
       assigneeUserIds: [
@@ -883,6 +893,39 @@ export async function listTenders(store: SessionCookieStore): Promise<TenderList
       ],
     };
   });
+}
+
+/**
+ * The day each of these Tenders was decided: when its last Outcome was recorded. The list puts
+ * every finished Tender in this order, and says the day only to its Owner.
+ */
+export async function decidedAt(
+  tenderIds: string[],
+  store: SessionCookieStore,
+): Promise<Map<string, string>> {
+  const supabase = createSessionClient(store);
+  const rows = await everyRowAbout<{ tender_id: string; outcome_at: string | null }>(
+    tenderIds,
+    (ids, from, to) =>
+      supabase
+        .from("tender_items")
+        .select("tender_id, outcome_at")
+        .in("tender_id", ids)
+        .order("id")
+        .range(from, to),
+  );
+  const last = new Map<string, string>();
+
+  for (const { tender_id, outcome_at } of rows) {
+    if (outcome_at === null) continue;
+
+    const known = last.get(tender_id);
+    if (known === undefined || new Date(known) < new Date(outcome_at)) {
+      last.set(tender_id, outcome_at);
+    }
+  }
+
+  return last;
 }
 
 /** One Tender with its Items and their Assignees, or null if the caller cannot see it. */

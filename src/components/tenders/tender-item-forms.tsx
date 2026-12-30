@@ -53,7 +53,7 @@ function wasRefused(state: TenderFormState): boolean {
  * the fold.
  *
  * **Openness is derived on every render and never remembered**, the posture {@link Fold}
- * and `ItemDisclosure` already take. Two things derive it, and nothing else may: a submit
+ * already takes. Two things derive it, and nothing else may: a submit
  * this Item's server refused, which brings it back open with what was typed still in it,
  * and `defaultOpen` for the case the page knows about and this component does not — a
  * Tender with one Item on it. A fold the reader opened by hand survives a save that
@@ -126,7 +126,13 @@ export function EditTenderItemForm({
   return (
     // No surface of its own: `Fold` already draws the card this form used to draw for
     // itself, and its panel already spends the padding.
-    <Fold level={3} title={item.productName} defaultOpen={defaultOpen || refused}>
+    <Fold
+      // What "Edit item" on the client request's page leads to.
+      id={`edit-item-${item.id}`}
+      level={3}
+      title={item.productName}
+      defaultOpen={defaultOpen || refused}
+    >
       <div className="flex flex-col gap-field">
         <form id={saveId} action={formAction} className="flex flex-col gap-field">
           <input type="hidden" name="tenderId" value={tenderId} />

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
 import "@/app/globals.css";
 
@@ -15,7 +15,13 @@ import {
   groundUnder,
   luminance,
 } from "@/test/colour";
-import { describeElement, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
+import {
+  describeElement,
+  drawn,
+  expectNoSidewaysScroll,
+  overlapping,
+  phone,
+} from "@/test/layout";
 import { Body, locales, Screen, tenderTop, type Theme, themes } from "@/test/screens";
 
 /**
@@ -287,6 +293,7 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
               tenderId="a-tender"
               files={files}
               timezone="Asia/Bangkok"
+              today="2026-08-12"
               defaultConfirmFileId={defaultConfirmFileId}
             />
           </Body>
@@ -325,9 +332,10 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
       const main = container.querySelector("main")!;
       const dropArea = screen.getByTestId("file-drop-area");
 
-      // Drag-over state
+      // Drag-over state: a dashed line round the whole area, and none at rest.
+      expect(getComputedStyle(dropArea).outlineStyle).toBe("none");
       fireEvent.dragOver(dropArea, { dataTransfer: fileTransfer(new File(["x"], "draft.pdf")) });
-      expect(dropArea.className).toContain("border-ring");
+      expect(getComputedStyle(dropArea).outlineStyle).toBe("dashed");
       expectNoSidewaysScroll();
       expectControlsAtLeast44Px(main, `drag-over (${theme}, ${locale})`);
       expectContrast(main, theme, `drag-over (${theme}, ${locale})`);
@@ -373,7 +381,7 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
       expect(screen.getByRole("status").textContent).toBe(
         messages.files.uploading.replace("{done}", "0").replace("{total}", "1"),
       );
-      // Uploading status sits beside Adding… on one row, so the list below does not jump.
+      // The progress stands beside the button, under the list, so the list does not jump.
       expect(Math.round(list.getBoundingClientRect().top)).toBe(listTopBeforeUpload);
       expectNoSidewaysScroll();
       expectControlsAtLeast44Px(main, `uploading (${theme}, ${locale})`);
@@ -382,8 +390,8 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
       await waitFor(() => expect(dropArea.getAttribute("aria-busy")).toBeNull());
       expect(Math.round(list.getBoundingClientRect().top)).toBe(listTopBeforeUpload);
 
-      // Adding a row does not shift the drop area above it.
-      const dropBoxBeforeRow = dropArea.getBoundingClientRect();
+      // A new row makes the area taller, because the list is in it, and moves nothing above.
+      const before = dropArea.getBoundingClientRect();
 
       rerender(
         <Screen theme={theme} locale={locale} messages={messages}>
@@ -392,24 +400,18 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
               tenderId="a-tender"
               files={[longUnbrokenFile, longChineseFile]}
               timezone="Asia/Bangkok"
+              today="2026-08-12"
             />
           </Body>
         </Screen>,
       );
 
-      const dropBoxAfterAdd = dropArea.getBoundingClientRect();
+      const after = dropArea.getBoundingClientRect();
 
-      expect([
-        Math.round(dropBoxAfterAdd.x),
-        Math.round(dropBoxAfterAdd.y),
-        Math.round(dropBoxAfterAdd.width),
-        Math.round(dropBoxAfterAdd.height),
-      ]).toEqual([
-        Math.round(dropBoxBeforeRow.x),
-        Math.round(dropBoxBeforeRow.y),
-        Math.round(dropBoxBeforeRow.width),
-        Math.round(dropBoxBeforeRow.height),
-      ]);
+      expect([after.x, after.y, after.width].map(Math.round)).toEqual(
+        [before.x, before.y, before.width].map(Math.round),
+      );
+      expect(Math.round(list.getBoundingClientRect().top)).toBe(listTopBeforeUpload);
 
       // Confirm remove -> Removing… pending state holds 44px and no sideways scroll.
       const user = userEvent.setup();
@@ -425,7 +427,8 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
         name: messages.files.removing,
       });
 
-      expect(working.disabled).toBe(true);
+      expect(working.getAttribute("aria-disabled")).toBe("true");
+      expect(document.activeElement).toBe(working);
       expectNoSidewaysScroll();
       expectControlsAtLeast44Px(main, `removing (${theme}, ${locale})`);
 
@@ -446,7 +449,7 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
         className={`${theme === "dark" ? "dark " : ""}bg-background text-foreground min-h-screen p-4 font-sans`}
       >
         <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Bangkok">
-          <TenderFiles tenderId="a-tender" files={[first, second]} timezone="Asia/Bangkok" />
+          <TenderFiles tenderId="a-tender" files={[first, second]} timezone="Asia/Bangkok" today="2026-08-12" />
         </NextIntlClientProvider>
       </div>,
     );
@@ -461,7 +464,8 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
     expect(dropGroup.contains(addButton)).toBe(true);
     expect(dropGroup.getAttribute("aria-describedby")).toBeTruthy();
 
-    const stops = [addButton, firstLink, firstRemove, secondLink, secondRemove];
+    // The order they stand in: the files, then the way to add another.
+    const stops = [firstLink, firstRemove, secondLink, secondRemove, addButton];
 
     // None of them is ringed before anybody presses Tab, so the ring below is focus's own.
     expect(stops.map(outlineColour)).toEqual(stops.map(() => null));
@@ -473,6 +477,8 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
     }
 
     // Activate Remove on the second file via Enter -> focus lands on Keep it with a visible ring.
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(secondRemove);
     await user.keyboard("{Enter}");
 
     const keepButton = screen.getByRole("button", { name: messages.files.removeCancel });
@@ -506,11 +512,43 @@ describe.each(themes)(`tender files in the %s theme at ${phone.width}×${phone.h
         className={`${theme === "dark" ? "dark " : ""}bg-background text-foreground min-h-screen p-4 font-sans`}
       >
         <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Bangkok">
-          <TenderFiles tenderId="a-tender" files={[first]} timezone="Asia/Bangkok" />
+          <TenderFiles tenderId="a-tender" files={[first]} timezone="Asia/Bangkok" today="2026-08-12" />
         </NextIntlClientProvider>
       </div>,
     );
 
     expect(document.activeElement).toBe(screen.getByRole("link", { name: first.name }));
+  });
+});
+
+describe.each([360, 390])("a file name of more than one line, %ipx wide", (width) => {
+  afterEach(() => page.viewport(phone.width, phone.height));
+
+  it.each(locales)("keeps clear of its size, person and date, in %s", async (locale, messages) => {
+    await page.viewport(width, phone.height);
+    render(
+      <Screen theme="light" locale={locale} messages={messages}>
+        <Body top={tenderTop(messages)}>
+          <TenderFiles
+            tenderId="a-tender"
+            files={[longUnbrokenFile, longChineseFile]}
+            timezone="Asia/Bangkok"
+            today="2026-08-12"
+          />
+        </Body>
+      </Screen>,
+    );
+
+    for (const { name } of [longUnbrokenFile, longChineseFile]) {
+      const words = screen.getByText(name);
+      const about = words.closest("li")!.querySelector("p")!;
+
+      expect(words.getBoundingClientRect().height).toBeGreaterThan(40);
+      expect(about.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        words.getBoundingClientRect().bottom,
+      );
+    }
+
+    expect(overlapping(document.body)).toEqual([]);
   });
 });

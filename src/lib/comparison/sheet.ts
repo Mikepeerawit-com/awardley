@@ -31,7 +31,7 @@ import { ownsTender } from "@/lib/tenders/viewer";
  * rather than staged as Tenders.
  */
 
-/** One Tender Item as the sheet draws it: the row, and everything under the twisty. */
+/** One Tender Item as the sheet draws it: the row, and everything under it once opened. */
 export type SheetItem = {
   id: string;
   productName: string;

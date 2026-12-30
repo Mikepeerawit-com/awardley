@@ -25,11 +25,8 @@ import { matchTypes, quoteProblems } from "@/lib/quotes/quotes";
 import { tenderOutcomes } from "@/lib/tenders/outcome";
 import { groupRobotStatuses } from "@/lib/wecom/group-robot";
 import { testMentionStatuses } from "@/lib/wecom/test-mention";
-import {
-  deadlineKinds,
-  tenderProgresses,
-  worklistGroups,
-} from "@/lib/tenders/progress";
+import { requestGroups } from "@/lib/tenders/next-step";
+import { tenderProgresses } from "@/lib/tenders/progress";
 import { tenderProblems } from "@/lib/tenders/tenders";
 
 /**
@@ -71,9 +68,61 @@ function flatten(tree: Messages, prefix = ""): Map<string, string> {
   return flat;
 }
 
-/** The ICU arguments a message expects, ignoring how it formats them. */
+/**
+ * The ICU arguments a message says, ignoring how it formats them.
+ *
+ * The words of a plural are in braces too, so its branches are read as messages of their own.
+ * A reader is shown one of them, so an argument counts as often as the branch that says it
+ * most. And one that only picks between "has" and "have" says nothing: Chinese has no such
+ * choice to make. A `select` does count, because it changes what is said.
+ */
 function placeholders(message: string): string[] {
-  return [...message.matchAll(/\{\s*(\w+)/g)].map((match) => match[1]).sort();
+  const { said } = read(0);
+
+  return [...said].flatMap(([name, times]) => Array<string>(times).fill(name)).sort();
+
+  function read(from: number): { said: Map<string, number>; end: number } {
+    const said = new Map<string, number>();
+    const add = (name: string, times: number) => said.set(name, (said.get(name) ?? 0) + times);
+    let at = from;
+
+    while (at < message.length && message[at] !== "}") {
+      if (message[at++] !== "{") continue;
+
+      const [argument, name, branches] = /^\s*(\w+)\s*(?:,\s*(plural|select|selectordinal)\s*,)?/.exec(
+        message.slice(at),
+      )!;
+
+      at += argument.length;
+      if (branches === undefined || branches === "select") add(name, 1);
+      if (branches === undefined) {
+        at = message.indexOf("}", at) + 1;
+        continue;
+      }
+
+      const most = new Map<string, number>();
+
+      for (;;) {
+        const selector = /^\s*(?:=\d+|\w+)\s*\{/.exec(message.slice(at));
+        if (selector === null) break;
+
+        const branch = read(at + selector[0].length);
+
+        if (branches !== "select") {
+          const written = message.slice(at + selector[0].length, branch.end);
+          const signs = written.split("#").length - 1;
+
+          if (signs > 0) branch.said.set(name, (branch.said.get(name) ?? 0) + signs);
+        }
+        for (const [one, times] of branch.said) most.set(one, Math.max(most.get(one) ?? 0, times));
+        at = branch.end + 1;
+      }
+      for (const [one, times] of most) add(one, times);
+      at = message.indexOf("}", at) + 1;
+    }
+
+    return { said, end: at };
+  }
 }
 
 const reference = flatten(messages(defaultLocale));
@@ -87,7 +136,11 @@ describe.each(others)("%s", (locale) => {
   });
 
   it("keeps the arguments each message is given", () => {
+    // Said another way on purpose: "Anan and 2 others" is Anan 等 3 人, which counts Anan too,
+    // and "6 of 6" is one number where nothing is missing.
+    const otherwise = ["tenders.people.others", "tenders.request.count.chosen"];
     const drifted = [...reference]
+      .filter(([key]) => !otherwise.includes(key))
       .filter(([key, message]) => {
         const other = translated.get(key);
 
@@ -120,6 +173,11 @@ describe.each(others)("%s", (locale) => {
         "chooseLanguage.option.zh-Hans",
         // A quantity beside its unit, and the × is the whole message.
         "tenders.item.quantified",
+        // Names, a number and a day with the marks between them: no word in any of the four.
+        "tenders.people.list",
+        "tenders.people.more",
+        "tenders.request.itemOption",
+        "tenders.request.price.on",
         // A URL WeCom issues. Translating it would make it a different address.
         "groupRobot.placeholder",
         // A converted amount behind the mathematical sign for it. There is no word in
@@ -204,6 +262,7 @@ describe.each(locales)("%s wording", (locale) => {
       namespace: "files",
     });
     const all = messages(locale) as unknown as typeof en;
+    const about = createTranslator({ locale, messages: all, namespace: "tenders.request.about" });
 
     // Match words already used across the app for Remove, Keep it, uploading and try again.
     expect(t("remove")).toBe(all.tenders.assignees.remove);
@@ -212,8 +271,8 @@ describe.each(locales)("%s wording", (locale) => {
 
     if (locale === "en") {
       expect(t("uploading", { done: 1, total: 3 })).toBe("Uploading 1 of 3…");
-      expect(t("count", { count: 1 })).toBe("1 file");
-      expect(t("count", { count: 3 })).toBe("3 files");
+      expect(about("files", { count: 1 })).toBe("1 file");
+      expect(about("files", { count: 3 })).toBe("3 files");
       expect(t("notUploaded", { count: 1 })).toMatch(/^1 file did not finish uploading.*try again\.$/i);
       expect(t("notUploaded", { count: 3 })).toMatch(/^3 files did not finish uploading.*try again\.$/i);
       expect(t("error.not_found")).toMatch(/\bclient request\b/i);
@@ -223,8 +282,8 @@ describe.each(locales)("%s wording", (locale) => {
       expect(t("uploading", { done: 1, total: 3 })).toContain("正在上传");
       expect(t("uploading", { done: 1, total: 3 })).toContain("1");
       expect(t("uploading", { done: 1, total: 3 })).toContain("3");
-      expect(t("count", { count: 1 })).toBe("1 个文件");
-      expect(t("count", { count: 3 })).toBe("3 个文件");
+      expect(about("files", { count: 1 })).toBe("1 个文件");
+      expect(about("files", { count: 3 })).toBe("3 个文件");
       expect(t("notUploaded", { count: 1 })).toContain("1 个文件");
       expect(t("notUploaded", { count: 1 })).toContain("重试");
       expect(t("notUploaded", { count: 3 })).toContain("3 个文件");
@@ -262,7 +321,7 @@ describe.each(locales)("%s wording", (locale) => {
       t("hint"),
       t("everyone"),
       t("uploading", { done: 3, total: 10 }),
-      t("count", { count: 10 }),
+      about("files", { count: 10 }),
       t("none"),
       t("unreadable"),
       t("remove"),
@@ -315,17 +374,15 @@ describe.each(locales)("%s wording", (locale) => {
     expect(missing).toEqual([]);
   });
 
-  it("names every group of the worklist, and says what it means", () => {
+  it("names every group of the worklist, and explains the one that is loud", () => {
     // The list is the app's home, and a group whose title renders as
-    // `tenders.group.sourcing.title` is a heading nobody can act on. The union is walked
-    // rather than the keys listed, so a sixth group cannot ship unnamed — which is the
-    // whole of what changed here when the five blocks became Progress plus the one
-    // pinned exception.
-    const missing = worklistGroups.flatMap((group) =>
-      ["title", "hint"]
-        .map((part) => `tenders.group.${group}.${part}`)
-        .filter((key) => !flat.has(key)),
-    );
+    // `tenders.group.waiting.title` is a heading nobody can act on. The union is walked
+    // rather than the keys listed, so a sixth group cannot ship unnamed. Only the pinned one
+    // carries a sentence: the others say it all in their name (ADR-0045).
+    const missing = [
+      ...requestGroups.map((group) => `tenders.group.${group}.title`),
+      "tenders.group.missed.hint",
+    ].filter((key) => !flat.has(key));
 
     expect(missing).toEqual([]);
   });
@@ -338,15 +395,20 @@ describe.each(locales)("%s wording", (locale) => {
     expect(missing).toEqual([]);
   });
 
-  it("says which deadline a row is counting down to, and how far off it is", () => {
-    // Either deadline can be the next one, and a row that does not say which is one the
-    // reader has to open the Tender to act on. Each kind needs all four readings: the
-    // day itself, tomorrow, a date further out, and one already gone by.
-    const missing = deadlineKinds.flatMap((kind) =>
-      ["today", "tomorrow", "on", "passed"]
-        .map((when) => `tenders.row.due.${kind}.${when}`)
-        .filter((key) => !flat.has(key)),
-    );
+  it("says when a row of My work is due, and how far off that is", () => {
+    // All four readings: the day itself, tomorrow, a date further out, and one gone by.
+    const missing = ["today", "tomorrow", "on", "passed"]
+      .map((when) => `tenders.row.due.internal_quote.${when}`)
+      .filter((key) => !flat.has(key));
+
+    expect(missing).toEqual([]);
+  });
+
+  it("names every date the work list can show in a row, at both widths", () => {
+    const missing = ["prices", "client", "sent", "finished"]
+      .flatMap((kind) => [`tenders.due.${kind}`, `tenders.when.${kind}`])
+      .concat("tenders.due.late", "tenders.when.pricesLate", "tenders.when.clientLate")
+      .filter((key) => !flat.has(key));
 
     expect(missing).toEqual([]);
   });
@@ -558,8 +620,8 @@ describe.each(locales)("%s wording", (locale) => {
       expect(t("unpriced", { count: 3 })).toMatch(/^3 items stay\b/);
       expect(t("leftOut", { count: 1 })).toMatch(/^1 item is\b/);
       expect(t("leftOut", { count: 2 })).toMatch(/^2 items are\b/);
-      expect(t("alternatives", { count: 1 })).toMatch(/^1 item is an alternative\b/);
-      expect(t("alternatives", { count: 3 })).toMatch(/^3 items are alternatives\b/);
+      expect(t("alternatives", { count: 1 })).toMatch(/^1 item is a different product\b/);
+      expect(t("alternatives", { count: 3 })).toMatch(/^3 items are different products\b/);
     } else {
       expect(t("priced", { priced: 1, total: 18 })).toContain("产品项");
       expect(t("priced", { priced: 15, total: 18 })).toContain("产品项");
@@ -668,7 +730,7 @@ describe("the two roles in Chinese", () => {
 
   it("spends the Assignee's name on the Assignee and on nobody else", () => {
     // The same rule pointed the other way, and not symmetry for its own sake: without it,
-    // `tenders.ownedBy` could read 找价格的同事：{name} against English "Owner: {name}" and every
+    // `tenders.step.owner` could read 找价格的同事：{name} against English "Owner: {name}" and every
     // other assertion here stays green. That is this ticket's own fault with the roles
     // exchanged, which is the one regression a fix like this actually invites.
     //
@@ -872,12 +934,9 @@ describe("one word for a Tender, one for its Items, in Chinese", () => {
     // item") and on the four `quotes.noSupplier.*` refusals, which recorded a supplier
     // that could not be found for a *product* when what they are filed against is a row.
     //
-    // Two sentences are about the goods without English having to say so: "What the supplier
-    // offers" and "No exact match." Chinese needs the noun, and it is the right one in both.
-    const aboutTheGoods = [
-      "comparison.banner.allAlternatives.title",
-      "quotes.alternativeProductName",
-    ];
+    // One sentence is about the goods without English having to say so: "What the supplier
+    // offers". Chinese needs the noun, and it is the right one.
+    const aboutTheGoods = ["quotes.alternativeProductName"];
 
     expect(unlicensed(/产品(?!项)/, names.product)).toEqual(aboutTheGoods);
   });
@@ -957,8 +1016,8 @@ describe("keys written into the source", () => {
   /**
    * Brace depth at every character, which is what tells a binding from a sibling's.
    *
-   * Several components here declare `t` more than once — `working-sheet.tsx` binds it to
-   * six namespaces in six components in one file. Taking the nearest declaration above a
+   * Several files here declare `t` more than once — `item-prices.tsx` binds it to four
+   * namespaces in four components. Taking the nearest declaration above a
    * call is not enough: the nearest one may belong to a function that has already closed,
    * which would check most of that file against the wrong namespace and report a wall of
    * keys that are all perfectly fine.
@@ -989,7 +1048,7 @@ describe("keys written into the source", () => {
   /**
    * The namespace a translator *received as a prop* carries, read off its type.
    *
-   * `tenders/page.tsx` hands `t` down to `TenderRow` rather than binding a second one, so
+   * `request-step.tsx` hands `t` down to `together` rather than binding a second one, so
    * those calls have no declaration in scope at all. The annotation is what says which
    * namespace they are in — guessing from the enclosing file would be right today only
    * because the parent happens to share it.
@@ -1054,7 +1113,7 @@ describe("keys written into the source", () => {
   it("reads the keys a translator passed as a prop renders", () => {
     // The one case with no binding in scope, and the one most easily skipped silently.
     // Named here so that losing it is a failure rather than a quieter suite.
-    expect(used).toContain("tenders.ownedBy");
+    expect(used).toContain("tenders.people.two");
   });
 
   it.each(locales)("resolves every one of them in %s", (locale) => {
@@ -1328,35 +1387,60 @@ describe("what the words claim is what the code does", () => {
   const chinese = flatten(messages("zh-Hans"));
 
   it("measures a close lead from the cheaper price, as `tooCloseToCall` does", () => {
-    const key = "comparison.banner.tooClose.body";
+    const key = "comparison.banner.tooClose";
 
-    expect(english.get(key)).toMatch(/^\{runnerUp\} is \{gap\}% above \{leader\}/);
-    expect(chinese.get(key)).toMatch(/^\{runnerUp\} 比 \{leader\} 高 \{gap\}%/);
+    expect(english.get(key)).toMatch(/^\{runnerUp\} is only \{gap\}% above \{leader\}/);
+    expect(chinese.get(key)).toMatch(/^\{runnerUp\} 只比 \{leader\} 高 \{gap\}%/);
   });
 
   it.each([
     ["en", english, "price"],
     ["zh-Hans", chinese, "价格"],
   ])("counts an Item as waiting only while it has neither answer, in %s", (_, all, price) => {
-    // The two answers `notYetSourcedCount` accepts, the second by the name it is given.
-    for (const key of ["tenders.filter.notYetSourced", "tenders.row.unsourced"]) {
-      expect(all.get(key), key).toContain(price);
-      expect(all.get(key), key).toContain(all.get("quotes.noSupplier.title"));
-    }
+    // The two answers `notYetSourcedCount` accepts, the second by the name it is given. The
+    // view's own name is too short to say both, so its hint does.
+    const hint = "tenders.filter.notYetSourcedHint";
+
+    expect(all.get("tenders.filter.notYetSourced")).toContain(price);
+    expect(all.get(hint)).toContain(price);
+    expect(all.get(hint)).toContain(all.get("quotes.noSupplier.title"));
+  });
+
+  it.each([
+    ["en", english],
+    ["zh-Hans", chinese],
+  ])("excuses an Item that is not offered from having a price, in %s", (_, all) => {
+    expect(all.get("tenders.request.step.noSupplier")).toContain(
+      all.get("tenders.outcome.value.no_bid"),
+    );
   });
 
   // Everybody reads the list over every Tender, and somebody who is not the Owner is told
-  // only of their own prices (ADR-0020). Which group a Tender stands in is said by whose
-  // turn it is: never by whether, or how many, prices are in.
+  // only of their own prices (ADR-0020). Which group a Tender stands in, and how far it has
+  // got, is said by whose turn it is: never by whether, or how many, prices are in.
   it.each([
     ["en", english, /\b(some|no|every|each|all|any|only|one)\b|\bfound\b|\bhas\b|\bhave\b/i],
     ["zh-Hans", chinese, /部分|每个|所有|任何|已有|已找到|没有/],
   ])("tells nobody what a colleague has entered, in %s", (_, all, tells) => {
-    for (const group of ["new", "sourcing", "quoted"]) {
-      for (const part of ["title", "hint"]) {
-        expect(all.get(`tenders.group.${group}.${part}`), `${group}.${part}`).not.toMatch(tells);
-      }
+    const keys = [
+      ...["needs_you", "waiting", "with_client", "finished"].map((group) => `group.${group}.title`),
+      ...["new", "sourcing", "quoted"].flatMap((at) => [`progress.${at}`, `progressHint.${at}`]),
+    ];
+
+    for (const key of keys) {
+      expect(all.get(`tenders.${key}`), key).toBeTruthy();
+      expect(all.get(`tenders.${key}`), key).not.toMatch(tells);
     }
+  });
+
+  // Both stand in one box on a phone. "Needs prices" is every client request with an Item
+  // nobody has answered for, and this Progress is a part of those.
+  it.each([
+    ["en", english],
+    ["zh-Hans", chinese],
+  ])("gives a view and a Progress that differ two names, in %s", (_, all) => {
+    expect(all.get("tenders.progress.sourcing")).not.toBe(all.get("tenders.filter.notYetSourced"));
+    expect(all.get("tenders.progress.submitted")).toBe(all.get("tenders.filter.sent"));
   });
 
   // An Item every price of which was ruled out is still `quoted`, and there is nothing on
@@ -1365,7 +1449,7 @@ describe("what the words claim is what the code does", () => {
     ["en", english, /choos|chose|select|pick/i],
     ["zh-Hans", chinese, /选/],
   ])("promises no choice where there may be none, in %s", (_, all, promises) => {
-    for (const key of ["group.quoted.title", "group.quoted.hint", "progress.quoted"]) {
+    for (const key of ["progress.quoted", "progressHint.quoted"]) {
       expect(all.get(`tenders.${key}`), key).not.toMatch(promises);
     }
   });
@@ -1389,7 +1473,7 @@ describe("what the words claim is what the code does", () => {
     ["en", english, /\b(another|different|other) days?\b|\bdrift|\bsmaller than\b/i, /last known/],
     ["zh-Hans", chinese, /非当日|日期不同|不同日期|超过/, /最近已知/],
   ])("claims no other day for a rate that was fallen back on, in %s", (_, all, claims, says) => {
-    for (const key of ["quotes.staleRate", "comparison.banner.tooClose.body"]) {
+    for (const key of ["quotes.staleRate", "comparison.banner.tooClose"]) {
       expect(all.get(key), key).not.toMatch(claims);
       expect(all.get(key)?.toLowerCase(), key).toMatch(says);
     }

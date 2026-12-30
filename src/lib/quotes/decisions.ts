@@ -78,9 +78,9 @@ export async function rulingsOn(
 }
 
 /**
- * Which of these Items have a Quote from anybody. Everybody is told alike, because Progress
- * and Sourcing Overdue read the same for everybody. A batch cannot be answered with more
- * Items than it asked about, so none of the answers is cut short.
+ * Which of these Items have a Quote from anybody. Everybody is told alike, because
+ * Sourcing Overdue reads the same for everybody. A batch cannot be answered with more Items
+ * than it asked about, so none of the answers is cut short.
  */
 export async function itemsWithQuotes(
   itemIds: string[],

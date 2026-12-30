@@ -74,8 +74,11 @@ export function AssigneeControls({
       ) : (
         <ul className="flex flex-col gap-field">
           {assignees.map((assignee) => (
-            <li key={assignee.id} className="flex items-center gap-3">
-              <span className="text-sm">{assignee.name}</span>
+            <li
+              key={assignee.id}
+              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
+            >
+              <span className="min-w-0 text-sm break-words">{assignee.name}</span>
               {isOwner || assignee.id === callerId ? (
                 <RemoveForm
                   tenderId={tenderId}
@@ -135,7 +138,7 @@ function AddForm({
 
       <TenderProblemNotice error={state.error} />
 
-      <Button type="submit" variant="outline" disabled={isPending} className="h-11">
+      <Button type="submit" variant="outline" disabled={isPending}>
         {isPending ? pendingLabel : label}
       </Button>
     </form>
@@ -155,7 +158,8 @@ function AddPicker({
   const [state, formAction, isPending] = useActionState(addAssigneeAction, initialState);
 
   return (
-    <form action={formAction} className="flex flex-col gap-label">
+    // `min-w-0`: a list is as wide as the longest name in it unless it is told to give way.
+    <form action={formAction} className="flex min-w-0 flex-col gap-label">
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="itemId" value={itemId} />
 
@@ -165,7 +169,7 @@ function AddPicker({
         <NativeSelect
           name="userId"
           aria-label={t("pick")}
-          className="h-11 w-auto min-w-44"
+          className="w-auto min-w-44"
         >
           {members.map((member) => (
             <option key={member.id} value={member.id}>
@@ -173,7 +177,7 @@ function AddPicker({
             </option>
           ))}
         </NativeSelect>
-        <Button type="submit" variant="outline" disabled={isPending} className="h-11">
+        <Button type="submit" variant="outline" disabled={isPending}>
           {isPending ? t("adding") : t("add")}
         </Button>
       </div>
@@ -210,12 +214,12 @@ function RemoveForm({
   );
 
   return (
-    <form action={formAction} className="flex items-center gap-2">
+    <form action={formAction} className="flex min-w-0 flex-wrap items-center gap-2">
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="itemId" value={itemId} />
       <input type="hidden" name="userId" value={userId} />
 
-      <Button type="submit" variant="ghost" size="sm" className="h-11" disabled={isPending}>
+      <Button type="submit" variant="ghost" size="sm" disabled={isPending}>
         {isPending ? pendingLabel : label}
       </Button>
 

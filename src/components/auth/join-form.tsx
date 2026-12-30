@@ -20,32 +20,32 @@ export function JoinForm({ tokenHash }: { tokenHash: string }) {
 
   return (
     <form action={formAction} className="flex flex-col gap-field">
-      {error ? (
-        <div
-          role="alert"
-          className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
-        >
-          <InEveryLanguage message={(words) => words.error[error]} />
-        </div>
-      ) : null}
 
       {error === "link_invalid" ? (
         // For somebody who has already joined and has a password. A plain anchor, not
         // `next/link`, as on `/signup`'s closed notice.
         <a
           href="/login"
-          className="text-primary flex h-11 items-center justify-center text-sm font-medium underline underline-offset-4"
+          className="text-signal-ink flex min-h-11 items-center self-start font-medium underline underline-offset-4 lg:min-h-7"
         >
           <OnOneLine message={(words) => words.signIn} />
         </a>
       ) : (
         <>
           <input type="hidden" name="token_hash" value={tokenHash} />
-          <Button type="submit" disabled={isPending} className="h-11 w-full">
+          <Button type="submit" size="lg" disabled={isPending} className="mt-1 w-full">
             <OnOneLine message={(words) => (isPending ? words.submitting : words.submit)} />
           </Button>
         </>
       )}
+      {error ? (
+        <div
+          role="alert"
+          className="text-destructive"
+        >
+          <InEveryLanguage message={(words) => words.error[error]} />
+        </div>
+      ) : null}
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { getFormatter, getTranslations } from "next-intl/server";
+import { useFormatter, useTranslations } from "next-intl";
 
 import {
   ClearSubmissionButton,
@@ -21,8 +21,10 @@ import type { Tender } from "@/lib/tenders/tenders";
  * part to a competitor (ADR-0001). What the Tender as a whole came to is read off those
  * Items underneath them, the way the comparison sheet's totals bar sits under the rows it
  * is made of — including `partial`, which is shown here and stored nowhere.
+ *
+ * Sync, so that `src/test/screens.tsx` can draw it and every width can be measured.
  */
-export async function OutcomePanel({
+export function OutcomePanel({
   tender,
   /** The org's, never the server's: Vercel runs UTC and would date a Bid a day early. */
   timezone,
@@ -30,11 +32,11 @@ export async function OutcomePanel({
   tender: Tender;
   timezone: string;
 }) {
-  const t = await getTranslations("tenders.outcome");
-  const format = await getFormatter();
+  const t = useTranslations("tenders.outcome");
+  const format = useFormatter();
   const day = (instant: string) =>
     format.dateTime(new Date(instant), instantDayFormat(timezone));
-  const verdict = await tenderVerdict(tender);
+  const verdict = useTenderVerdict(tender);
 
   return (
     // No heading and no `<section>`: the `Section` this is drawn inside carries both, at
@@ -47,7 +49,7 @@ export async function OutcomePanel({
       <p className="type-quiet">{t("hint")}</p>
 
       <div className="bg-card rounded-surface shadow-surface flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3">
-        <div className="flex flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-sm font-medium">
             {tender.submittedAt === null
               ? t("notSubmitted")
@@ -72,8 +74,10 @@ export async function OutcomePanel({
             {/* The name and nothing else. Quantity, unit, Quotes and money are all on
                 the working sheet above, and repeating them here would draw a second
                 Tender under the first. */}
-            <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-medium">{item.productName}</span>
+            {/* It takes the room the picker leaves and breaks where it has to: what tells
+                two Items apart is often the end of the name. */}
+            <div className="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
+              <span className="text-sm font-medium break-words">{item.productName}</span>
               {/* The day the client decided, which is what "won this month" is counted
                   on. `updated_at` is not a decision date. */}
               {item.outcomeAt === null ? null : (
@@ -123,8 +127,8 @@ export async function OutcomePanel({
  * definitions of a state coexisting on purpose is the same shape the buildspec draws
  * around Sourcing Overdue.
  */
-async function tenderVerdict(tender: Tender) {
-  const t = await getTranslations("tenders.outcome");
+function useTenderVerdict(tender: Tender) {
+  const t = useTranslations("tenders.outcome");
   const derived = tenderOutcome(tender.items);
 
   if (derived !== null) {

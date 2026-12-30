@@ -12,7 +12,7 @@ import { controlRows, expectNoSidewaysScroll, phone } from "@/test/layout";
  *
  * The language switcher is two options and had to be measured mid-press because a spinner
  * appears inside the button that was pressed (#57). This control is that row plus one, on
- * the same screen and inside the same measure — so it is the widest thing Preferences
+ * the same screen and inside the same measure — so it is the widest thing Settings
  * draws and the first row on it that would quietly wrap when a translation grows. 跟随系统
  * is four Han glyphs against English's one word, and a Han glyph is about twice the width
  * of a Latin letter, so neither locale is the worst case for the other.
@@ -63,14 +63,14 @@ describe(`choosing a theme at ${phone.width}×${phone.height}`, () => {
   );
 });
 
-/** The Preferences screen with dark being switched to, and the control that draws it. */
+/** The Settings screen with dark being switched to, and the control that draws it. */
 async function pressDark(
   locale: (typeof locales)[number][0],
   messages: Messages,
 ): Promise<HTMLElement> {
   render(
     <Screen locale={locale} messages={messages}>
-      {screens(messages)["the Preferences screen"].body}
+      {screens(messages)["Settings"].body}
     </Screen>,
   );
 

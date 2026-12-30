@@ -16,14 +16,6 @@ export function SetPasswordForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-field">
-      {state.error ? (
-        <p
-          role="alert"
-          className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
-        >
-          {t(`error.${state.error}`)}
-        </p>
-      ) : null}
 
       <div className="flex flex-col gap-label">
         <Label htmlFor="password">{t("password")}</Label>
@@ -34,7 +26,6 @@ export function SetPasswordForm() {
           autoComplete="new-password"
           minLength={8}
           required
-          className="h-11"
         />
         <p className="type-quiet">{t("requirement")}</p>
       </div>
@@ -48,13 +39,20 @@ export function SetPasswordForm() {
           autoComplete="new-password"
           minLength={8}
           required
-          className="h-11"
         />
       </div>
 
-      <Button type="submit" disabled={isPending} className="h-11 w-full">
+      <Button type="submit" size="lg" disabled={isPending} className="mt-1 w-full">
         {isPending ? t("submitting") : t("submit")}
       </Button>
+      {state.error ? (
+        <p
+          role="alert"
+          className="text-destructive"
+        >
+          {t(`error.${state.error}`)}
+        </p>
+      ) : null}
     </form>
   );
 }

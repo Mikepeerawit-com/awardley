@@ -52,7 +52,6 @@ export default async function ItemSourcingPage({
 
   const t = await getTranslations("quotes");
   const tenders = await getTranslations("tenders");
-  const nav = await getTranslations("nav");
 
   // Only an Assignee on *this Item* may enter a Quote on it (ADR-0033): they are the
   // one who actually rang the supplier, and every Quote records which of them it was.
@@ -102,23 +101,19 @@ export default async function ItemSourcingPage({
 
   return (
     <Screen
-      location={{
-        kind: "record",
-        backHref: `/tenders/${tender.id}`,
-        reference: tender.reference,
-        // Through a message, not composed here: the separator is punctuation, and
-        // Chinese wants a full-width one. A `·` written into JSX is a string no
-        // translator can reach.
-        detail: nav("itemLocation", {
-          client: tender.clientName,
-          item: item.productName,
-        }),
+      top={{
+        kind: "back",
+        href: `/tenders/${tender.id}`,
+        label: tender.reference,
+        here: item.productName,
       }}
     >
       {/* The brief the Assignee checks themselves against before typing a number, with
-          the client's own pictures inside it. The reference and the client name are not
-          repeated here — the app bar carries them (#73). */}
+          the client's own pictures inside it, and whose request it is: the top line has
+          room for the way back and the product, not for the client's name as well. */}
       <ItemBrief
+        clientName={tender.clientName}
+        reference={tender.reference}
         productName={item.productName}
         quantity={item.quantity}
         unit={item.unit}
@@ -204,7 +199,7 @@ export default async function ItemSourcingPage({
           </Measure>
 
           <Measure>
-            <section className="border-border rounded-surface border border-dashed p-4">
+            <section className="border-hairline-soft border-t pt-field">
               <NoSupplierFoundForm
                 tenderId={tender.id}
                 tenderItemId={item.id}
@@ -218,7 +213,7 @@ export default async function ItemSourcingPage({
       ) : (
         <Measure>
           <section className="flex flex-col gap-field">
-            <p className="bg-muted/60 rounded-surface px-3 py-2 text-sm">
+            <p className="text-muted-foreground">
               {t("notAssignee")}
             </p>
 

@@ -96,7 +96,6 @@ export function QuotePhotoPicker({
       <Button
         type="button"
         variant="outline"
-        className="h-11"
         disabled={disabled}
         onClick={() => camera.current?.click()}
       >
@@ -107,7 +106,6 @@ export function QuotePhotoPicker({
       <Button
         type="button"
         variant="outline"
-        className="h-11"
         disabled={disabled}
         onClick={() => library.current?.click()}
       >

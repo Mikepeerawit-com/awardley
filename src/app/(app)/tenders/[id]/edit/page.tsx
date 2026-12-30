@@ -5,7 +5,6 @@ import { getTranslations } from "next-intl/server";
 import { Screen } from "@/components/screen";
 import { Measure } from "@/components/ui/screen-body";
 import { Section } from "@/components/ui/section";
-import { ScreenHeader } from "@/components/ui/screen-header";
 import { EditTenderForm } from "@/components/tenders/edit-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
@@ -51,16 +50,14 @@ export default async function EditTenderPage({
 
   return (
     <Screen
-      location={{
-        kind: "record",
-        backHref: `/tenders/${tender.id}`,
-        reference: tender.reference,
-        detail: tender.clientName,
+      top={{
+        kind: "back",
+        href: `/tenders/${tender.id}`,
+        label: tender.reference,
+        here: t("edit"),
+        heading: true,
       }}
     >
-      <ScreenHeader eyebrow={tender.reference} heading={t("edit")}>
-        <p className="type-quiet">{t("editDescription")}</p>
-      </ScreenHeader>
 
       {/* The Owner this Tender already has, even if they have since been disabled and
           so are not in `members`: a picker that cannot show them reassigns them. */}

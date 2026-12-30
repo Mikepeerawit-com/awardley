@@ -24,7 +24,7 @@ import {
  * times since the floor was written down without anybody measuring one of them.
  *
  * **The fault is the one ADR-0019 keeps recording, in its third form.** The chrome was
- * never the problem: `AppNav`, `AppMenu`, `AppHeader`, `ThemeSwitcher` and
+ * never the problem: the frame round the page, `ThemeSwitcher` and
  * `LocaleSwitcher` each carry an explicit `min-h-11` or `size-11` *and* a suite asserting
  * it. What had no guard was the page body — the region the Assignee actually works in —
  * and there the floor was reached by remembering to write `className="h-11"` beside

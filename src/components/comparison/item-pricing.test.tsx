@@ -56,8 +56,8 @@ function renderRow(item: SheetItem) {
   );
 }
 
-const landedCostField = () => screen.getByLabelText(/cost to us \/ unit for/i);
-const sellingField = () => screen.getByLabelText(/selling \/ unit for/i);
+const landedCostField = () => screen.getByLabelText(/cost to us, each, for/i);
+const sellingField = () => screen.getByLabelText(/selling price, each, for/i);
 
 describe("pricing inline in the Item's row", () => {
   // The stubs are shared, so what one test saved must not read as another test's write.

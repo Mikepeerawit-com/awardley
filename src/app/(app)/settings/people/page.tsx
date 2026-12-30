@@ -4,10 +4,10 @@ import { getTranslations } from "next-intl/server";
 
 import { InviteForm } from "@/components/admin/invite-form";
 import { MembershipList } from "@/components/admin/membership-list";
-import { Measure } from "@/components/ui/screen-body";
-import { ScreenHeader } from "@/components/ui/screen-header";
+import { SettingsScreen } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
 import { listMemberships } from "@/lib/org/members";
+import { getOrgSettings } from "@/lib/org/org";
 
 /**
  * Who is in the org, inviting someone new, and the WeCom userid the group robot needs to
@@ -20,8 +20,8 @@ import { listMemberships } from "@/lib/org/members";
  * a second answer to the same question rather than the only one: a group left out of a
  * column is not a gate, and typing the address has to fail too.
  *
- * The frame — the app bar, the region, the measure and the sub-navigation beside it — is
- * `(app)/settings/layout.tsx`, shared with the other three.
+ * The frame — the top line with the pages of Settings, the region and the measure — is
+ * `SettingsScreen`, shared with the other three.
  */
 export default async function PeoplePage() {
   const store = await cookies();
@@ -34,25 +34,20 @@ export default async function PeoplePage() {
   // Read through `listMemberships` rather than issued here: this page cannot be called by
   // any test, so a query written in it — and the ordering rule it carries — is
   // unreviewable (#119).
-  const members = await listMemberships(store);
+  const [members, settings] = await Promise.all([
+    listMemberships(store),
+    getOrgSettings(store),
+  ]);
 
   return (
-    <>
-      <ScreenHeader heading={t("title")}>
-        <p className="type-quiet">{t("description")}</p>
-      </ScreenHeader>
-
-      <Measure>
-        <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-          <h2 className="type-subhead">{t("invite.title")}</h2>
-          <InviteForm />
-        </section>
-      </Measure>
-
-      <section className="flex flex-col gap-field">
-        <h2 className="type-subhead">{t("members")}</h2>
-        <MembershipList members={members} />
+    <SettingsScreen at="people" moneyLayer={settings.plan.moneyLayer}>
+      {/* The top line says where this is; the heading is for whoever is told rather than shown. */}
+      <h1 className="sr-only">{t("title")}</h1>
+      <MembershipList members={members} />
+      <section className="border-hairline-soft flex flex-col gap-field border-t px-4 pt-4 lg:mt-4 lg:px-12">
+        <h2 className="type-subhead">{t("invite.title")}</h2>
+        <InviteForm />
       </section>
-    </>
+    </SettingsScreen>
   );
 }

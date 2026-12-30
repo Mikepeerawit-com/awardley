@@ -33,7 +33,8 @@ export function ChooseLanguageOptions() {
           <Button
             type="submit"
             variant="outline"
-            className="h-11 w-full justify-start text-base"
+            size="lg"
+            className="w-full"
           >
             {t(`option.${locale}`)}
           </Button>

@@ -353,9 +353,24 @@ export async function signInInBrowser(
 export async function signOutInBrowser(page: Page, locale: Locale): Promise<void> {
   const t = messagesFor(locale);
 
-  await page.getByRole("button", { name: t.nav.menu }).click();
-  await page.getByRole("menuitem", { name: t.nav.signOut }).click();
+  // On a phone the way out is on Settings, which is one of the three tabs.
+  await openSettings(page, t);
+  await page.getByRole("button", { name: t.nav.signOut }).click();
   await waitVisible(page.getByRole("heading", { level: 1, name: t.login.title }));
+}
+
+/** Settings, from the bar at the bottom of a phone. */
+export async function openSettings(page: Page, t: Messages): Promise<void> {
+  await page
+    .getByRole("navigation", { name: t.nav.destinations })
+    .getByRole("link", { name: t.nav.settings })
+    .click();
+  await waitVisible(page.getByRole("heading", { level: 1, name: t.nav.settings }));
+}
+
+/** The way back in a page's top line, whatever it is back to. */
+export async function goBack(page: Page, t: Messages): Promise<void> {
+  await page.getByRole("navigation", { name: t.nav.here }).getByRole("link").click();
 }
 
 export function escapeRegex(value: string): string {

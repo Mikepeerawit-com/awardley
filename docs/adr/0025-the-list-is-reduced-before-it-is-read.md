@@ -1,5 +1,7 @@
 # The tender list is reduced before it is read, and the filter is a link
 
+> **28 December 2026.** The filter is drawn as quiet words, not pills, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), and the screen's words changed. Standing: every rule about what is filtered and how it is said.
+
 > **Amends [ADR-0007](0007-dashboard-is-an-action-board.md).** That decision's structure
 > holds entirely — the screen answers "what do I do next", there are still no metric cards,
 > Submission Missed is still pinned, and every Tender still appears in exactly one place.

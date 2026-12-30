@@ -23,8 +23,12 @@ export function WecomUseridForm({
   );
 
   return (
-    <form action={formAction} className="flex items-center gap-2">
+    <form action={formAction} className="flex w-full flex-wrap items-center gap-1.5 lg:w-auto">
       <input type="hidden" name="userId" value={userId} />
+      {/* Where there are no columns to head, the field says what it is for itself. */}
+      <span aria-hidden className="text-ink-faint w-full text-xs lg:w-auto xl:hidden">
+        {t("label")}
+      </span>
       <Input
         name="wecomUserid"
         defaultValue={value ?? ""}
@@ -32,9 +36,9 @@ export function WecomUseridForm({
         aria-label={t("label")}
         autoCapitalize="none"
         autoCorrect="off"
-        className="h-11 max-w-56"
+        className="min-w-0 flex-1 lg:w-28 lg:flex-none xl:w-36"
       />
-      <Button type="submit" variant="outline" disabled={isPending} className="h-11">
+      <Button type="submit" variant="outline" disabled={isPending}>
         {isPending ? t("saving") : t("save")}
       </Button>
       {state.status ? (

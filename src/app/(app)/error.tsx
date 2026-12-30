@@ -1,6 +1,8 @@
 "use client";
 
-import { AppHeader } from "@/components/app-header";
+import { useTranslations } from "next-intl";
+
+import { TopLine } from "@/components/frame/top-line";
 import { ScreenError } from "@/components/ui/screen-error";
 
 /**
@@ -27,9 +29,11 @@ export default function AppError({
   // The bar belongs to the page since #73, and a page that threw took its bar with it.
   // The wordmark shape is drawn here so that a reader who cannot retry still has the way
   // back to the list — which is the one thing this screen must not take away.
+  const t = useTranslations("app.error");
+
   return (
     <>
-      <AppHeader />
+      <TopLine top={{ kind: "title", title: t("title"), mark: true }} />
       <ScreenError digest={error.digest} retry={retry} />
     </>
   );

@@ -45,7 +45,7 @@ vi.mock("@/app/actions/locale", () => ({ switchLocale: async () => ({}) }));
  * The two locales, declared here rather than taken from `@/test/screens`.
  *
  * That module composes whole `(app)` screens, so importing it for one constant would pull
- * the signed-in half of the app — the app bar, its menu, the sign-out action — into a
+ * the signed-in half of the app — the frame, its menu, the sign-out action — into a
  * suite about the screens you reach *before* signing in.
  */
 const locales = [
@@ -53,8 +53,8 @@ const locales = [
   ["zh-Hans", zhHans],
 ] as const;
 
-/** `max-w-sm`, the width `AuthScreen` commits to and the number this suite is about. */
-const narrowColumn = 384;
+/** The width `AuthScreen` commits to on a computer, and the number this suite is about. */
+const narrowColumn = 320;
 
 describe("a signed-out screen", () => {
   // The layout project's viewport is the phone and every other suite in it depends on
@@ -91,10 +91,10 @@ describe("a signed-out screen", () => {
       await page.viewport(phone.width, phone.height);
       renderLogin(locale, m);
 
-      // The same cap, below it: 390px less the wrapper's `p-6` either side. This is the
-      // half that says the column is a cap rather than a fixed width — a `w-sm` would
-      // measure 384 here and push the page sideways.
-      expect(column().getBoundingClientRect().width).toBe(phone.width - 48);
+      // The same cap, below it: 390px less the wrapper's 16px either side. This is the
+      // half that says the column is a cap rather than a fixed width — a fixed width
+      // would push a narrower phone sideways.
+      expect(column().getBoundingClientRect().width).toBe(phone.width - 32);
       expectNoSidewaysScroll();
     },
   );
@@ -116,7 +116,7 @@ describe("a signed-out screen", () => {
       </NextIntlClientProvider>,
     );
 
-    expect(column().getBoundingClientRect().width).toBe(phone.width - 48);
+    expect(column().getBoundingClientRect().width).toBe(phone.width - 32);
     expectNoSidewaysScroll();
   });
 });

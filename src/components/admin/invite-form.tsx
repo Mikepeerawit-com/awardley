@@ -16,26 +16,14 @@ export function InviteForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-field">
-      {state.status ? (
-        <p
-          role="status"
-          className={
-            state.status === "sent"
-              ? "bg-muted/60 rounded-surface px-3 py-2 text-sm"
-              : "border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
-          }
-        >
-          {t(`status.${state.status}`)}
-        </p>
-      ) : null}
 
-      <div className="flex flex-col gap-field sm:flex-row sm:items-end">
-        <div className="flex flex-1 flex-col gap-label">
+      <div className="flex flex-col gap-field lg:flex-row lg:items-end lg:gap-3">
+        <div className="flex flex-col gap-label lg:w-55">
           <Label htmlFor="invite-name">{t("name")}</Label>
-          <Input id="invite-name" name="name" required className="h-11" />
+          <Input id="invite-name" name="name" required />
         </div>
 
-        <div className="flex flex-1 flex-col gap-label">
+        <div className="flex flex-col gap-label lg:w-70">
           <Label htmlFor="invite-email">{t("email")}</Label>
           <Input
             id="invite-email"
@@ -45,14 +33,25 @@ export function InviteForm() {
             autoCapitalize="none"
             autoCorrect="off"
             required
-            className="h-11"
           />
         </div>
 
-        <Button type="submit" disabled={isPending} className="h-11">
+        <Button type="submit" size="lg" disabled={isPending}>
           {isPending ? t("submitting") : t("submit")}
         </Button>
       </div>
+      {state.status ? (
+        <p
+          role="status"
+          className={
+            state.status === "sent"
+              ? "text-muted-foreground"
+              : "text-destructive"
+          }
+        >
+          {t(`status.${state.status}`)}
+        </p>
+      ) : null}
     </form>
   );
 }

@@ -25,7 +25,7 @@ import { column, phone, resolvedFaces, type ResolvedFace } from "@/test/layout";
  * 189px per quote card was wrong for four weeks and found only because #151 measured
  * again for another reason. A number nobody can re-derive is a number nobody can check.
  *
- * **What a height measured here is a fact about.** `next/font` supplies Fira Sans in the
+ * **What a height measured here is a fact about.** `next/font` supplies Inter in the
  * real app and not in this harness, so unless it is installed locally the Latin text is
  * being drawn by the CJK face behind it — the same caveat the contact sheet states, and
  * the reason ADR-0029 asserted on a computed font size rather than a width. Latin heights
@@ -111,7 +111,7 @@ describe("how long each screen is", () => {
     cleanup();
   });
 
-  // The four with no app bar above them, measured through their own wrapper. A second
+  // The four with no frame round them, measured through their own wrapper. A second
   // `it.each` rather than one list of both, because the two render differently and a
   // record entry carrying a flag saying which would be this file deciding something about
   // the screens rather than reporting on them.
@@ -361,7 +361,7 @@ asked for. A screenful is ${SCREENFUL}px, so \`2.0×\` means two phone screens o
 ${faces.map((face) => `- ${face.family} — ${face.role}`).join("\n")}
 
 Only the first family that resolves draws anything; the rest are declared and never
-consulted. \`next/font\` supplies Fira Sans in the real app and not in this harness, so
+consulted. \`next/font\` supplies Inter in the real app and not in this harness, so
 where it reads _not installed_ above, the Latin text below was drawn by the CJK face
 behind it — Latin heights are therefore indicative, and \`zh-Hans\` is the closer of the
 two to what ships.

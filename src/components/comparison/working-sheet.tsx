@@ -134,7 +134,8 @@ export function WorkingSheet({
       ? t("header.undecidedRest")
       : readiness.state === "unpriced"
         ? t("header.unpriced", { count: readiness.count })
-        : readiness.state === "ready"
+        : // Null is a plan with no price sheet on it, and there is no step to send its Owner to.
+          readiness.state === "ready" && priceSheet !== null
           ? t("header.allDecidedRest")
           : null;
 
@@ -362,14 +363,14 @@ function ItemSummary({
         {/* The three sourcing states. The difference between the last two decides
             whether it is worth waiting before bidding: an Item nobody has touched
             means different work from one somebody has already given up on. */}
-        <SourcingChips sourcing={item.sourcing} />
+        <SourcingWords sourcing={item.sourcing} />
 
         {/* One per Tender Item, so this is the same fan-out the worklist rows have, on the
             screen a multi-item Tender makes longest — see `tender-row.tsx`. */}
         <Button
           variant="ghost"
           size="sm"
-          className="h-11 px-2"
+          className="-ml-2 px-2"
           nativeButton={false}
           render={
             <Link href={`/tenders/${tenderId}/items/${item.id}/quote`} prefetch={false} />
@@ -710,7 +711,7 @@ function QuoteRow({
           className={[
             "max-md:inline-grid max-md:size-7 max-md:place-items-center max-md:rounded-full max-md:text-xs max-md:font-semibold",
             row.rank === 1
-              ? "text-signal-ink font-semibold max-md:bg-signal max-md:text-primary-foreground"
+              ? "text-signal-ink font-semibold max-md:bg-primary max-md:text-primary-foreground"
               : "max-md:bg-muted",
           ].join(" ")}
         >
@@ -804,7 +805,7 @@ function QuoteRow({
               warning belongs on the loudest thing on the card rather than tucked under
               it. A wrapping baseline row, so a long unit drops under the price instead of
               widening the column. */}
-          <span className="flex flex-wrap items-baseline justify-end gap-x-1.5 max-md:justify-start">
+          <span className="flex max-w-full flex-wrap items-baseline justify-end gap-x-1.5 max-md:justify-start">
             <span
               className="money text-xl leading-tight font-medium md:text-base lg:text-xl"
               title={isConverted ? rateTitle : undefined}
@@ -823,7 +824,7 @@ function QuoteRow({
                 supplierAmount
               )}
             </span>
-            <span className="text-muted-foreground text-xs">
+            <span className="text-muted-foreground min-w-0 text-xs break-words">
               {tq("perUnit", { unit: quote.quotedUnit })}
             </span>
             {isConverted && quote.fxRateIsStale ? (
@@ -1083,27 +1084,28 @@ function Notice({
  * sourcing record rather than stored: an Item with a Quote and an Item somebody has given
  * up on have both been answered, and only the untouched one is overdue.
  */
-function SourcingChips({ sourcing }: { sourcing: ItemSourcing }) {
+function SourcingWords({ sourcing }: { sourcing: ItemSourcing }) {
   const t = useTranslations("tenders.sourcing");
   const refusals = sourcing.noSupplierFound.length;
 
   if (sourcing.quoteCount === 0 && refusals === 0) {
     return (
-      <span className="bg-muted text-muted-foreground w-fit max-w-full rounded px-2 py-0.5 text-xs">
-        {t("notYetSourced")}
+      <span className="text-muted-foreground text-xs">
+        {/* The whole team's silence, not the reader's own as on `SourcingList`. */}
+        {t("nobodyYet")}
       </span>
     );
   }
 
   return (
-    <div className="flex flex-wrap gap-1.5">
+    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
       {sourcing.quoteCount > 0 ? (
-        <span className="bg-primary/10 text-foreground w-fit max-w-full rounded px-2 py-0.5 text-xs">
+        <span className="text-muted-foreground">
           {t("quoted", { count: sourcing.quoteCount })}
         </span>
       ) : null}
       {refusals > 0 ? (
-        <span className="text-foreground w-fit max-w-full rounded bg-flag/20 px-2 py-0.5 text-xs">
+        <span className="text-flag-ink">
           {t("noSupplierFound", { count: refusals })}
         </span>
       ) : null}

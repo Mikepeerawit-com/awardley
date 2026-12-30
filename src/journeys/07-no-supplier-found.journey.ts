@@ -20,8 +20,8 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * - `recordNoSupplierFoundAction` failing to persist the Assignee's refusal or update the
  *   Item sourcing screen to the recorded state.
  * - `isSourcingOverdue` or `notYetSourcedCount` counting only Quotes and ignoring
- *   `no_supplier_found` records, leaving `"1 of 1 items unsourced"` on the worklist row
- *   or keeping the Tender inside the `"Not yet sourced"` worklist view.
+ *   `no_supplier_found` records, leaving `"1 of 1 items need a price or “No supplier found”"` on the worklist row
+ *   or keeping the Tender inside the `"Needs a price or “No supplier found”"` worklist view.
  * - `listMyWork` failing to clear the Item from `"My work"` once No Supplier Found is
  *   recorded.
  */
@@ -42,7 +42,7 @@ afterAll(async () => {
 });
 
 describe("Journey 7: recording 'no supplier found' clears the Item from unanswered counts", () => {
-  it("clears the overdue unsourced count, the Not yet sourced view, and My work at 390×844", async () => {
+  it("clears the overdue unsourced count, the view of items that need an answer, and My work at 390×844", async () => {
     const t = messagesFor("en");
     const { daysFromNow } = relativeDates();
 
@@ -59,7 +59,7 @@ describe("Journey 7: recording 'no supplier found' clears the Item from unanswer
     const refusalNote = "Discontinued by regional distributors";
 
     // Internal quote deadline in the past, client submission deadline still ahead:
-    // the worklist marks this Tender Sourcing Overdue ("1 of 1 items unsourced").
+    // the worklist marks this Tender Sourcing Overdue ("1 of 1 items need a price or “No supplier found”").
     const tender = await world.createTender(owner, {
       clientName,
       title: "Respiratory consumables Q4",
@@ -80,15 +80,15 @@ describe("Journey 7: recording 'no supplier found' clears the Item from unanswer
         locale: "en",
       });
 
-      // Before: worklist row explicitly counts "1 of 1 items unsourced".
+      // Before: worklist row explicitly counts "1 of 1 items need a price or “No supplier found”".
       const rowBefore = page.getByRole("link", {
         name: new RegExp(escapeRegex(clientName)),
       });
 
       await waitVisible(rowBefore);
-      expect((await rowBefore.textContent()) ?? "").toContain("1 of 1 items unsourced");
+      expect((await rowBefore.textContent()) ?? "").toContain("1 of 1 items need a price or “No supplier found”");
 
-      // Before: "Not yet sourced" worklist view includes this Tender.
+      // Before: "Needs a price or “No supplier found”" worklist view includes this Tender.
       await page.getByRole("button", { name: t.tenders.filter.notYetSourced }).click();
       await waitVisible(
         page.getByRole("link", { name: new RegExp(escapeRegex(clientName)) }),
@@ -116,7 +116,7 @@ describe("Journey 7: recording 'no supplier found' clears the Item from unanswer
 
       await waitVisible(
         page.getByText(
-          `You have recorded that you could not source this: ${refusalNote}`,
+          `You found no supplier for this item: ${refusalNote}`,
         ),
       );
       await waitVisible(page.getByRole("button", { name: t.quotes.noSupplier.clear }));
@@ -134,11 +134,11 @@ describe("Journey 7: recording 'no supplier found' clears the Item from unanswer
       });
 
       await waitVisible(rowAfter);
-      expect((await rowAfter.textContent()) ?? "").not.toContain("unsourced");
+      expect((await rowAfter.textContent()) ?? "").not.toContain("need a price or “No supplier found”");
 
-      // After: "Not yet sourced" worklist view drops this Tender altogether.
+      // After: "Needs a price or “No supplier found”" worklist view drops this Tender altogether.
       await page.getByRole("button", { name: t.tenders.filter.notYetSourced }).click();
-      await waitVisible(page.getByText(/Nothing matches this filter/));
+      await waitVisible(page.getByText(/Nothing matches/));
       expect(
         await page
           .getByRole("link", { name: new RegExp(escapeRegex(clientName)) })

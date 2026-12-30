@@ -5,6 +5,7 @@ import type { Locale } from "@/i18n/config";
 
 import {
   escapeRegex,
+  goBack,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
@@ -70,10 +71,10 @@ const fixturesByLocale: Record<
     unit: "pack of 10",
     supplierA: "Pinecrest Disposables",
     supplierB: "Sunridge Healthcare",
-    landedCostPrefix: "Cost to us / unit for Disposable isolation gowns, in THB",
-    sellingLabel: "Selling / unit for Disposable isolation gowns, in THB",
-    outcomeLabel: "Outcome for Disposable isolation gowns",
-    coveragePriced: "1 of 1 item priced",
+    landedCostPrefix: "Cost to us, each, for Disposable isolation gowns, in THB",
+    sellingLabel: "Selling price, each, for Disposable isolation gowns, in THB",
+    outcomeLabel: "Client's answer for Disposable isolation gowns",
+    coveragePriced: "1 of 1 item with a selling price",
   },
   "zh-Hans": {
     orgName: "椴木健康伙伴",
@@ -86,10 +87,10 @@ const fixturesByLocale: Record<
     unit: "10 件/包",
     supplierA: "松岭医材",
     supplierB: "朝阳医疗",
-    landedCostPrefix: "到岸成本 / 单位 — 一次性隔离衣（THB）",
-    sellingLabel: "售价 / 单位 — 一次性隔离衣（THB）",
-    outcomeLabel: "一次性隔离衣 的结果",
-    coveragePriced: "共 1 个产品项，已定价 1 个",
+    landedCostPrefix: "一次性隔离衣 的到岸成本，每单位（THB）",
+    sellingLabel: "一次性隔离衣 的售价，每单位（THB）",
+    outcomeLabel: "客户对 一次性隔离衣 的答复",
+    coveragePriced: "共 1 个产品项，1 个有售价",
   },
 };
 
@@ -293,7 +294,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await waitVisible(page.getByText(t.tenders.outcome.explain.won));
 
         // Return to the worklist: a fully won Tender leaves the open list.
-        await page.getByRole("button", { name: t.nav.back }).click();
+        await goBack(page, t);
         await waitVisible(
           page.getByRole("heading", { level: 1, name: t.tenders.title }),
         );

@@ -1,7 +1,6 @@
 import { useTranslations } from "next-intl";
 
 import { ScreenBody } from "@/components/ui/screen-body";
-import { ScreenHeader } from "@/components/ui/screen-header";
 
 /**
  * What a screen behind the login looks like while it is still being fetched.
@@ -13,75 +12,30 @@ import { ScreenHeader } from "@/components/ui/screen-header";
  * #48 hand-check reported: *"maybe something should show when there's a loading state, so
  * the user can know that the web is still working"*.
  *
- * It draws a `ScreenHeader` rather than a shape of its own. Every screen in `(app)` opens
- * with one, so borrowing it is what keeps the fallback and the screen it stands in for
- * from disagreeing about where the page starts — and it is the seam that makes this
- * measurable at 390×844 (`screen-skeleton.layout.test.tsx`), since a fallback is a screen
- * a phone user really sees and ADR-0009's bar applies to it like any other.
+ * **Bars where rows will be, and no box round them.** A page behind the login is a list or a
+ * form standing straight on the panel, so that is the shape to hold open. Nobody knows which
+ * page is coming: `loading.tsx` is one file above every route under `(app)`.
  *
- * **The bars in the header carry fixed widths, not fractions.** `ScreenHeader`'s text
- * column is a shrink-to-fit flex item, so its width comes from its content — and a
- * percentage width asks for a share of a number that is being derived from it. One such
- * bar among fixed-width siblings resolves fine, against the width those siblings set; a
- * header whose bars are *all* fractions has nothing to resolve against and collapses to
- * an empty column, which is measured in `screen-skeleton.layout.test.tsx`. Below the
- * header the bars sit in blocks whose width is already settled, and there `w-full` is
- * safe.
- *
- * The app bar is deliberately absent *from here*, but not from the fallback. Since #73 the
- * bar states where the reader is, so it belongs to the page rather than the layout — and a
- * page being replaced by this takes its bar with it. `(app)/loading.tsx` draws one itself
- * above this, which is where the reasoning for the shape it draws lives.
- *
- * That is also why this composes {@link ScreenBody} rather than `Screen`: `Screen` draws
- * the bar, and a fallback that used it would put a second one under `loading.tsx`'s. The
- * wrapper below it is the same wrapper every page gets — and since ADR-0022 that is the
- * same *region* every page gets, so the skeleton no longer widens into the page it stood
- * in for. Until #131 it did: the tender list and the Tender detail were composed at 1280
- * while this stayed at 768, and a monitor watched the column jump when the fetch landed.
- *
- * **What is left of that is the measure**, and it is a much smaller version of the same
- * trade. This draws at the app's default, and the three Org Admin screens are tighter — so
- * on those three the header's grey lines are a little wider than the words that replace
- * them. It cannot be fixed here: `loading.tsx` is one file above every route under `(app)`
- * and cannot see which page is coming, which is the same fact that makes it draw the
- * wordmark rather than a record. A per-route fallback is four files to hold in step for a
- * few hundred milliseconds of grey boxes.
+ * The top line is absent *from here* but not from the fallback: it says where the reader is,
+ * so a page being replaced takes its own with it, and `(app)/loading.tsx` draws one above
+ * this. That is why this composes {@link ScreenBody} rather than `Screen`.
  */
 export function ScreenSkeleton() {
   const t = useTranslations("app");
 
   return (
-    <ScreenBody>
+    <ScreenBody standIn>
       {/* The only thing here with anything to say. Everything below is shape. */}
       <p role="status" className="sr-only">
         {t("loading")}
       </p>
 
       <div aria-hidden className="contents">
-        {/* The heading bar stands where the display tier's line box will be, which is
-            ~34.5px in `en` and ~35.1px in `zh-Hans` (#153). It was `h-7` for the 24px
-            `text-2xl` this replaced, and a fallback seven pixels shorter than the heading
-            it stands in for is the column jumping when the fetch lands — the exact
-            disagreement this component's own note says it exists to prevent. `h-9` is the
-            one step that brackets both scripts; a `1lh` would say it exactly and is not a
-            unit WeCom's Android webview can be assumed to know (ADR-0024). */}
-        <ScreenHeader
-          heading={<Bar className="h-9 w-48" />}
-          actions={<Bar className="h-11 w-24" />}
-        >
-          <Bar className="h-4 w-40" />
-          <Bar className="h-4 w-32" />
-        </ScreenHeader>
-
-        <div className="flex flex-col gap-field">
-          {[0, 1, 2].map((row) => (
-            <div
-              key={row}
-              className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4"
-            >
-              <Bar className="h-4 w-full" />
-              <Bar className="h-4 w-1/2" />
+        <div className="divide-hairline-soft flex flex-col divide-y">
+          {[0, 1, 2, 3, 4].map((row) => (
+            <div key={row} className="flex flex-col gap-2 py-4 lg:py-3">
+              <Bar className="h-4 w-2/3" />
+              <Bar className="h-3 w-1/3" />
             </div>
           ))}
         </div>
@@ -100,6 +54,6 @@ export function ScreenSkeleton() {
  * be a second place to state a rule that is already stated, and the one place a reader
  * would look to change it would be the wrong one.
  */
-function Bar({ className }: { className: string }) {
+export function Bar({ className }: { className: string }) {
   return <span className={`bg-muted block animate-pulse rounded ${className}`} />;
 }

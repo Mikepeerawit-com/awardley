@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState } from "react";
-import { UserMinus, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { setMembershipDisabledAction, type MembershipState } from "@/app/actions/admin";
@@ -48,15 +47,9 @@ export function MembershipControls({
       <input type="hidden" name="intent" value={readmitting ? "readmit" : "disable"} />
       <Button
         type="submit"
-        variant="outline"
+        variant="ghost"
         disabled={isPending}
-        className="h-11"
       >
-        {readmitting ? (
-          <UserPlus className="size-4" aria-hidden />
-        ) : (
-          <UserMinus className="size-4" aria-hidden />
-        )}
         {readmitting
           ? isPending
             ? t("restoring")

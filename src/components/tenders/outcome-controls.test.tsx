@@ -57,7 +57,7 @@ function renderPicker(outcome: Outcome) {
   return render(picked(outcome));
 }
 
-const picker = () => screen.getByLabelText(/outcome for nitrile gloves/i);
+const picker = () => screen.getByLabelText(/client's answer for nitrile gloves/i);
 
 /** The FormData of the last call, as plain fields. */
 function lastPost(action: typeof posted.outcome): Record<string, string> {
@@ -135,7 +135,7 @@ describe("the Outcome picker", () => {
       </NextIntlClientProvider>,
     );
 
-    await user.click(screen.getByRole("button", { name: /record the bid as sent/i }));
+    await user.click(screen.getByRole("button", { name: messages.tenders.outcome.record }));
 
     await waitFor(() => expect(posted.submission).toHaveBeenCalledTimes(1));
     // No instant in the payload: `submitted_at` is stamped at the request boundary, so a

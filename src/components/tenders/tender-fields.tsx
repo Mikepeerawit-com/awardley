@@ -40,7 +40,6 @@ export function TenderFieldInputs({
             name="clientName"
             defaultValue={defaults.clientName}
             required
-            className="h-11"
           />
         </div>
 
@@ -51,7 +50,6 @@ export function TenderFieldInputs({
             name="title"
             defaultValue={defaults.title}
             required
-            className="h-11"
           />
         </div>
       </div>
@@ -65,14 +63,13 @@ export function TenderFieldInputs({
             type="date"
             defaultValue={defaults.dateReceived}
             required
-            className="h-11"
           />
         </div>
 
         {fixedOwner ? (
           <dl className="flex min-w-0 flex-col gap-label">
             <dt className="text-sm leading-none font-medium">{t("owner")}</dt>
-            <dd className="min-h-11 py-2.5 break-words">{named(fixedOwner)}</dd>
+            <dd className="min-h-11 lg:min-h-8 py-2.5 break-words">{named(fixedOwner)}</dd>
           </dl>
         ) : (
           <div className="flex flex-col gap-label">
@@ -82,7 +79,6 @@ export function TenderFieldInputs({
               name="ownerUserId"
               defaultValue={defaults.ownerUserId}
               required
-              className="h-11"
             >
               {members.map((member) => (
                 <option key={member.id} value={member.id}>
@@ -103,7 +99,6 @@ export function TenderFieldInputs({
             type="date"
             defaultValue={defaults.internalQuoteDeadline}
             required
-            className="h-11"
           />
           <p className="type-quiet">{t("internalQuoteHint")}</p>
         </div>
@@ -118,7 +113,6 @@ export function TenderFieldInputs({
             type="date"
             defaultValue={defaults.clientSubmissionDeadline}
             required
-            className="h-11"
           />
           <p className="type-quiet">{t("clientSubmissionHint")}</p>
         </div>
@@ -131,7 +125,7 @@ export function TenderFieldInputs({
           name="expectedDecisionDate"
           type="date"
           defaultValue={defaults.expectedDecisionDate}
-          className="h-11 sm:max-w-64"
+          className="sm:max-w-64"
         />
         <p className="type-quiet">{t("expectedDecisionHint")}</p>
       </div>

@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
+import { Scroller } from "@/components/frame/scroller";
+
 /**
  * How wide the **measure** is on this screen — the narrower column that form fields and
  * prose sit in, inside the region.
@@ -20,63 +22,54 @@ import type { CSSProperties, ReactNode } from "react";
 export type MeasureWidth = "48rem" | "42rem";
 
 /**
- * The wrapper a screen's body is drawn inside: a padded full-height box, and **the
- * region** within it — one column, at the desk's width, on every screen behind the login.
+ * What is under a page's own top line: a padded box, and **the region** within it, one
+ * column on every page behind the login.
  *
- * Split out from `Screen` rather than living inside it, because two screens draw this
- * wrapper *without* the app bar above it — `ScreenSkeleton` and `ScreenError`, which
- * stand in for a page and so have their bar drawn by `(app)/loading.tsx` and
- * `(app)/error.tsx` instead (#73). `ScreenError` is also a Client Component, and `Screen`
- * reaches for the session, so it could not import from there at all.
+ * Split out from `Screen` because `ScreenSkeleton` and `ScreenError` stand in for a page and
+ * have their top line drawn by `(app)/loading.tsx` and `(app)/error.tsx`.
  *
- * **The width is no longer the seam; the measure is** (ADR-0022, #131). Until this ticket
- * each screen committed to its own cap and handed it in as a prop, and the page's left
- * edge therefore moved when the reader changed screen. The region is now the same number
- * everywhere and is stated here alone. What a screen still varies is how wide a line of
- * its prose and its fields are allowed to be, and that is `measure` — declared once here
- * and inherited by every {@link Measure} on the screen, so that one screen cannot end up
- * with two answers.
+ * **The width is not the seam, the measure is** (ADR-0022): the region is the same on every
+ * page and is stated here alone, and what a page varies is how wide its prose and its fields
+ * may be.
  *
- * **The same region reaches the bar**, which is what makes the two agree about where the
- * page's edge is. `AppHeader` caps its own inner column at the same `max-w-7xl` and the
- * `p-6` below is the padding that bar matches — change one and the other has to move with
- * it, which is why `screens.layout.test.tsx` measures the two columns against each other
- * rather than trusting that they were kept in step.
+ * **On a computer this is what scrolls** (ADR-0045). The side menu and the top line stay
+ * where they are and the page moves inside its panel. The text begins 48px in from the
+ * panel's edge, which is the column every page's words stand on.
  *
- * **The cap and the padding are on different elements**, and that is not incidental: a
- * `max-w-*` sizes the border box, so a column carrying its own padding would be capped
- * *including* it and would land exactly one padding inside the other (ADR-0021's #97
- * amendment). The outer `div` carried an inert `gap-8` for as long as this wrapper has
- * existed — it has one child — and it went with #154, which is also where its `pb`
- * stopped matching the other three sides: **the bottom of the page is a landmark
- * distance**, and 24px of it was the last thing on a screen sitting closer to the bottom
- * bar than two fields of one form sit to each other.
+ * **`flush` is a page made of rows** (ADR-0045): its lines and its bands run from one edge of
+ * the panel to the other, so the page has no padding and each part holds its words on that
+ * same column itself.
  *
- * **The rhythm between the region's children is `gap-landmark`, and no screen sets its
- * own any more** (#154). Every one of those children is a landmark in the accessibility
- * tree — the screen's `header`, the jump `nav`, each `Section` — so 40px is the distance
- * the spacing scale reserves for the boundary a reader is most likely to be looking for.
- * It used to be `gap-8` with a `gap-6` a single screen handed in, which is the fault that
- * ticket was raised about arriving one layer up: a scale whose steps mean nothing invites
- * every call site to pick its own, and one page choosing its own region rhythm is exactly
- * that. `ScreenGap` and the prop that carried it are gone.
+ * **The rhythm between the region's children is `gap-landmark`, and no page sets its own**
+ * (#154): every one of them is a landmark in the accessibility tree. The bottom of the page
+ * is a landmark distance too.
  */
 export function ScreenBody({
   measure = "48rem",
+  standIn = false,
+  flush = false,
   children,
 }: {
   measure?: MeasureWidth;
+  /** Drawn in place of a page that has not arrived, so it has no place of its own to keep. */
+  standIn?: boolean;
+  flush?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-1 flex-col p-6 pb-landmark">
+    <Scroller
+      keeps={!standIn}
+      className={`flex flex-1 flex-col pb-landmark lg:min-h-0 lg:overflow-auto ${
+        flush ? "" : "p-4 lg:px-12 lg:pt-5"
+      }`}
+    >
       <main
         style={{ "--measure": measure } as CSSProperties}
-        className="mx-auto flex w-full max-w-7xl flex-col gap-landmark"
+        className={`flex w-full flex-col ${flush ? "" : "max-w-7xl gap-landmark"}`}
       >
         {children}
       </main>
-    </div>
+    </Scroller>
   );
 }
 

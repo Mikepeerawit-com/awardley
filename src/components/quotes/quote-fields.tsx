@@ -67,7 +67,6 @@ export function QuoteFieldInputs({
             name="supplierName"
             defaultValue={fields.supplierName}
             autoComplete="off"
-            className="h-11"
           />
         </Field>
 
@@ -77,7 +76,6 @@ export function QuoteFieldInputs({
             name="quotedAt"
             type="date"
             defaultValue={fields.quotedAt}
-            className="h-11"
           />
         </Field>
       </div>
@@ -94,7 +92,6 @@ export function QuoteFieldInputs({
             min="0"
             step="any"
             defaultValue={fields.unitPrice}
-            className="h-11"
           />
         </Field>
 
@@ -105,7 +102,6 @@ export function QuoteFieldInputs({
             id="quotedUnit"
             name="quotedUnit"
             defaultValue={fields.quotedUnit}
-            className="h-11"
           />
         </Field>
       </div>
@@ -124,7 +120,7 @@ export function QuoteFieldInputs({
           {matchTypes.map((option) => (
             <label
               key={option}
-              className="border-input has-checked:border-ring has-checked:bg-muted focus-within:ring-ring flex h-11 cursor-pointer items-center gap-2 rounded-control border px-3 text-sm focus-within:ring-3"
+              className="border-input has-checked:border-ring has-checked:bg-muted focus-within:outline-ring flex h-11 lg:h-8 cursor-pointer items-center gap-2 rounded-control border px-3 text-sm focus-within:outline-2"
             >
               <input
                 type="radio"
@@ -150,7 +146,6 @@ export function QuoteFieldInputs({
             name="alternativeProductName"
             required
             defaultValue={fields.alternativeProductName}
-            className="h-11"
           />
         </Field>
       ) : null}
@@ -165,7 +160,6 @@ export function QuoteFieldInputs({
             min="0"
             step="1"
             defaultValue={fields.leadTimeDays}
-            className="h-11"
           />
         </Field>
 

@@ -52,7 +52,7 @@ describe("the step", () => {
 
     expect(button.getAttribute("aria-expanded")).toBe("true");
     await userEvent.click(button);
-    expect(screen.queryByText("15 of 18 items have a price")).toBeNull();
+    expect(screen.queryByText("15 of 18 items have a selling price")).toBeNull();
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
   });
 
@@ -72,8 +72,8 @@ describe("the step", () => {
   it("says how many Items have a price, and what becomes of the rest", async () => {
     await opened({ leftOut: 2 });
 
-    screen.getByText("15 of 18 items have a price");
-    screen.getByText(/^3 items stay on the sheet with no price/);
+    screen.getByText("15 of 18 items have a selling price");
+    screen.getByText(/^3 items stay on the sheet with no selling price/);
     screen.getByText(/^2 items are left out/);
   });
 
@@ -85,8 +85,8 @@ describe("the step", () => {
       alternatives: [{ productName: "Gloves M", offeredInstead: "Gloves M (Latex-free)" }],
     });
 
-    screen.getByText("1 of 2 items has a price");
-    screen.getByText(/^1 item stays on the sheet with no price/);
+    screen.getByText("1 of 2 items has a selling price");
+    screen.getByText(/^1 item stays on the sheet with no selling price/);
     screen.getByText(/^1 item is left out/);
     screen.getByText(/^1 item is an alternative/);
   });
@@ -115,7 +115,7 @@ describe("the step", () => {
 
 describe("empty and single-item states", () => {
   it.each([
-    ["en", "No item has a price yet. The totals will be 0.", /^2 items stay on the sheet with no price/, "Offered instead: Paper cap"],
+    ["en", "No item has a selling price yet. The totals will be 0.", /^2 items stay on the sheet with no selling price/, "Offered instead: Paper cap"],
     ["zh-Hans", "还没有产品项有售价，合计为 0。", /^2 个产品项没有售价：保留在表中/, "提供的替代品：Paper cap"],
   ] as const)("still offers the sheet when no Item has a price, and says so in %s", async (locale, none, blank, instead) => {
     await opened(
@@ -143,7 +143,7 @@ describe("empty and single-item states", () => {
   it("shows its own sentence when every Item is marked No bid or Cancelled", async () => {
     await opened({ priced: 0, total: 0, leftOut: 4 });
 
-    screen.getByText("Every item on this tender is not bid or cancelled. Nothing goes on the sheet.");
+    screen.getByText("Every item is either not offered or cancelled. There is nothing to put on a price sheet.");
     expect(screen.queryByText(/0 of 0/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
     screen.getByRole("button", { name: "Close" });
@@ -152,7 +152,7 @@ describe("empty and single-item states", () => {
   it("shows its own sentence when every Item is marked No bid or Cancelled in Chinese", async () => {
     await opened({ priced: 0, total: 0, leftOut: 4 }, "zh-Hans");
 
-    screen.getByText("本招标的所有产品项均未投标或已取消，表中没有可列内容。");
+    screen.getByText("所有产品项不是未报价，就是已被客户取消，没有可以放进价格表的内容。");
     expect(screen.queryByRole("button", { name: "下载" })).toBeNull();
     screen.getByRole("button", { name: "关闭" });
   });
@@ -160,7 +160,7 @@ describe("empty and single-item states", () => {
   it("shows its own sentence when there is exactly one Item", async () => {
     await opened({ priced: 1, total: 1 });
 
-    screen.getByText("1 item has a price");
+    screen.getByText("1 item has a selling price");
     expect(screen.queryByText(/1 of 1/)).toBeNull();
     expect(download().getAttribute("type")).toBe("submit");
   });

@@ -20,7 +20,7 @@ import { JourneyWorld } from "./fixtures";
  *   dropping the typed email on refusal.
  * - `signInAction` failing to authenticate with the right password or failing to set the
  *   session cookies.
- * - `AppMenu` / `signOutAction` failing to clear the session cookies or redirect to
+ * - `AccountSettings` / `signOutAction` failing to clear the session cookies or redirect to
  *   `/login`.
  * - `proxy.ts` or `(app)/layout.tsx` letting a signed-out browser read `/tenders`,
  *   `/my-work`, `/settings`, or `/tenders/new` without redirecting to `/login`.
@@ -85,7 +85,7 @@ describe("Journey 6: wrong password, right password, sign out, protected pages a
       const protectedScreens = [
         { path: "/tenders", heading: t.tenders.title },
         { path: "/my-work", heading: t.myWork.title },
-        { path: "/settings", heading: t.preferences.title },
+        { path: "/settings", heading: t.nav.settings },
         { path: "/tenders/new", heading: t.tenders.record },
       ];
 

@@ -120,12 +120,11 @@ function RecordForm({
           id={`nsf-note-${tenderItemId}`}
           name="note"
           placeholder={t("notePlaceholder")}
-          className="h-11"
         />
       </div>
 
       <div>
-        <Button type="submit" variant="outline" disabled={isPending} className="h-11">
+        <Button type="submit" variant="outline" disabled={isPending}>
           {isPending ? t("recording") : t("record")}
         </Button>
       </div>
@@ -165,7 +164,7 @@ function ClearForm({
       <QuoteProblemNotice error={state.error} reportingCurrency={reportingCurrency} />
 
       <div>
-        <Button type="submit" variant="ghost" disabled={isPending} className="h-11">
+        <Button type="submit" variant="ghost" disabled={isPending}>
           {isPending ? t("clearing") : t("clear")}
         </Button>
       </div>

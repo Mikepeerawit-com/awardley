@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 /**
@@ -12,7 +15,7 @@ import { useTranslations } from "next-intl";
  * **The links are the section headings, not a second set of names for them.** Each entry
  * carries the message key its {@link Section} draws, so a part of the screen cannot end
  * up called one thing on the bar and another on the heading it leads to — the failure
- * `app-nav.tsx` sets out at length for the app's two destinations, and the thing
+ * one list of names exists to prevent, and the thing
  * `CONTEXT.md` exists to prevent. Renaming a section renames its link, with nothing here
  * to keep in step.
  *
@@ -30,26 +33,22 @@ import { useTranslations } from "next-intl";
  * counted, the Owner's 4786px screen has two or three and gets a bar, and the Assignee's
  * 1932px screen has one and does not.
  *
- * **`sticky top-0` and not `fixed`**, for the reason `BottomNav` gives: sticky keeps its
- * own slot in the document, so nothing below has to reserve room for it. It costs the
- * reader nothing that was not already gone — {@link AppHeader} does not stick, so by the
- * time this is holding the top of the viewport the bar it is covering has scrolled away.
+ * **`sticky` and not `fixed`**: sticky keeps its own slot in the document, so nothing below
+ * has to reserve room for it. On a phone it stops under the page's own top line, which
+ * stays too; on a computer that line is outside the box that scrolls, so it stops at the
+ * box's edge: `-top-5` takes back the box's own `pt-5`, which `sticky` counts from.
  *
- * **It stays inside the region rather than bleeding to the window's edge** (ADR-0022).
- * The full-bleed version of this bar is one `-mx-6` away and was written and taken out
- * again: `ScreenBody` puts the region's padding on the parent, so pulling back by it
- * makes this element wider than the one containing it — which is exactly what
- * `overflowing` in `@/test/layout` is watching for, and the same trade `app-header.tsx`
- * refused for the sake of eight pixels of ghost-button inset. So it is drawn as a bar
- * that floats *in* the column rather than a strip behind it, which is a shape that owes
- * the guard nothing.
+ * **It stays inside the region rather than bleeding to the panel's edge** (ADR-0022),
+ * which is what keeps it no wider than the element containing it.
  *
  * **`flex-wrap`, so that the one-row guard can fail.** A bar that cannot wrap holds
  * itself on one line whatever it is given and pushes the page sideways instead, which is
  * a different fault caught by a different assertion. Allowed to wrap, a set that has
- * outgrown 390px gets taller — which is what `screens.layout.test.tsx` measures. Five
- * links fit today in both scripts; that is the claim being pinned, not a shape being
- * permitted.
+ * outgrown 390px gets taller — which is what `screens.layout.test.tsx` measures.
+ *
+ * **It says how tall it is**, as `--links-height`, and each {@link Section} keeps that much
+ * free above its heading. An Owner's four links are one row, two or three by the width and
+ * the language, so any height written down here would hide a heading somewhere.
  *
  * **A plain `<a>`, deliberately.** These are same-document fragments and `next/link`
  * would route them, which on a dynamic screen means a server round trip to arrive at a
@@ -64,6 +63,25 @@ import { useTranslations } from "next-intl";
  */
 export function TenderSections({ sections }: { sections: TenderSectionLink[] }) {
   const t = useTranslations();
+  const bar = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const page = document.documentElement.style;
+    const element = bar.current;
+
+    if (element === null) return;
+
+    const watch = new ResizeObserver(() =>
+      page.setProperty("--links-height", `${element.offsetHeight}px`),
+    );
+
+    watch.observe(element);
+
+    return () => {
+      watch.disconnect();
+      page.removeProperty("--links-height");
+    };
+  }, []);
 
   // One link is not a way around a screen, it is a label for the only place you can be.
   // Two is the point at which jumping beats scrolling.
@@ -71,14 +89,15 @@ export function TenderSections({ sections }: { sections: TenderSectionLink[] }) 
 
   return (
     <nav
+      ref={bar}
       aria-label={t("tenders.sections.jump")}
-      className="bg-card/95 supports-[backdrop-filter]:bg-card/80 shadow-raised sticky top-2 z-30 flex min-w-0 flex-wrap items-center gap-1 rounded-surface border px-1.5 py-1 shadow-sm backdrop-blur"
+      className="bg-background border-hairline-soft top-top sticky z-20 flex min-w-0 flex-wrap items-center border-b py-1 lg:-top-5 lg:gap-1"
     >
       {sections.map((section) => (
         <a
           key={section.id}
           href={`#${section.id}`}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex min-h-11 min-w-11 items-center justify-center rounded-control px-2.5 text-[13px] font-medium break-words transition-colors"
+          className="text-muted-foreground hover:bg-hover hover:text-foreground inline-flex min-h-11 lg:min-h-8 min-w-11 lg:min-w-8 items-center justify-center rounded-control px-1.5 text-xs font-medium first:-ml-1.5 lg:px-2 lg:first:-ml-2 break-words transition-colors"
         >
           {t(section.label)}
         </a>

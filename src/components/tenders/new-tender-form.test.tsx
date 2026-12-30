@@ -120,9 +120,9 @@ describe("recording a Tender from a list", () => {
   it("posts the lines, the client, the date and everything it filled in", async () => {
     const user = await pasteNew(clean);
 
-    expect(button("Record tender").disabled).toBe(true);
+    expect(button("Save client request").disabled).toBe(true);
     fillIn();
-    await user.click(button("Record tender"));
+    await user.click(button("Save client request"));
 
     expect(posted(create)).toMatchObject({
       clientName: "Example Clinic",
@@ -150,7 +150,7 @@ describe("recording a Tender from a list", () => {
 
     expect(mark?.querySelector("svg")).not.toBeNull();
     expect(screen.getByText("Fix or remove the marked lines first.")).toBeDefined();
-    expect(button("Record tender").disabled).toBe(true);
+    expect(button("Save client request").disabled).toBe(true);
 
     // The line keeps its place and its cursor through the keystroke that fixes it.
     const quantity = field("Quantity");
@@ -160,7 +160,7 @@ describe("recording a Tender from a list", () => {
     expect(document.activeElement).toBe(quantity);
     expect(screen.getByText("All lines are ready.")).toBeDefined();
 
-    await user.click(button("Record tender"));
+    await user.click(button("Save client request"));
     expect(posted(create).itemList.map((line) => line.quantity)).toEqual(["300", "40"]);
   });
 
@@ -168,8 +168,8 @@ describe("recording a Tender from a list", () => {
     const user = await pasteNew(marked);
 
     fillIn();
-    await user.click(button("Remove"));
-    await user.click(button("Record tender"));
+    await user.click(button("Remove item"));
+    await user.click(button("Save client request"));
 
     expect(posted(create).itemList.map((line) => line.productName)).toEqual(["Shoe cover"]);
   });
@@ -193,9 +193,9 @@ describe("recording a Tender from a list", () => {
     fillIn("2026-08-30");
     expect(field(internal).value).toBe("2026-08-20");
 
-    await user.clear(field("Title"));
+    await user.clear(field("What for"));
     await user.tab();
-    expect(field("Title").value).toBe("Shoe cover (2 items)");
+    expect(field("What for").value).toBe("Shoe cover (2 items)");
   });
 
   it.each([
@@ -208,14 +208,14 @@ describe("recording a Tender from a list", () => {
     fillIn();
     await user.type(field("Quantity"), "40");
     fireEvent.change(field("Notes"), { target: { value: "By courier" } });
-    await user.click(button("Record tender"));
+    await user.click(button("Save client request"));
     await screen.findByRole("alert");
 
     expect(field("Client").value).toBe("Example Clinic");
     expect(field("Notes").value).toBe("By courier");
     expect(field("Quantity").value).toBe("40");
     expect(screen.getByText("2 items found")).toBeDefined();
-    expect(button("Record tender").disabled).toBe(false);
+    expect(button("Save client request").disabled).toBe(false);
   });
 
   it.each([
@@ -226,7 +226,7 @@ describe("recording a Tender from a list", () => {
     const user = await pasteNew(clean);
 
     fillIn();
-    await user.click(button("Record tender"));
+    await user.click(button("Save client request"));
 
     expect((await screen.findByRole("alert")).textContent).toBe(messages.tenders.error[said]);
   });
@@ -234,11 +234,11 @@ describe("recording a Tender from a list", () => {
   it("opens More when the refusal is about something in it", async () => {
     create.mockResolvedValue({ error: "deadlines_out_of_order" });
     const user = await pasteNew(clean);
-    const more = field("Title").closest("details")!;
+    const more = field("What for").closest("details")!;
 
     fillIn();
     expect(more.open).toBe(false);
-    await user.click(button("Record tender"));
+    await user.click(button("Save client request"));
     await waitFor(() => expect(more.open).toBe(true));
   });
 
@@ -262,7 +262,7 @@ describe("recording a Tender from a list", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(10);
 
     fillIn();
-    await user.click(button("Record tender"));
+    await user.click(button("Save client request"));
     expect(posted(create).itemList).toHaveLength(40);
 
     await user.click(button("Show all 40"));
@@ -281,7 +281,7 @@ describe("rows that were not read", () => {
     expect(screen.queryByText(/left out/)).toBeNull();
 
     fillIn();
-    await user.click(button("Record tender"));
+    await user.click(button("Save client request"));
     expect(posted(create).itemList).toHaveLength(1);
   });
 
@@ -289,7 +289,7 @@ describe("rows that were not read", () => {
     const user = await pasteNew([...numbered, "Also 20 boxes of alcohol wipes"].join("\n"));
 
     await user.click(button(/Shoe cover/));
-    await user.click(button("Remove"));
+    await user.click(button("Remove item"));
 
     expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
     expect(screen.getByText("Also 20 boxes of alcohol wipes")).toBeDefined();
@@ -300,7 +300,7 @@ describe("rows that were not read", () => {
 
     expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
     expect(screen.getByText("Also 8 masks")).toBeDefined();
-    expect(button("Record tender").disabled).toBe(true);
+    expect(button("Save client request").disabled).toBe(true);
 
     await user.click(button("Change the list"));
     await user.click(button("Back to the items"));
@@ -408,7 +408,7 @@ describe("adding a list to a Tender that exists", () => {
     drawAdd(["sh-1"]);
     await paste(clean);
 
-    expect(screen.getByText("Code already on this tender")).toBeDefined();
+    expect(screen.getByText("Code already in this client request")).toBeDefined();
     expect(button("Add 2 items").disabled).toBe(true);
   });
 
@@ -421,14 +421,14 @@ describe("adding a list to a Tender that exists", () => {
 
     const line = await screen.findByRole("button", { name: /Surgical cap/ });
 
-    expect(within(line).getByText("Code already on this tender")).toBeDefined();
+    expect(within(line).getByText("Code already in this client request")).toBeDefined();
     expect(screen.getByText("2 items found")).toBeDefined();
     expect(button("Add 2 items").disabled).toBe(true);
   });
 
   it.each([
-    ["en", messages, "Connection lost. Reload the page and check this tender's items before adding them again."],
-    ["zh-Hans", zhHans, "连接中断。请先刷新页面，查看该招标的产品项，再重新添加。"],
+    ["en", messages, "Connection lost. Reload the page and check the items of this client request before adding them again."],
+    ["zh-Hans", zhHans, "连接中断。请先刷新页面，查看该客户询价的产品项，再重新添加。"],
   ])("sends the reader to this Tender's items when no answer came, in %s", async (locale, words, said) => {
     add.mockRejectedValue(new TypeError("Failed to fetch"));
     render(
@@ -467,11 +467,11 @@ describe("a list that comes to nothing", () => {
     const user = await pasteNew("Item\tQty\tUnit\nGauze pad\t20\tbox");
 
     await user.click(button(/Gauze pad/));
-    await user.click(button("Remove"));
+    await user.click(button("Remove item"));
 
     expect(screen.getByText(messages.tenders.list.empty)).toBeDefined();
     expect(screen.getByText(messages.tenders.list.waiting.empty)).toBeDefined();
-    expect(button("Record tender").disabled).toBe(true);
+    expect(button("Save client request").disabled).toBe(true);
 
     await user.click(button(messages.tenders.list.change));
     expect(box()).toBeDefined();
@@ -482,7 +482,7 @@ describe("a list that comes to nothing", () => {
     const user = await pasteNew("Item\tQty\tUnit\nApron\t\tbox\nSwab\t\tpack\nBandage\t\troll");
     const removeLine = (at: number) =>
       user.click(
-        within(screen.getAllByRole("listitem")[at]).getByRole("button", { name: "Remove" }),
+        within(screen.getAllByRole("listitem")[at]).getByRole("button", { name: "Remove item" }),
       );
 
     await removeLine(0);

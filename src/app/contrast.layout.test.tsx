@@ -1,11 +1,12 @@
 import { render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
 import {
   alphaOf,
   backgrounds,
   contrast,
+  filtered,
   flatten,
   groundUnder,
   luminance,
@@ -42,7 +43,7 @@ import {
  *
  * **Both widths, because a hidden element is not measured.** The walk skips anything with
  * no box, which is how it avoids reporting on a `md:` control that the phone never draws
- * — and would be how the desk's app bar and the dense working sheet went unchecked
+ * — and would be how the desk's side menu and the dense working sheet went unchecked
  * forever if this stood only at 390px.
  */
 
@@ -72,6 +73,40 @@ const controlBoundary = 3;
 
 /** Both widths every screen is read at: the phone in the webview, and the Owner's desk. */
 const widths = [phone, desk];
+
+/**
+ * **And with a pointer on it.** A colour that is only drawn under a pointer is one nobody
+ * sees in a screenshot, so every `:hover` rule of the stylesheet is also given the name
+ * below, and the whole screen is read a second time with that name on it. At a computer's
+ * width only: nothing on a phone is hovered.
+ */
+const underPointer = "data-under-pointer";
+
+beforeAll(() => {
+  let found = 0;
+
+  const name = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSStyleRule && rule.selectorText.includes(":hover")) {
+        rule.selectorText = rule.selectorText.replaceAll(
+          ":hover",
+          `:is(:hover, [${underPointer}] *)`,
+        );
+        found += 1;
+      }
+      if ("cssRules" in rule) name(rule.cssRules as CSSRuleList);
+    }
+  };
+
+  for (const sheet of document.styleSheets) name(sheet.cssRules);
+
+  expect(found, "the stylesheet has no hover rule to read").toBeGreaterThan(0);
+
+  // Read at rest, not a tenth of the way from one colour to the other.
+  const still = document.createElement("style");
+  still.textContent = `[${underPointer}] * { transition: none !important; }`;
+  document.head.append(still);
+});
 
 describe.each(themes)("the %s theme", (theme) => {
   // The layout project's viewport is the phone and every other suite in it depends on
@@ -149,6 +184,15 @@ async function expectLegible(
 
     expect(failures, `${name} at ${width.width}px`).toEqual([]);
   }
+
+  container.setAttribute(underPointer, "");
+  expect(
+    readable(container)
+      .map(readableFault)
+      .filter((fault) => fault !== null),
+    `${name} under a pointer`,
+  ).toEqual([]);
+  container.removeAttribute(underPointer);
 }
 
 /**
@@ -172,8 +216,10 @@ function expectGroundIs(theme: Theme, container: HTMLElement, name: string): voi
 /** Why this element's words are unreadable where they are drawn, or `null` if they are not. */
 function readableFault(element: HTMLElement): string | null {
   const style = getComputedStyle(element);
-  const ground = groundUnder(element);
-  const ratio = contrast(inkOver(element, style.color), ground);
+  const [ink, ground] = [inkOver(element, style.color), groundUnder(element)].map((colour) =>
+    filtered(colour, style.filter),
+  );
+  const ratio = contrast(ink, ground);
   const floor = isLarge(style) ? largeText : bodyText;
 
   if (ratio >= floor) return null;

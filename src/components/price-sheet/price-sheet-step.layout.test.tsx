@@ -16,7 +16,7 @@ import {
   luminance,
 } from "@/test/colour";
 import { describeElement, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
-import { Body, locales, Screen, tender, type Theme, themes } from "@/test/screens";
+import { Body, locales, Screen, tenderTop, type Theme, themes } from "@/test/screens";
 
 /**
  * Layout, theme and keyboard checks for the price-sheet step at 390 px, in both
@@ -102,13 +102,18 @@ function expectControlsAtLeast44Px(root: HTMLElement, label: string): void {
   expect(tooSmall, `${label} at ${phone.width}px has controls under ${floor}px`).toEqual([]);
 }
 
-function shadowColour(boxShadow: string): string | null {
-  const colours =
-    boxShadow.match(
-      /(?:rgba?|hsla?|oklch|oklab|lch|lab|color|color-mix)\([^()]*(?:\([^()]*\)[^()]*)*\)|#[0-9a-fA-F]{3,8}/g,
-    ) ?? [];
+/**
+ * The colour of the outline this control is drawn with, or `null` where it has none: the one
+ * mark focus makes in this app (`:focus-visible` in `globals.css`).
+ */
+function outlineColour(element: HTMLElement): string | null {
+  const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(element);
 
-  return colours.find((colour) => alphaOf(colour) > 0) ?? null;
+  return outlineStyle !== "none" &&
+    Number.parseFloat(outlineWidth) >= 2 &&
+    alphaOf(outlineColor) > 0
+    ? outlineColor
+    : null;
 }
 
 function inkOver(element: HTMLElement | null, ink: string): [number, number, number] {
@@ -163,17 +168,10 @@ function expectStepContrast(stepRoot: HTMLElement, theme: Theme, label: string):
 }
 
 describe.each(locales)(`price-sheet step at ${phone.width}×${phone.height} in %s`, (locale, messages) => {
-  const location = {
-    kind: "record" as const,
-    backHref: "/tenders",
-    reference: tender.reference,
-    detail: tender.clientName,
-  };
-
   function renderStep(summary: PriceSheetSummary | "unreadable", defaultOpen = false) {
     return render(
       <Screen locale={locale} messages={messages}>
-        <Body location={location}>
+        <Body top={tenderTop(messages)}>
           <PriceSheetStep tenderId="a-tender" summary={summary} defaultOpen={defaultOpen} />
         </Body>
       </Screen>,
@@ -257,14 +255,7 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
     const user = userEvent.setup();
     const { container } = render(
       <Screen theme={theme} locale={locale} messages={messages}>
-        <Body
-          location={{
-            kind: "record",
-            backHref: "/tenders",
-            reference: tender.reference,
-            detail: tender.clientName,
-          }}
-        >
+        <Body top={tenderTop(messages)}>
           <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} defaultOpen />
         </Body>
       </Screen>,
@@ -321,9 +312,10 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
     const closeButton = screen.getByRole("button", { name: messages.priceSheet.close });
     const expectedOrder = [toggle, vatBox, downloadButton, closeButton];
 
-    const restingShadows = new Map(
-      expectedOrder.map((control) => [control, getComputedStyle(control).boxShadow]),
-    );
+
+    // None of them is ringed before anybody presses Tab, so the ring below is focus's own.
+    expect(expectedOrder.map(outlineColour)).toEqual(expectedOrder.map(() => null));
+
     const visited: Element[] = [];
 
     for (const expected of expectedOrder) {
@@ -331,15 +323,9 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
       expect(document.activeElement).toBe(expected);
       visited.push(document.activeElement!);
 
-      const afterShadow = getComputedStyle(expected).boxShadow;
+      const ringColour = outlineColour(expected);
 
-      expect(afterShadow, `no focus ring on ${describeElement(expected)}`).not.toBe(
-        restingShadows.get(expected),
-      );
-
-      const ringColour = shadowColour(afterShadow);
-
-      expect(ringColour, `transparent focus ring on ${describeElement(expected)}`).not.toBeNull();
+      expect(ringColour, `no focus ring on ${describeElement(expected)}`).not.toBeNull();
 
       const behind = groundUnder(expected.parentElement);
       const ratio = contrast(flatten([...backgrounds(expected.parentElement), ringColour!]), behind);

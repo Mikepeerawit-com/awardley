@@ -105,7 +105,7 @@ async function typeAQuote(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const choosePhotos = () => screen.getByLabelText("Choose photos");
-const save = () => screen.getByRole("button", { name: "Save quote" });
+const save = () => screen.getByRole("button", { name: "Save price" });
 
 /** One signed key per picture, in the order they were handed over. */
 function signsEverything(quoteId: string) {
@@ -326,10 +326,10 @@ describe("when the Quote saves and a photo does not", () => {
     await waitFor(() => {
       expect(
         screen.queryByText(
-          /the quote from ace medical is saved\. these photos did not upload: second\.jpg/i,
+          /the price from ace medical is saved\. these photos did not upload: second\.jpg/i,
         ),
       ).not.toBeNull();
-      expect(screen.queryByText("Quote saved.")).not.toBeNull();
+      expect(screen.queryByText("Price saved.")).not.toBeNull();
     });
 
     // The one that did land was still recorded: a dropped signal after the first photo
@@ -393,7 +393,7 @@ describe("when the Quote saves and a photo does not", () => {
 
     // Ace Medical's photo is still outstanding, still named, still offered.
     expect(
-      screen.queryByText(/the quote from ace medical is saved/i),
+      screen.queryByText(/the price from ace medical is saved/i),
     ).not.toBeNull();
     expect(
       screen.queryByRole("button", { name: "Try those photos again" }),

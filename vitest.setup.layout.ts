@@ -73,6 +73,9 @@ vi.mock("@/app/actions/tenders", () => ({
   removeTenderItemAction: async () => ({}),
   addAssigneeAction: async () => ({}),
   removeAssigneeAction: async () => ({}),
+  recordSubmissionAction: async () => ({}),
+  clearSubmissionAction: async () => ({}),
+  setItemOutcomeAction: async () => ({}),
 }));
 // The Owner's edit screen alone: nothing else in the record uploads a picture against a
 // Tender or places one on an Item.

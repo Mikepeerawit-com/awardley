@@ -68,7 +68,7 @@ export function TenderGroup({
               {section.tenders.length}
             </span>
           </div>
-          <p className="type-quiet text-alarm-ink/85 min-w-0 break-words">
+          <p className="type-quiet text-alarm-ink min-w-0 break-words">
             {hint}
           </p>
         </div>

@@ -80,7 +80,7 @@ export function EditQuoteForm({
           <Field id="currency" label={t("currency")}>
             <p
               id="currency"
-              className="border-input text-muted-foreground flex h-11 items-center rounded-control border px-3 text-sm"
+              className="border-input text-muted-foreground flex h-11 lg:h-8 items-center rounded-control border px-3 text-sm"
             >
               {t("editCurrency", { currency })}
             </p>
@@ -91,13 +91,12 @@ export function EditQuoteForm({
       <p className="type-quiet">{t("editHint")}</p>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={isPending} className="h-11">
+        <Button type="submit" disabled={isPending}>
           {isPending ? t("saving") : t("saveCorrection")}
         </Button>
 
         <Button
           variant="ghost"
-          className="h-11"
           nativeButton={false}
           render={<Link href={`/tenders/${tenderId}/items/${tenderItemId}/quote`} />}
         >

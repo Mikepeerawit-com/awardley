@@ -1,14 +1,14 @@
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 import { ReduceBar } from "@/components/tenders/reduce-bar";
+import { toolClass } from "@/components/frame/top-line";
 import { Screen } from "@/components/screen";
 import { TenderGroup } from "@/components/tenders/tender-group";
-import { Button } from "@/components/ui/button";
 import { Measure } from "@/components/ui/screen-body";
-import { ScreenHeader } from "@/components/ui/screen-header";
 import { todayIn } from "@/lib/calendar-date";
 import { currentUser } from "@/lib/auth/session";
 import { getOrgSettings } from "@/lib/org/org";
@@ -66,21 +66,24 @@ export default async function TendersPage({
   const filtering = isFiltering(filter);
 
   return (
-    <Screen>
-      <ScreenHeader
-        heading={t("title")}
-        actions={
-          <Button
-            className="h-11"
-            nativeButton={false}
-            render={<Link href="/tenders/new" prefetch={false} />}
+    <Screen
+      top={{
+        kind: "title",
+        title: t("title"),
+        mark: true,
+        // On a computer the menu at the side has this, on every page.
+        tools: (
+          <Link
+            href="/tenders/new"
+            prefetch={false}
+            aria-label={t("record")}
+            className={`${toolClass} lg:hidden`}
           >
-            {t("record")}
-          </Button>
-        }
-      >
-        <p className="type-quiet break-words">{t("description")}</p>
-      </ScreenHeader>
+            <Plus aria-hidden className="size-5" />
+          </Link>
+        ),
+      }}
+    >
 
       {/*
         * Drawn only when there is something to reduce. A filter bar over a list nobody

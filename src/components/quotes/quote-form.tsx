@@ -275,7 +275,6 @@ export function QuoteForm({
                 id="currency"
                 name="currency"
                 defaultValue={fields.currency}
-                className="h-11"
               >
                 {currencyOptions(reportingCurrency).map((currency) => (
                   <option key={currency} value={currency}>
@@ -327,7 +326,6 @@ export function QuoteForm({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-11"
                       disabled={isPending}
                       aria-label={t("photos.removeHeld", { name: photo.file.name })}
                       onClick={() => {
@@ -353,7 +351,7 @@ export function QuoteForm({
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={isPending} className="h-11">
+          <Button type="submit" disabled={isPending}>
             {isPending ? t("saving") : t("save")}
           </Button>
 

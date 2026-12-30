@@ -5,6 +5,7 @@ import type { Locale } from "@/i18n/config";
 
 import {
   escapeRegex,
+  goBack,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
@@ -115,7 +116,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
           locale,
         });
 
-        await page.getByRole("button", { name: t.tenders.record }).click();
+        await page.getByRole("link", { name: t.tenders.record }).click();
         await waitVisible(
           page.getByRole("heading", { level: 1, name: t.tenders.record }),
         );
@@ -164,7 +165,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await waitVisible(page.getByText(data.quantified[1], { exact: true }));
 
         // Return to the worklist and find the recorded Tender under Not started.
-        await page.getByRole("button", { name: t.nav.back }).click();
+        await goBack(page, t);
         await waitVisible(
           page.getByRole("heading", { level: 1, name: t.tenders.title }),
         );

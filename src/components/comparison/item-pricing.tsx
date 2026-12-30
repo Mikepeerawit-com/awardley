@@ -269,7 +269,7 @@ function PriceField({
 
           form.current?.requestSubmit();
         }}
-        className="h-11 text-right tabular-nums"
+        className="text-right tabular-nums"
       />
 
       <button type="submit" className="sr-only">

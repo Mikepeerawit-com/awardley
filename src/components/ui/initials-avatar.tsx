@@ -1,5 +1,5 @@
 /**
- * A person, as one small coloured disc of initials.
+ * A person, as one small disc of initials.
  *
  * It exists because of what "sourced by" is for. Under ADR-0004 several Assignees work
  * the same Tender through their own suppliers, so two Quotes from the same supplier at
@@ -12,16 +12,14 @@
  * `aria-hidden` and carries no accessible name of its own — a screen reader that read the
  * initials as well would say every Assignee's name twice.
  *
- * The colour is derived from the name and stored nowhere. It is a way of telling two
- * people apart at a glance rather than a property of either of them, and there is no
- * per-user colour to pick, migrate, or keep unique.
+ * **One quiet colour for everybody** (ADR-0045). A hue on a screen means something to act on
+ * or something late, and a person is neither.
  */
 export function InitialsAvatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className="inline-grid size-5 shrink-0 place-items-center rounded-full text-[0.6rem] font-semibold text-white"
-      style={{ backgroundColor: `oklch(0.48 0.13 ${hue(name)})` }}
+      className="inline-grid size-5 shrink-0 place-items-center bg-selected text-muted-foreground rounded-full text-[0.6rem] font-medium"
     >
       {initials(name)}
     </span>
@@ -50,15 +48,4 @@ function initials(name: string): string {
 /** By code point, not by `charAt` — an emoji or a surrogate pair is one character. */
 function firstCharacter(word: string): string {
   return [...word][0] ?? "";
-}
-
-/** A stable hue per name. Any spread will do; what matters is that it never moves. */
-function hue(name: string): number {
-  let hash = 0;
-
-  for (const character of name) {
-    hash = (hash * 31 + character.codePointAt(0)!) % 360;
-  }
-
-  return hash;
 }

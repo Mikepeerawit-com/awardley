@@ -5,6 +5,7 @@ import type { Locale } from "@/i18n/config";
 import { row, workbook } from "@/test/workbook";
 
 import {
+  goBack,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
@@ -197,7 +198,7 @@ afterAll(async () => {
 async function pasteIntoNewTender(page: Page, locale: Locale, text: string): Promise<void> {
   const t = messagesFor(locale);
 
-  await page.getByRole("button", { name: t.tenders.record }).click();
+  await page.getByRole("link", { name: t.tenders.record }).click();
   await waitVisible(page.getByRole("heading", { level: 1, name: t.tenders.record }));
 
   // The headless browser's own clipboard, never the computer's.
@@ -398,7 +399,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         expect(await itemsOnEditScreen(page, locale, everything)).toEqual(asTyped(everything));
 
         // And the quantities on the Tender itself.
-        await page.getByRole("button", { name: t.nav.back }).click();
+        await goBack(page, t);
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
 
         for (const { quantity: count, unit } of everything) {

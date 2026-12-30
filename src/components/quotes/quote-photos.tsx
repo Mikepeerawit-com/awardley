@@ -164,7 +164,7 @@ function RemovePhotoForm({
         // the grid it lives in and a longer word cannot push it out again. Still far past
         // the 44px floor in both dimensions, and a wider target under the thumbnail it
         // belongs to.
-        className="h-11 w-full px-1"
+        className="w-full px-1"
         disabled={isPending}
         // The accessible name moves with the visible one. The label beside a thumbnail is
         // short and the name carries the position, so a `removeNumbered` left standing

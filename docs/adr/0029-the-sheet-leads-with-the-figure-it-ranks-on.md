@@ -1,5 +1,7 @@
 # The working sheet leads with the figure it ranks on
 
+> **28 December 2026.** The colours, type and words are [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md)'s. Standing: which figure leads.
+
 _Written by [#150](https://github.com/Mikepeerawit-com/tender-tracker/issues/150), the question [ADR-0026](0026-the-tender-detail-has-parts.md) parked rather than took._
 
 **Status:** accepted. Closes the open question ADR-0026 recorded under _"Open, and deliberately not decided here"_; that section now points here. Nothing is superseded — [ADR-0009](0009-comparison-sheet-reflows-at-768px.md)'s failure bar still holds, and [ADR-0020](0020-an-assignee-sees-their-own-quotes-and-no-money.md) is what this decision leans on.

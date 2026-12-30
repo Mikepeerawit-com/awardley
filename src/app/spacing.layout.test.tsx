@@ -92,7 +92,7 @@ describe("the spacing scale", () => {
  * A gap separates only relative to the rhythm inside the things it separates, and the only
  * thing the script changes about that rhythm is the leading. So the question is arithmetic:
  * **is the most the script moves a line by smaller than the smallest distance between two
- * steps of this scale?** If it is, then a gap that separates in Fira Sans separates in
+ * steps of this scale?** If it is, then a gap that separates in Inter separates in
  * PingFang too, and a second reading per script would be four more numbers to keep in step
  * for a difference no reader could see.
  *
@@ -125,7 +125,7 @@ describe("the one scale, against what the script does to a line of text", () => 
 /**
  * **The bottom of the page is a landmark distance, and the claim is two utilities deep.**
  *
- * `ScreenBody` writes `p-6 pb-landmark`, which reads as 24px on three sides and 40px at the
+ * `ScreenBody` writes `p-4 pb-landmark`, which reads as 16px on three sides and 40px at the
  * bottom only because Tailwind emits the `padding` shorthand ahead of the `padding-bottom`
  * longhand. That ordering is the bundler's rather than this app's, it is invisible in the
  * class list, and getting it backwards silently returns the page's last landmark to sitting
@@ -159,9 +159,8 @@ describe("the page's own edges", () => {
 
     expect(Number.parseFloat(measured.bottom)).toBe(drawnStep("gap-landmark"));
 
-    // The other three are one number, whatever it is: `AppHeader` matches this padding so
-    // that the two columns agree about where the page's edge is, and
-    // `screens.layout.test.tsx` is what holds them to each other. What is pinned here is
+    // The other three are one number, whatever it is: `screens.layout.test.tsx` holds it
+    // to the edge every page keeps. What is pinned here is
     // only that the bottom is the one side that stepped out from the other three.
     expect(new Set(measured.sides).size).toBe(1);
     expect(Number.parseFloat(measured.sides[0])).toBeLessThan(

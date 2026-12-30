@@ -4,7 +4,6 @@ import { getTranslations } from "next-intl/server";
 
 import { MyWorkList } from "@/components/tenders/my-work-list";
 import { Screen } from "@/components/screen";
-import { ScreenHeader } from "@/components/ui/screen-header";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
 import { getOrgSettings } from "@/lib/org/org";
@@ -43,10 +42,7 @@ export default async function MyWorkPage() {
   const items = await listMyWork(today, store);
 
   return (
-    <Screen>
-      <ScreenHeader heading={t("title")}>
-        <p className="type-quiet break-words">{t("description")}</p>
-      </ScreenHeader>
+    <Screen top={{ kind: "title", title: t("title"), mark: true }}>
 
       <MyWorkList items={items} />
     </Screen>

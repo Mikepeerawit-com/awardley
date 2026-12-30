@@ -76,8 +76,8 @@ const fixturesByLocale: Record<Locale, SheetFixture> = {
       selected: "Ask for a rebate in March",
       rival: "Slow to answer last year",
     },
-    priced: "2 of 3 items have a price",
-    unpriced: "1 item stays on the sheet with no price, and out of the totals.",
+    priced: "2 of 3 items have a selling price",
+    unpriced: "1 item stays on the sheet with no selling price, and out of the totals.",
   },
   "zh-Hans": {
     orgName: "鱼鹰医疗贸易",
@@ -366,7 +366,8 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await waitVisible(page.getByText(data.suppliers.caps).first());
 
         await page.getByRole("button", { name: t.priceSheet.open, exact: true }).click();
-        await waitVisible(page.getByText(data.priced, { exact: true }));
+        // The bar with the totals says the same thing in the same words, in a line of its own.
+        await waitVisible(page.getByRole("paragraph").filter({ hasText: data.priced }));
         await waitVisible(page.getByText(data.unpriced, { exact: true }));
         await waitVisible(
           page.getByText(t.priceSheet.offeredInstead.replace("{name}", data.tape.offered)),
@@ -493,7 +494,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         const correcting = `${sourcing}/${selectedQuoteId}/edit`;
 
         await page.goto(`${baseUrl}${correcting}`);
-        await waitVisible(page.getByRole("heading", { level: 1, name: t.quotes.editTitle }));
+        await waitVisible(page.getByRole("navigation", { name: t.nav.here }).getByText(t.quotes.editTitle));
         expect(await page.getByLabel(t.quotes.supplier).inputValue()).toBe(
           data.suppliers.selected,
         );

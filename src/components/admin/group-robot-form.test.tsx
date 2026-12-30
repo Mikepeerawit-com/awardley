@@ -29,7 +29,7 @@ vi.mock("@/app/actions/admin", () => ({
 function draw() {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <GroupRobotForm configured updatedAt="2026-08-14T04:00:00Z" />
+      <GroupRobotForm configured />
     </NextIntlClientProvider>,
   );
 }

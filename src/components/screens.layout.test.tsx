@@ -1,17 +1,19 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
 import { QuoteForm } from "@/components/quotes/quote-form";
 import { blankQuote } from "@/lib/quotes/quote-form";
-import { Body, itemBar, locales, Screen, screens, tender, themes } from "@/test/screens";
+import { Body, locales, Screen, screens, tender, themes } from "@/test/screens";
 import {
   column,
   controlRows,
   desk,
+  drawn,
   expectNoSidewaysScroll,
   measures,
+  overflowing,
   phone,
 } from "@/test/layout";
 
@@ -31,7 +33,7 @@ import {
  * role uses, so a suite that only ever stood at 390px could report green on an app with no
  * desktop design at all — which is exactly what it did. The second `describe` below stands
  * at a desk, where ADR-0022's region and the measure inside it are the only things there
- * are to see: below the cap both are simply the window.
+ * are to see: on a phone both are simply the page.
  *
  * Both locales, for the reason #56 gives — *"the labels are translated, so English is not
  * the worst case"*. A Han glyph is about twice the width of a Latin letter, so a shorter
@@ -53,31 +55,42 @@ describe.each(themes)(`a whole %s screen at ${phone.width}×${phone.height}`, (t
         ([name, entry]) => [`${name}, in ${locale}`, locale, messages, entry] as const,
       ),
     ),
-  )("does not scroll sideways: %s", (_case, locale, messages, { body }) => {
+  )("does not scroll sideways: %s", (_case, locale, messages, { at, body }) => {
     render(
-      <Screen theme={theme} locale={locale} messages={messages}>
+      <Screen theme={theme} locale={locale} messages={messages} at={at}>
         {body}
       </Screen>,
     );
 
     expectNoSidewaysScroll();
 
-    // The bar stays one row on every screen, not just when measured on its own.
-    expect(controlRows(appBar())).toBe(1);
+    // The top line stays one row on every screen, not just when measured on its own.
+    expect(controlRows(topLine())).toBeLessThanOrEqual(1);
 
-    // And both destinations are on every screen behind the login, including the two that
-    // replace a page (ADR-0021). Exactly one of each is *drawn* at 390px — `getAllByRole`
-    // does not see the copy on the app bar, which is `display: none` below `md` — so this
-    // fails both ways: on a screen the bottom bar never reached, and on one where the two
-    // bars were somehow drawn at once.
-    for (const destination of [messages.myWork.title, messages.tenders.title]) {
-      expect(screen.getAllByRole("link", { name: destination })).toHaveLength(1);
+    // And the three places are on every screen behind the login, including the ones that
+    // stand in for a page (ADR-0045). Exactly one of each is *drawn* at 390px, inside the
+    // bar at the bottom: `getAllByRole` does not see the side menu's copy, which is
+    // `display: none` here. So this fails both ways, on a screen the bar never reached and
+    // on one where the two were drawn at once.
+    const places = within(
+      screen.getByRole("navigation", { name: messages.nav.destinations }),
+    );
+
+    for (const place of [
+      messages.tenders.title,
+      messages.myWork.title,
+      messages.nav.settings,
+    ]) {
+      expect(places.getAllByRole("link", { name: place })).toHaveLength(1);
     }
 
-    // The bar and the body agree about where the page's edge is, on a phone as well as at
-    // a desk. Here the two columns are the whole width and the claim is nearly free; the
-    // suite below is where it has something to catch.
-    expectOneColumn();
+    // Its words begin 16px in from the edge of the phone, where the drawings put the column
+    // of every page. The loading one has none that are drawn.
+    if (_case.startsWith("the loading")) {
+      expect(column().getBoundingClientRect().left).toBe(16);
+    } else {
+      expect(column().getBoundingClientRect().left).toBeLessThanOrEqual(16);
+    }
   });
 });
 
@@ -105,8 +118,14 @@ describe.each(themes)(`a whole %s screen at ${phone.width}×${phone.height}`, (t
  * next screen cannot be the one nobody measured. The reconciliation test that used to keep
  * a separate table naming every screen went with the table: a check that the record agrees
  * with itself is a check that cannot fail (ADR-0016).
+ *
+ * **1118 since ADR-0045**, where it was 1280: the window, less the side menu (216), the 8px
+ * of ground and the two 1px lines the page's panel stands in, and 48px inside the panel on
+ * either hand. On a wider monitor the region still stops at 1280. Settings is the exception:
+ * its pages are made of rows that run to the edges of the panel, so what is held there is
+ * the column their words stand on.
  */
-const region = 1280;
+const region = 1118;
 
 describe(`a whole screen at ${desk.width}×${desk.height}`, () => {
   // The layout project's viewport is the phone and every other suite in it depends on
@@ -123,65 +142,106 @@ describe(`a whole screen at ${desk.width}×${desk.height}`, () => {
     ),
   )(
     "draws its content in the one region: %s",
-    async (_case, locale, messages, { body, measure }) => {
+    async (_case, locale, messages, { at, body, measure }) => {
       await page.viewport(desk.width, desk.height);
 
       render(
-        <Screen locale={locale} messages={messages}>
+        <Screen locale={locale} messages={messages} at={at}>
           {body}
         </Screen>,
       );
 
-      expect(column().getBoundingClientRect().width).toBe(region);
+      const { left, width } = column().getBoundingClientRect();
+      const panel = topLine().getBoundingClientRect();
+
+      // Settings is made of rows, whose lines and bands run from one edge of the panel to the
+      // other, and its words stand on the same column as every other page's.
+      if (at === "settings") {
+        expect([left - panel.left, width]).toEqual([0, panel.width]);
+        expect(firstWords().left - panel.left).toBe(48);
+      } else {
+        expect([left - panel.left, width]).toEqual([48, region]);
+      }
 
       // And its prose and its fields inside that region, at the one measure it commits
       // to. `toEqual` on the set rather than a ceiling on each: a screen that quietly
       // stopped drawing a measure column, or drew a second one at another width, is the
       // fault this is here for and a ceiling passes both.
-      expect(measures()).toEqual([measure]);
+      expect(measures()).toEqual(measure === null ? [] : [measure]);
 
-      // The header stops disagreeing with the page about where its left edge is, which is
-      // the other half of #97 and the half only a wide viewport can see: below the cap the
-      // two columns are both simply the window.
-      expectOneColumn();
+      // The page moves inside its panel and the window does not, so the side menu and the
+      // top line never leave (ADR-0045).
+      expect(document.documentElement.scrollHeight).toBe(desk.height);
 
       expectNoSidewaysScroll();
-      expect(controlRows(appBar())).toBe(1);
+      expect(controlRows(topLine())).toBeLessThanOrEqual(1);
     },
   );
 });
 
 /**
- * The app bar, told apart from the headings that share its tag.
- *
- * `ScreenHeader` is a `header` too, so `document.querySelector("header")` is the app bar
- * only by document order — true today and true by accident. The app bar is the one that is
- * not inside the body's `main`, which is a structural fact rather than a position.
+ * **And at the widths between the two**, where nobody designs and everybody who turns a
+ * phone or halves a window arrives (ADR-0045): the narrowest phone, a tablet, and either
+ * side of the width where the side menu takes over from the bar at the bottom.
  */
-function appBar(): HTMLElement {
+describe("a whole screen at the widths between", () => {
+  afterEach(async () => {
+    await page.viewport(phone.width, phone.height);
+  });
+
+  it.each(
+    locales.flatMap(([locale, messages]) =>
+      Object.entries(screens(messages)).map(
+        ([name, entry]) => [`${name}, in ${locale}`, locale, messages, entry] as const,
+      ),
+    ),
+  )("does not scroll sideways: %s", async (_case, locale, messages, { at, body }) => {
+    render(
+      <Screen locale={locale} messages={messages} at={at}>
+        {body}
+      </Screen>,
+    );
+
+    for (const width of [360, 768, 1023, 1024]) {
+      await page.viewport(width, 800);
+
+      expect(overflowing(document.body), `at ${width}px`).toEqual([]);
+      expectNoSidewaysScroll();
+      expect(controlRows(topLine()), `at ${width}px`).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+/**
+ * The page's own top line, told apart from the headings that share its tag.
+ *
+ * `ScreenHeader` is a `header` too, so `document.querySelector("header")` is the top line
+ * only by document order. The top line is the one that is not inside the body's `main` and
+ * is drawn: Settings writes one for each device.
+ */
+function topLine(): HTMLElement {
   return [...document.querySelectorAll("header")].find(
-    (header) => header.closest("main") === null,
+    (header) => header.closest("main") === null && drawn(header),
   )!;
 }
 
-/**
- * The bar's contents and the body's sit in one column, with the same two edges.
- *
- * The measurement #97 exists for. On a 1440px monitor the body centred itself at 1280
- * while the bar stayed pinned to the window, so the page gave two different answers to
- * *where is my left edge* — visible on every screen, asserted by nothing.
- *
- * Border boxes, and they are the content edges because neither element pads itself: the
- * bar's `px-6` is on the `header` outside the column, and the body's is on the wrapper
- * outside the `main`. That is not incidental — a `max-w-*` sizes the border box, so a
- * column carrying its own padding would be capped *including* it and would land exactly
- * one padding inside the other. This assertion is what caught that while #97 was written.
- */
-function expectOneColumn(): void {
-  const bar = appBar().querySelector("div")!.getBoundingClientRect();
-  const body = column().getBoundingClientRect();
+/** Where the first words in the page's body are drawn. */
+function firstWords(): DOMRect {
+  const walk = document.createTreeWalker(column(), NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
 
-  expect([bar.left, bar.right]).toEqual([body.left, body.right]);
+  while (walk.nextNode()) {
+    const { parentElement } = walk.currentNode;
+
+    if (parentElement === null || parentElement.closest(".sr-only") !== null) continue;
+    if (!drawn(parentElement)) continue;
+
+    range.selectNodeContents(walk.currentNode);
+
+    return range.getBoundingClientRect();
+  }
+
+  throw new Error("this page drew no words");
 }
 
 /**
@@ -200,7 +260,7 @@ describe(`the create-a-Quote form with photos held, at ${phone.width}×${phone.h
 
     render(
       <Screen locale={locale} messages={m}>
-        <Body location={itemBar}>
+        <Body>
           <QuoteForm
             tenderId={tender.id}
             tenderItemId="item-gloves"

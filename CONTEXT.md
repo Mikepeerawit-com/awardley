@@ -23,8 +23,8 @@ it — a reader trusts every other entry here to be true of the running app.
 **Tender**:
 One request from one client, with one deadline and one owner. The unit a client
 would recognise as "the enquiry they sent us".
-_Label_: en "Tender" · zh 招标 — never 标书, which is the bid *document* and points the
-other way.
+_Label_: en "Client request" · zh 客户询价 (ADR-0045). The email and the WeCom messages say
+en "tender" · zh 招标, never 标书, which is the bid *document* and points the other way.
 _Avoid_: RFQ, enquiry, bid request
 
 **Tender Item**:
@@ -59,14 +59,15 @@ _Avoid_: orphan, pending, untagged, unlinked
 **Quote**:
 One supplier's price for one Tender Item. A supplier who prices three items produces
 three Quotes; a supplier who can only price two produces two.
+_Label_: en "Price" · zh 价格 (ADR-0045).
 _Avoid_: supplier quote, quotation, offer
 
 **No Supplier Found**:
 An Assignee's explicit record that they could not source a Tender Item. Silences the
 sourcing nag for them and distinguishes "nobody could supply this" from "nobody tried"
 — which mean opposite things when deciding whether to Bid at all.
-_Label_: stated in the first person, as something the Assignee did rather than a status
-they set — "I could not source this" / "I found one after all".
+_Label_: en "No supplier found" · zh 找不到供应商, undone by "I found one after all" ·
+我后来找到了. The words round it say that it is the reader's own answer and not the Item's.
 _Avoid_: skipped, unavailable, N/A
 
 **Alternative**:
@@ -98,6 +99,10 @@ Leaving them on would mean an Assignee reaching zero only by claiming they could
 source something that was never wanted.
 
 _Label_: the screen is "My work"; a row is never headed "pending".
+On the list, en "Needs a price or “No supplier found”" · zh 待填价格或“找不到供应商”: both answers
+are named, because "without a price" would count an Item somebody has already answered for.
+On the Owner's sheet, en "No price or “No supplier found” yet" · zh 尚未填写价格或“找不到供应商”;
+on a colleague's own list, en "No price from you" · zh 你没有填写价格.
 _Avoid_: no quote, missing, blank, pending, unsourced — the last is the abbreviation a URL
 key reaches for, and it is still a second name for this
 
@@ -114,7 +119,8 @@ they hold, since they are the one who actually asked the supplier.
 An Assignee sees their own Quotes and no one else's, and sees no money at all
 (ADR-0020), and the database holds them to it as well as the app (ADR-0044). Comparing is
 the Owner's act, not theirs.
-_Label_: en "Assignee" · zh 参与人 — never 负责人, which is the Owner.
+_Label_: en "People finding prices" · zh 找价格的同事 — named by what they do, and never
+负责人, which is the Owner. The messages that are sent say en "assignee" · zh 参与人.
 _Avoid_: sourcer, responsible person, assigned user
 
 **Owner**:
@@ -176,6 +182,9 @@ this is an act.
 **Progress**:
 Where a Tender has got to, derived entirely from its data — never stored, never
 hand-maintained. Runs `new` → `sourcing` → `quoted` → `submitted`.
+_Label_: en "New" · "Needs prices" · "With the owner" · "With the client"; zh 新询价 · 还缺价格 ·
+等待负责人处理 · 等待客户答复. Everybody reads these over every Tender, so the words and the line
+under them say whose turn it is, and never who has entered a price or how many are in.
 _Avoid_: status, stage, state
 
 **Outcome**:
@@ -183,23 +192,26 @@ How a **Tender Item** ended: `won`, `lost`, `no_bid` (we chose not to bid), or
 `cancelled` (the client pulled it). Human-set and stored per Item, because clients
 can award part of a Tender to us and part to a competitor. Null until decided.
 A Tender's overall outcome is derived from its Items' Outcomes, never stored.
+_Label_: en "Client's answer" · zh 客户的答复; `no_bid` is en "Not offered" · zh 未报价.
 _Avoid_: status, result, final status
 
 **Internal Quote Deadline**:
 When Assignees must have their suppliers' Quotes in, so the team can pick what to Bid.
 Set per Tender. Ours to enforce.
+_Label_: en "Prices needed by" · zh 价格截止日.
 _Avoid_: deadline, quote deadline
 
 **Client Submission Deadline**:
 When our Bid must reach the client. Missing it kills the Tender outright.
+_Label_: en "To the client by" · zh 答复客户截止日.
 _Avoid_: deadline, submission deadline
 
 **Sourcing Overdue**:
 The Internal Quote Deadline has passed and an Assignee still has no Quote on an Item
 they hold.
 Derived, never stored. Still fixable; concerns that Assignee alone.
-_Label_: named by who it is waiting on rather than by its own condition — "Waiting on
-you".
+_Label_: named by who it is waiting on rather than by its own condition — en
+"Prices to find" · zh 要找的价格.
 _Avoid_: late, overdue
 
 **Submission Missed**:
@@ -253,9 +265,8 @@ group chat. The only WeCom surface this project is not gated out of, and an extr
 than the floor: an organisation that sets none still gets everything by Email (ADR-0034).
 What it says is deliberately narrow: never a price, a Margin or a supplier's name
 (ADR-0012).
-_Label_: zh 群机器人 is WeCom's own name for the feature and lands instantly; the English
-calque does not, so en says "WeCom group". The one English sentence that keeps "robot" is
-the one walking somebody through WeCom's own interface to find the webhook: a wayfinding
+_Label_: en "WeCom group" · zh 企业微信群 — named for where the messages arrive. The one
+sentence that keeps "robot" · 机器人 is the one walking somebody through WeCom's own interface to find the webhook: a wayfinding
 instruction has to use the name the feature carries on the screen it is sending them to.
 _Avoid_: bot, webhook, notifier, WeCom integration
 
@@ -325,11 +336,9 @@ would be a bug rather than a feature. The one already-frozen pair that moves mov
 different reason: correcting the day a Quote *claims* re-runs the freeze against that
 date, at the buffer as it then stands, because the re-frozen row has to be one the create
 path could produce (ADR-0018).
-_Label_: en "Converting foreign prices" · zh 外币报价换算 — the screen is named for what it
-does to a price, because "buffer" is a word only we would have used for it. Its row in
-**Settings**' Organisation group shortens to en "Foreign prices" · zh 外币换算: a
-destination in a list of destinations is read at a glance, and the screen it opens is
-where the full name earns its length.
+_Label_: en "Foreign prices" · zh 外币价格 — named for what it is about, because "buffer" is
+a word only we would have used for it. On its own screen it is what is "added to the market
+rate".
 _Avoid_: spread, markup, fx margin, safety factor
 
 **Frozen Rate**:
@@ -352,6 +361,8 @@ be reached. Recorded rather than refused: an Assignee holding a price the suppli
 gave them must never be stopped by a service in Frankfurt. It is shown as stale wherever
 the converted figure is, because two Quotes frozen on different days can differ by more
 than the gap the comparison is claiming to show.
+_Label_: en "Last known rate" · zh 最近已知汇率 — it can be the price's own day's, so no
+screen says that it is another day's.
 _Avoid_: old rate, cached rate, fallback rate
 
 **Landed Cost**:
@@ -392,7 +403,7 @@ performed on it is a judgement about *fit* before price — the Owner is the cli
 direct contact and decides which Quote satisfies what the client asked for — so a ranking
 orders it and does not settle it (ADR-0030). Not drawn for an Assignee, who sees their own
 Quotes and no money (ADR-0020).
-_Label_: en "Items and quotes" · zh 产品项与报价 — the screen names the parts, never the
+_Label_: en "Items and prices" · zh 产品项与价格 — the screen names the parts, never the
 sheet.
 _Avoid_: comparison table, quote list — it is a table only above 768px
 
@@ -467,20 +478,19 @@ _Avoid_: unordered, pending purchase, open, backlog
 
 **Settings**:
 The one place a member changes what is theirs and an Org Admin changes what is the
-organisation's. It has two groups, and which group a thing is in is the whole of what the
-grouping says: **Preferences** is what affects the reader alone — the language they read in
-and the **Theme** they read it in — and every member has one. **Organisation** is what
-affects everybody, and only an **Org Admin** has one: People, the Group Robot,
+organisation's. It has two parts, and which part a thing is in is the whole of what the
+division says. **The reader's own** is what affects them alone — which company they are
+looking at, the language they read in and the **Theme** they read it in — and every member
+has one. **The company's** is what affects everybody, and only an **Org Admin** has one: People, the Group Robot,
 Converting foreign prices and the **Plan** — the first three had been three loose rows in
 a menu with no collective name until this term existed, and the fourth is where the
 organisation pays (ADR-0041).
 
 The two are named apart so that an Org Admin can tell at a glance which of their changes
-land on their colleagues' screens. Where the groups sit and what is drawn for whom is
-[ADR-0021](docs/adr/0021-two-destinations-and-the-device-follows-the-role.md)'s, not this
-entry's.
-_Label_: en "Settings" · zh 设置 · the groups: en "Preferences" / "Organisation" · zh
-偏好设置 / 组织.
+land on their colleagues' screens. Where the parts sit and what is drawn for whom is
+[ADR-0045](docs/adr/0045-the-app-looks-the-way-the-owner-chose.md)'s, not this entry's.
+_Label_: en "Settings" · zh 设置 · the parts are headed by the reader's own name and the
+company's name. An organisation is en "company" · zh 公司 on every screen.
 _Avoid_: admin, admin area, console, configuration, options
 
 **Theme**:
@@ -492,7 +502,7 @@ on the handset, so it follows them to the next device
 ([ADR-0024](docs/adr/0024-the-theme-is-the-readers-not-the-devices.md)) — the same posture
 the language has, and the opposite of an organisation-level setting, which changes what a
 colleague sees.
-_Label_: en "Appearance" · zh 外观 · the answers: en "System" / "Light" / "Dark" · zh
+_Label_: en "Theme" · zh 外观 · the answers: en "System" / "Light" / "Dark" · zh
 跟随系统 / 浅色 / 深色.
 _Avoid_: dark mode, night mode, colour scheme, skin
 
@@ -504,9 +514,9 @@ deliberately not a role enum, but it is a property of a **Membership** rather th
 person: admin of one organisation says nothing about any other. An organisation must
 always have at least one, so the last one cannot be Disabled (ADR-0017).
 
-It is what the **Organisation** group of **Settings** belongs to: those four screens are
+It is what the company's part of **Settings** belongs to: those four screens are
 the whole of what the capability governs beyond inviting, and a member who is not an Org
-Admin has no such group. Paying is one of them: only an Org Admin starts a Trial, goes
+Admin has no such part. Paying is one of them: only an Org Admin starts a Trial, goes
 out to Stripe to subscribe, or opens the billing portal (ADR-0041).
 _Label_: en "Administrator" · zh 组织管理员.
 _Avoid_: admin, owner, superuser, manager
@@ -530,7 +540,7 @@ org a member reads every Tender and every client, so a self-chosen "join" would 
 the business. Bringing somebody into an organisation that already exists is an Invite's
 job and nobody else's (ADR-0039). During the closed beta the form also asks for the
 **Beta Code**.
-_Label_: en "Create your organisation" · zh 创建组织.
+_Label_: en "Create your company" · zh 创建公司.
 _Avoid_: registration, onboarding, join, setup — the last was the guarded screen this
 replaced
 

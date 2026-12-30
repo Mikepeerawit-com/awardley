@@ -216,8 +216,8 @@ describe.each(locales)("%s wording", (locale) => {
       expect(t("count", { count: 3 })).toBe("3 files");
       expect(t("notUploaded", { count: 1 })).toMatch(/^1 file did not finish uploading.*try again\.$/i);
       expect(t("notUploaded", { count: 3 })).toMatch(/^3 files did not finish uploading.*try again\.$/i);
-      expect(t("error.not_found")).toMatch(/\btender\b/i);
-      expect(t("error.not_yours")).toMatch(/\btender's owner\b/i);
+      expect(t("error.not_found")).toMatch(/\bclient request\b/i);
+      expect(t("error.not_yours")).toMatch(/\bclient request's owner\b/i);
       expect(t("error.failed")).toMatch(/try again/i);
     } else {
       expect(t("uploading", { done: 1, total: 3 })).toContain("正在上传");
@@ -228,8 +228,8 @@ describe.each(locales)("%s wording", (locale) => {
       expect(t("notUploaded", { count: 1 })).toContain("1 个文件");
       expect(t("notUploaded", { count: 1 })).toContain("重试");
       expect(t("notUploaded", { count: 3 })).toContain("3 个文件");
-      expect(t("error.not_found")).toContain("招标");
-      expect(t("error.not_yours")).toContain("招标");
+      expect(t("error.not_found")).toContain("客户询价");
+      expect(t("error.not_yours")).toContain("客户询价");
       expect(t("error.not_yours")).toContain("负责人");
       expect(t("error.failed")).toContain("重试");
     }
@@ -548,12 +548,12 @@ describe.each(locales)("%s wording", (locale) => {
     });
 
     if (locale === "en") {
-      expect(t("priced", { priced: 1, total: 18 })).toBe("1 of 18 items has a price");
-      expect(t("priced", { priced: 15, total: 18 })).toBe("15 of 18 items have a price");
-      expect(t("onePriced")).toBe("1 item has a price");
+      expect(t("priced", { priced: 1, total: 18 })).toBe("1 of 18 items has a selling price");
+      expect(t("priced", { priced: 15, total: 18 })).toBe("15 of 18 items have a selling price");
+      expect(t("onePriced")).toBe("1 item has a selling price");
       expect(t("nonePriced")).toMatch(/\bitem\b/i);
       expect(t("allLeftOut")).toMatch(/\bitem\b/i);
-      expect(t("allLeftOut")).toMatch(/\btender\b/i);
+      expect(t("allLeftOut")).toMatch(/\bprice sheet\b/i);
       expect(t("unpriced", { count: 1 })).toMatch(/^1 item stays\b/);
       expect(t("unpriced", { count: 3 })).toMatch(/^3 items stay\b/);
       expect(t("leftOut", { count: 1 })).toMatch(/^1 item is\b/);
@@ -566,7 +566,7 @@ describe.each(locales)("%s wording", (locale) => {
       expect(t("onePriced")).toContain("产品项");
       expect(t("nonePriced")).toContain("产品项");
       expect(t("allLeftOut")).toContain("产品项");
-      expect(t("allLeftOut")).toContain("招标");
+      expect(t("allLeftOut")).toContain("价格表");
       expect(t("unpriced", { count: 1 })).toContain("产品项");
       expect(t("leftOut", { count: 1 })).toContain("产品项");
       expect(t("alternatives", { count: 1 })).toContain("产品项");
@@ -616,6 +616,11 @@ function sentence(message: string): string {
 /**
  * Two roles, two Chinese words, and neither borrowed by the other.
  *
+ * **The screens name the Assignee by what they do** (ADR-0045): "the people finding prices",
+ * 找价格的同事. The email and the WeCom messages keep the older pair, "assignee" and 参与人, so
+ * both pairs are the role's name here, and the last assertion is what keeps the older one off
+ * the screens.
+ *
  * 负责人 read as both Owner and Assignee for as long as both roles existed, and that is a
  * translation no single sentence catches you out on: every screen stays fluent, and the
  * reader simply cannot tell which of the two people a sentence is about. The app had
@@ -637,12 +642,16 @@ function sentence(message: string): string {
  * Chinese.
  */
 describe("the two roles in Chinese", () => {
+  const englishAssignee =
+    /\bassignees?\b|\bpeople finding prices\b|\bperson who found this price\b|\bto find prices\b/i;
+  const chineseAssignee = /参与人|找价格的同事|找到这个价格的同事/;
+
   const english = flatten(messages("en"));
   const chinese = flatten(messages("zh-Hans"));
 
   const names = {
     owner: (message: string) => /\bowners?\b/i.test(sentence(message)),
-    assignee: (message: string) => /\bassignees?\b/i.test(sentence(message)),
+    assignee: (message: string) => englishAssignee.test(sentence(message)),
   };
 
   it("spends 负责人 on the Owner and on nobody else", () => {
@@ -657,42 +666,31 @@ describe("the two roles in Chinese", () => {
     expect(misused).toEqual([]);
   });
 
-  it("spends 参与人 on the Assignee and on nobody else", () => {
+  it("spends the Assignee's name on the Assignee and on nobody else", () => {
     // The same rule pointed the other way, and not symmetry for its own sake: without it,
-    // `tenders.ownedBy` could read 参与人：{name} against English "Owner: {name}" and every
+    // `tenders.ownedBy` could read 找价格的同事：{name} against English "Owner: {name}" and every
     // other assertion here stays green. That is this ticket's own fault with the roles
     // exchanged, which is the one regression a fix like this actually invites.
     //
-    // Two keys are exempt by decision rather than by oversight. **Nobody Sourcing** names
-    // the role in Chinese — 暂无参与人 says who is absent, and #174 is explicit that it is
-    // the Assignee's word and never the Owner's — while its settled English, "Nobody
-    // sourcing", says what is not happening. **Add me** (`tenders.assignees.addMe`) names
-    // the role in Chinese — 将我添加为参与人 — so the button clearly assigns the current
-    // user to the item rather than reading like an invitation, while English stays "Add me".
-    const exempt = new Set([
-      "tenders.assignees.nobodySourcing",
-      "tenders.assignees.addMe",
-    ]);
-
     const misused = [...chinese]
-      .filter(([, message]) => message.includes("参与人"))
-      .filter(([key]) => !exempt.has(key) && !names.assignee(english.get(key) ?? ""))
+      .filter(([, message]) => chineseAssignee.test(message))
+      .filter(([key]) => !names.assignee(english.get(key) ?? ""))
       .map(([key]) => key)
       .sort();
 
     expect(misused).toEqual([]);
   });
 
-  it("calls an Assignee 参与人 wherever English names one", () => {
+  it("names the Assignee in Chinese wherever English names one", () => {
     // The two above say a Chinese word is never spent on the wrong role. This says the
     // word is spent at all — a translation that drops the role and says 有人 instead
     // breaks nothing above and loses exactly what this ticket is for.
     //
-    // `assignee` and not `assign`: "Colleague to assign" and "Not yet assigned to an item"
-    // are about the act, not the person, and Chinese says those with a verb.
+    // The person and not the act: "Nobody is finding prices yet" is about what is not
+    // happening, and Chinese says that with a verb.
     const unnamed = [...english]
       .filter(([, message]) => names.assignee(message))
-      .filter(([key]) => !(chinese.get(key) ?? "").includes("参与人"))
+      .filter(([key]) => !chineseAssignee.test(chinese.get(key) ?? ""))
       .map(([key]) => key)
       .sort();
 
@@ -704,18 +702,18 @@ describe("the two roles in Chinese", () => {
     // the reason this whole block exists — so it is also the one message every check above
     // is weakest on. Each of them is satisfied by a word appearing *somewhere* in the
     // sentence, which means the two could be swapped for each other and nothing would
-    // notice: "only the Owner who sourced this quote, or the Tender's Assignee". That
+    // notice: "only the Owner who found this price, or the Tender's Assignee". That
     // sentence is fluent, is the opposite of the rule it states, and would ship.
     //
     // Order is what tells the two apart, and it is readable here because both languages
-    // list the roles in the same order — "the assignee who sourced this, or the tender's
-    // owner". A translation that deliberately reordered them would go red and should:
+    // list the roles in the same order — "the person who found this price, or the owner
+    // of the client request". A translation that deliberately reordered them would go red and should:
     // whoever did it has to say why the clauses no longer line up.
     const jumbled = [...english]
       .filter(([, message]) => names.owner(message) && names.assignee(message))
       .filter(([key, message]) => {
         const zh = chinese.get(key) ?? "";
-        const assignee = zh.indexOf("参与人");
+        const assignee = zh.search(chineseAssignee);
         const owner = zh.indexOf("负责人");
 
         // Both have to be there before an order means anything — a Chinese sentence that
@@ -724,7 +722,7 @@ describe("the two roles in Chinese", () => {
 
         const assigneeFirstInChinese = assignee < owner;
         const assigneeFirstInEnglish =
-          sentence(message).search(/\bassignees?\b/i) <
+          sentence(message).search(englishAssignee) <
           sentence(message).search(/\bowners?\b/i);
 
         return assigneeFirstInChinese !== assigneeFirstInEnglish;
@@ -747,6 +745,19 @@ describe("the two roles in Chinese", () => {
 
     expect(glossed).toEqual([]);
   });
+
+  it("keeps the older names of the role to the messages that are sent", () => {
+    const onScreens = [...english.keys()]
+      .filter((key) => !key.startsWith("email."))
+      .filter(
+        (key) =>
+          /\bassignees?\b/i.test(sentence(english.get(key) ?? "")) ||
+          (chinese.get(key) ?? "").includes("参与人"),
+      )
+      .sort();
+
+    expect(onScreens).toEqual([]);
+  });
 });
 
 /**
@@ -764,8 +775,8 @@ describe("the two roles in Chinese", () => {
  * themselves to our own submission when it meant the client's enquiry. It pointed at the
  * opposite end of the exchange from the thing it named.
  *
- * After this, `CONTEXT.md` reads back off the screen: **Tender is 招标, Tender Item is
- * 产品项**. 投标 survives, but as the act of bidding — a different concept, not a second
+ * After this, `CONTEXT.md` reads back off the screen: **Tender is 客户询价, Tender Item is
+ * 产品项** (ADR-0045; it was 招标, which the messages that are sent still say). 投标 survives, but as the act of bidding — a different concept, not a second
  * name for this one — which is what the second assertion is here to hold apart.
  *
  * Three of the words are retired outright rather than only where English names an Item,
@@ -782,8 +793,7 @@ describe("the two roles in Chinese", () => {
  * English still decides for the two words that stay in use, for the reason it does one
  * block above: it is where the strings are written first, and it has never used one word
  * for two concepts here. `\bitems?\b` and `\bproducts?\b` are what separate the row from
- * the goods, and English keeps them apart even in the one message that names both — "A
- * tender asks for at least one product. Add an item."
+ * the goods.
  *
  * **There is deliberately no check that Chinese says 产品项 everywhere English says
  * "item",** which is the mirror of the third assertion one block above and would be wrong
@@ -861,15 +871,23 @@ describe("one word for a Tender, one for its Items, in Chinese", () => {
     // pointed at. Goes red on `tenders.sourcing.source` (为该产品询价 for "Source this
     // item") and on the four `quotes.noSupplier.*` refusals, which recorded a supplier
     // that could not be found for a *product* when what they are filed against is a row.
-    expect(unlicensed(/产品(?!项)/, names.product)).toEqual([]);
+    //
+    // Two sentences are about the goods without English having to say so: "What the supplier
+    // offers" and "No exact match." Chinese needs the noun, and it is the right one in both.
+    const aboutTheGoods = [
+      "comparison.banner.allAlternatives.title",
+      "quotes.alternativeProductName",
+    ];
+
+    expect(unlicensed(/产品(?!项)/, names.product)).toEqual(aboutTheGoods);
   });
 
-  it("names the row too, in the one message that is about both", () => {
+  it("names the row too, in any message that is about both", () => {
     // The licence above is granted per message, and a message can be about two things.
-    // `tenders.error.no_items` — "A tender asks for at least one product. Add an item." —
-    // names the goods in English and so may keep its 产品, which leaves the check above
-    // blind on exactly the half of that sentence this ticket is for: 请添加产品 for "Add
-    // an item" names the row with the bare word and stays green.
+    // "A client request asks for at least one product. Add an item." would name the goods
+    // in English and so keep its 产品, which leaves the check above blind on the other half
+    // of that sentence: 请添加产品 for "Add an item" names the row with the bare word and
+    // stays green.
     //
     // So where English names both, the Chinese has to name both too. It is the narrowest
     // form of the "wherever English says item" rule that the block comment rules out in
@@ -883,6 +901,29 @@ describe("one word for a Tender, one for its Items, in Chinese", () => {
       .sort();
 
     expect(rowUnnamed).toEqual([]);
+  });
+});
+
+/**
+ * One name for one thing on every screen (ADR-0045).
+ *
+ * The screens say client request, price, and the client's answer. "Tender", "quote" and
+ * "bid" named the same three things until then, and they still do in the email and the
+ * WeCom messages, whose words the owner chose to keep. What must not happen is one screen
+ * keeping the old name, so that a reader meets two.
+ */
+describe("one name for one thing on the screens", () => {
+  it.each([
+    ["en", /\b(?:tenders?|quot(?:e|es|ed|ing)|bids?|bidding|sourc(?:e|es|ed|ing))\b/i],
+    ["zh-Hans", /招标|投标|标书|报价单(?!位)/],
+  ] as const)("has none of the older names left on a screen in %s", (locale, older) => {
+    const stillSaying = [...flatten(messages(locale))]
+      .filter(([key]) => !key.startsWith("email."))
+      .filter(([, message]) => older.test(sentence(message)))
+      .map(([key]) => key)
+      .sort();
+
+    expect(stillSaying).toEqual([]);
   });
 });
 
@@ -1190,21 +1231,14 @@ describe("one label for a cost that is not final", () => {
  *
  * No Supplier Found is a record with a person's name on it (ADR-0004: Assignees compete
  * rather than divide, so one of them failing to find a supplier is a fact about their
- * suppliers and not a verdict on the Item). The control and its reversal are what say so
- * — "I could not source this" and "I found one after all" — and they are a pair on
- * purpose: one decision somebody is allowed to change their mind about, rather than a
- * status and an undo.
+ * suppliers and not a verdict on the Item).
  *
- * Both were already written this way in both locales when this check was added, which is
- * exactly when a wording rule is cheapest to hold and easiest to lose. The section
- * heading above them stays impersonal and is not checked here: it names the kind of
- * record, and the hint under it — kept deliberately, because it is what teaches the
- * difference between "nobody could supply this" and "nobody tried" — speaks about the
- * reader rather than for them.
+ * The control itself says "No supplier found", which is what the owner chose and what the
+ * record is called everywhere else (ADR-0045). So whose answer it is has to be said by the
+ * three sentences round it: the hint before it is pressed, the line that stands there
+ * afterwards, and the way back out, which is the reader's own "I found one after all".
  */
 describe("the sourcing refusal reads as something the Assignee did", () => {
-  const pair = ["quotes.noSupplier.record", "quotes.noSupplier.clear"];
-
   // What the first person looks like in each script, on a control this short: English
   // opens with the pronoun, Chinese with 我. The two locales are named rather than taken
   // from `locales`, because these are assertions about two particular languages' grammar.
@@ -1221,17 +1255,20 @@ describe("the sourcing refusal reads as something the Assignee did", () => {
   });
 
   it.each(Object.keys(firstPerson))(
-    "says both of them in the first person in %s",
+    "says whose answer it is, before and after, in %s",
     (locale) => {
       const flat = flatten(messages(locale));
+      const said = (key: string) => flat.get(`quotes.noSupplier.${key}`) ?? "";
+      const reader = { en: /^You\b/, "zh-Hans": /^你/ }[locale] ?? /$^/;
 
-      // Both, never one: a "No supplier found" button whose reversal still says "I found
-      // one after all" reads as two different mechanisms rather than one decision.
-      const impersonal = pair.filter(
-        (key) => !firstPerson[locale].test(flat.get(key) ?? ""),
-      );
+      expect(said("clear")).toMatch(firstPerson[locale]);
+      expect(said("hint")).toMatch(locale === "en" ? /\byour answer\b/ : /你自己/);
 
-      expect(impersonal).toEqual([]);
+      for (const key of ["mine", "mineWithNote"]) expect(said(key)).toMatch(reader);
+      for (const key of ["by", "byWithNote"]) expect(said(key)).toMatch(/^\{name\}/);
+
+      // The control and the heading over it are one name for one record.
+      expect(said("record")).toBe(said("title"));
     },
   );
 });
@@ -1279,5 +1316,82 @@ describe.each(locales)("%s hints", (locale) => {
     ];
 
     expect(retired.filter((key) => flat.has(key))).toEqual([]);
+  });
+});
+
+/**
+ * Sentences that say something the code works out. The arithmetic has its own tests; these
+ * are that the words beside it say the same thing, in both languages.
+ */
+describe("what the words claim is what the code does", () => {
+  const english = flatten(messages("en"));
+  const chinese = flatten(messages("zh-Hans"));
+
+  it("measures a close lead from the cheaper price, as `tooCloseToCall` does", () => {
+    const key = "comparison.banner.tooClose.body";
+
+    expect(english.get(key)).toMatch(/^\{runnerUp\} is \{gap\}% above \{leader\}/);
+    expect(chinese.get(key)).toMatch(/^\{runnerUp\} 比 \{leader\} 高 \{gap\}%/);
+  });
+
+  it.each([
+    ["en", english, "price"],
+    ["zh-Hans", chinese, "价格"],
+  ])("counts an Item as waiting only while it has neither answer, in %s", (_, all, price) => {
+    // The two answers `notYetSourcedCount` accepts, the second by the name it is given.
+    for (const key of ["tenders.filter.notYetSourced", "tenders.row.unsourced"]) {
+      expect(all.get(key), key).toContain(price);
+      expect(all.get(key), key).toContain(all.get("quotes.noSupplier.title"));
+    }
+  });
+
+  // Everybody reads the list over every Tender, and somebody who is not the Owner is told
+  // only of their own prices (ADR-0020). Which group a Tender stands in is said by whose
+  // turn it is: never by whether, or how many, prices are in.
+  it.each([
+    ["en", english, /\b(some|no|every|each|all|any|only|one)\b|\bfound\b|\bhas\b|\bhave\b/i],
+    ["zh-Hans", chinese, /部分|每个|所有|任何|已有|已找到|没有/],
+  ])("tells nobody what a colleague has entered, in %s", (_, all, tells) => {
+    for (const group of ["new", "sourcing", "quoted"]) {
+      for (const part of ["title", "hint"]) {
+        expect(all.get(`tenders.group.${group}.${part}`), `${group}.${part}`).not.toMatch(tells);
+      }
+    }
+  });
+
+  // An Item every price of which was ruled out is still `quoted`, and there is nothing on
+  // it to choose.
+  it.each([
+    ["en", english, /choos|chose|select|pick/i],
+    ["zh-Hans", chinese, /选/],
+  ])("promises no choice where there may be none, in %s", (_, all, promises) => {
+    for (const key of ["group.quoted.title", "group.quoted.hint", "progress.quoted"]) {
+      expect(all.get(`tenders.${key}`), key).not.toMatch(promises);
+    }
+  });
+
+  // The rate behind a price is usually that of the day it was given, sometimes an earlier
+  // one, and with the rate service out of reach the newest one stored, which can be later
+  // (`lastKnown` in `rates.ts`). So neither the note nor the mark may say which.
+  it.each([
+    ["en", english, /\b(earlier|later|old|older|stale|today)\b/i],
+    ["zh-Hans", chinese, /更早|更晚|旧|过期|今天/],
+  ])("does not date the rate a price was saved with, in %s", (_, all, dates) => {
+    for (const key of ["comparison.derivedNote", "quotes.staleRate"]) {
+      expect(all.get(key), key).not.toMatch(dates);
+    }
+  });
+
+  // The newest rate stored can also be that very day's: one lookup saves it, the next one
+  // fails and falls back on it. All that is known then is that a rate already stored was
+  // used, never that the day is another one or that rates moved by more than the gap.
+  it.each([
+    ["en", english, /\b(another|different|other) days?\b|\bdrift|\bsmaller than\b/i, /last known/],
+    ["zh-Hans", chinese, /非当日|日期不同|不同日期|超过/, /最近已知/],
+  ])("claims no other day for a rate that was fallen back on, in %s", (_, all, claims, says) => {
+    for (const key of ["quotes.staleRate", "comparison.banner.tooClose.body"]) {
+      expect(all.get(key), key).not.toMatch(claims);
+      expect(all.get(key)?.toLowerCase(), key).toMatch(says);
+    }
   });
 });

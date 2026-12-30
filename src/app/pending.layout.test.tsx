@@ -339,10 +339,9 @@ describe("the walk itself", () => {
  * `target.layout.test.tsx` ends on, and for the same reason: a guard that is a property of
  * every screen still only reaches the screens somebody composed.
  *
- * - **Record the bid as sent**, and **It has not gone out** beside it. `OutcomePanel` is an
- *   `async` Server Component that awaits `tenderVerdict`, so it is on no screen in the
- *   record at all — the note at the head of `@/test/screens` says so and says what it would
- *   take to change. The two buttons inside it are sync and can be drawn here.
+ * - **Record the bid as sent**, and **It has not gone out** beside it. The record draws
+ *   `OutcomePanel` once, for a Bid that has gone out, so of the two it holds the second;
+ *   they are one pair and are pressed as one here.
  * - **Add me**, which is drawn only for a reader who is not already an Assignee. Every
  *   composition of the Tender detail is read by somebody who is.
  * - **I found one after all**, which is drawn only where the reader has already recorded

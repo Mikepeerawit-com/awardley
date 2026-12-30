@@ -67,7 +67,7 @@ import { locales, type Locale, Screen, screens } from "@/test/screens";
  * number — controls that share a row at a desk take two on a phone — so the count is the
  * phone's, which is the one a person actually has in front of them.
  *
- * **`main`, not the whole page.** The app bar's row and the bottom bar's are outside it,
+ * **`main`, not the whole page.** The top line's row and the bottom bar's are outside it,
  * deliberately: they are the same on every screen, they have their own suites holding each
  * to one row, and counting them here would move these numbers when the shell moved rather
  * than when the screen did.

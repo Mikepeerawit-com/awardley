@@ -45,7 +45,7 @@ export function SelectQuoteButton({
         type="submit"
         variant={isSelected ? "default" : "outline"}
         disabled={isPending}
-        className="h-11 w-full"
+        className="w-full"
       >
         {isSelected
           ? isPending

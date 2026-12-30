@@ -33,14 +33,6 @@ export function SignupForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-field">
-      {state.error ? (
-        <p
-          role="alert"
-          className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
-        >
-          {t(`error.${state.error}`)}
-        </p>
-      ) : null}
 
       <div className="flex flex-col gap-label">
         <Label htmlFor="name">{t("name")}</Label>
@@ -50,7 +42,6 @@ export function SignupForm() {
           autoComplete="name"
           defaultValue={state.name}
           required
-          className="h-11"
         />
       </div>
 
@@ -66,7 +57,6 @@ export function SignupForm() {
           autoCorrect="off"
           defaultValue={state.email}
           required
-          className="h-11"
         />
       </div>
 
@@ -78,7 +68,6 @@ export function SignupForm() {
           autoComplete="organization"
           defaultValue={state.organisation}
           required
-          className="h-11"
         />
       </div>
 
@@ -97,7 +86,6 @@ export function SignupForm() {
           name="reportingCurrency"
           defaultValue={state.reportingCurrency ?? ""}
           required
-          className="h-11"
         >
           <option value="">{t("reportingCurrencyPlaceholder")}</option>
           {convertibleCurrencies.map((currency) => (
@@ -124,14 +112,21 @@ export function SignupForm() {
           autoCorrect="off"
           spellCheck={false}
           required
-          className="h-11"
         />
         <p className="type-quiet">{t("codeHint")}</p>
       </div>
 
-      <Button type="submit" disabled={isPending} className="h-11 w-full">
+      <Button type="submit" size="lg" disabled={isPending} className="mt-1 w-full">
         {isPending ? t("submitting") : t("submit")}
       </Button>
+      {state.error ? (
+        <p
+          role="alert"
+          className="text-destructive"
+        >
+          {t(`error.${state.error}`)}
+        </p>
+      ) : null}
     </form>
   );
 }

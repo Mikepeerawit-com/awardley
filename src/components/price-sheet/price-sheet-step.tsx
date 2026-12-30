@@ -45,7 +45,7 @@ export function PriceSheetStep({
         ref={toggleRef}
         type="button"
         variant="outline"
-        className="h-11 self-start"
+        className="self-start"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
@@ -68,7 +68,7 @@ export function PriceSheetStep({
             <Button
               type="button"
               variant="outline"
-              className="h-11 min-w-11 self-start"
+              className="min-w-11 lg:min-w-7 self-start"
               onClick={close}
             >
               {t("close")}
@@ -123,7 +123,7 @@ function Understood({ summary }: { summary: PriceSheetSummary }) {
             <Button
               type="button"
               variant="outline"
-              className="h-11 self-start"
+              className="self-start"
               onClick={() => setShowAll(true)}
             >
               {t("showAll", { count: alternatives.length })}
@@ -170,7 +170,7 @@ function Download({ tenderId, onClose }: { tenderId: string; onClose: () => void
           inputMode="decimal"
           autoComplete="off"
           // As on the item list: the border says invalid and the ring says focus.
-          className="h-11 max-w-32 aria-invalid:ring-0 aria-invalid:ring-ring aria-invalid:focus-visible:ring-3 dark:aria-invalid:border-destructive dark:aria-invalid:ring-ring"
+          className="max-w-32"
           aria-invalid={wrong || undefined}
           aria-describedby={wrong ? `${id}-wrong` : undefined}
           onChange={(event) => {
@@ -185,10 +185,10 @@ function Download({ tenderId, onClose }: { tenderId: string; onClose: () => void
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" className="h-11 min-w-11">
+        <Button type="submit" className="min-w-11 lg:min-w-7">
           {t("download")}
         </Button>
-        <Button type="button" variant="outline" className="h-11 min-w-11" onClick={onClose}>
+        <Button type="button" variant="outline" className="min-w-11 lg:min-w-7" onClick={onClose}>
           {t("close")}
         </Button>
       </div>

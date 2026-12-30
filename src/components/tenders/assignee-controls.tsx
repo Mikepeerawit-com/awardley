@@ -155,7 +155,13 @@ function AddPicker({
   members: Member[];
 }) {
   const t = useTranslations("tenders.assignees");
-  const [state, formAction, isPending] = useActionState(addAssigneeAction, initialState);
+  const [state, formAction, isPending] = useActionState(
+    async (previous: TenderFormState, data: FormData) => {
+      const result = await addAssigneeAction(previous, data);
+      return { ...result, userId: result.error ? String(data.get("userId")) : undefined };
+    },
+    { ...initialState, userId: undefined },
+  );
 
   return (
     // `min-w-0`: a list is as wide as the longest name in it unless it is told to give way.
@@ -167,7 +173,9 @@ function AddPicker({
 
       <div className="flex items-center gap-2">
         <NativeSelect
+          key={state.userId}
           name="userId"
+          defaultValue={state.userId}
           aria-label={t("pick")}
           className="w-auto min-w-44"
         >

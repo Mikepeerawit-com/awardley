@@ -41,9 +41,7 @@ vi.mock("@/app/actions/tenders", () => ({
     posted.update(previous, formData),
   removeTenderItemAction: (previous: unknown, formData: FormData) =>
     posted.remove(previous, formData),
-  // The panel carries the Item's assignee controls now (ADR-0033); nothing in this
-  // suite presses them, so the stubs only have to exist.
-  addAssigneeAction: async () => ({}),
+  addAssigneeAction: async () => ({ error: "not_owner" }),
   removeAssigneeAction: async () => ({}),
 }));
 
@@ -76,7 +74,10 @@ const masks: TenderItem = {
 };
 
 /** The Items as the edit screen draws them: one form each, all of them removable. */
-function drawn(items: TenderItem[], { only = false }: { only?: boolean } = {}) {
+function drawn(
+  items: TenderItem[],
+  { only = false, members = [somchai] } = {},
+) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
       {items.map((item) => (
@@ -84,7 +85,7 @@ function drawn(items: TenderItem[], { only = false }: { only?: boolean } = {}) {
           key={item.id}
           tenderId="a-tender"
           item={item}
-          members={[somchai]}
+          members={members}
           callerId={somchai.id}
           isOwner
           removable={!only}
@@ -208,4 +209,13 @@ describe("an existing Item's form", () => {
 
     await waitFor(() => expect(foldFor(masks).open).toBe(true));
   });
+});
+
+it("keeps the chosen Assignee when adding them is refused", async () => {
+  drawn([masks], { only: true, members: [somchai, { id: "nok", name: "Nok" }] });
+  await userEvent.selectOptions(screen.getByRole("combobox"), "nok");
+  await userEvent.click(screen.getByRole("button", { name: messages.tenders.assignees.add }));
+  await screen.findByText(messages.tenders.error.not_owner);
+
+  expect(screen.getByRole("combobox")).toHaveProperty("value", "nok");
 });

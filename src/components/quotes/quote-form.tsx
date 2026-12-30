@@ -272,6 +272,7 @@ export function QuoteForm({
           currency={
             <Field id="currency" label={t("currency")}>
               <NativeSelect
+                key={fields.currency}
                 id="currency"
                 name="currency"
                 defaultValue={fields.currency}

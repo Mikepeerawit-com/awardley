@@ -222,12 +222,19 @@ export function AddTenderItemsForm({
 }) {
   const t = useTranslations("tenders");
   const list = useItemList({ takenCodes, initialText });
-  const { state, save, isPending } = useListSave(
+  const { state, save, isPending, focusedAtSave } = useListSave(
     addTenderItemsAction,
     list,
     "connection_lost_adding",
   );
-  const waiting = list.lines.length === 0 ? "empty" : list.markedCount > 0 ? "lines" : null;
+  const waiting =
+    list.lines.length === 0
+      ? "empty"
+      : list.markedCount > 0
+        ? "lines"
+        : list.tooLong
+          ? "too_long"
+          : null;
   const waitingId = `add-items-waiting-${tenderId}`;
   const addLabel =
     list.lines.length === 0 ? t("item.add") : t("list.add", { count: list.lines.length });
@@ -243,14 +250,21 @@ export function AddTenderItemsForm({
             if (waiting === null && !isPending) save({ tenderId });
           }}
         >
-          <ItemListBox list={list} domId={`add-items-${tenderId}`} />
+          <ItemListBox
+            list={list}
+            domId={`add-items-${tenderId}`}
+            saving={isPending}
+            focusedAtSave={focusedAtSave}
+          />
           <TenderProblemNotice error={state.error} />
 
           {list.showBox ? null : (
             <div className="flex min-w-0 flex-col items-start gap-label">
               {waiting !== null ? (
                 <p id={waitingId} className="type-quiet">
-                  {t(`list.waiting.${waiting}`)}
+                  {waiting === "too_long"
+                    ? t("list.unread.list_too_long")
+                    : t(`list.waiting.${waiting}`)}
                 </p>
               ) : null}
               <Button

@@ -8,6 +8,7 @@ import {
   type LineFields,
   type ListProblem,
 } from "./lines";
+import { amountInWords, goesOnCounting, namesAnotherAmount } from "./second-amount";
 import {
   columnNamed,
   isBareUnit,
@@ -323,7 +324,14 @@ function amount(
   return { quantity: `${quantity} (${units.join(" / ")})`.trim(), unit: unitCells.join(" / ") };
 }
 
+/** An amount and its unit, or null: for no unit, and for a second amount in the unit's place. */
 function splitQuantity(cell: string): { quantity: string; unit: string } | null {
+  const parts = quantityThenUnit(cell);
+
+  return parts === null || namesAnotherAmount(parts.quantity, parts.unit) ? null : parts;
+}
+
+function quantityThenUnit(cell: string): { quantity: string; unit: string } | null {
   const plain = plainForms(cell);
   const match = /^(\d[\d,. ]*?)\s*([^\d\s,.].*)$/.exec(plain);
 
@@ -485,10 +493,6 @@ const amountLead =
 const range =
   /^\d[\d,. ]*(?:[^\s\d,;:/()-]+\s*)??\s*(?:[-~/&+、]|to|or|and|through|至|到|或|和|ถึง|หรือ|และ)\s*\d/i;
 
-/** An amount with no figure in it: `ten boxes`, `十盒`, `TBC`. */
-const amountInWords =
-  /^(?:(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|dozen|several|few|some|a|to|or|and|tb[acd])\b[\s-]*|[一二两兩三四五六七八九十百千几幾至到或]+|(?:หนึ่ง|สอง|สาม|สี่|ห้า|หก|เจ็ด|แปด|เก้า|สิบ|ยี่|ร้อย|พัน|ถึง|หรือ)+|若干|待定|\?+)+/i;
-
 /** A cell that may be how many, whether or not it can be read as a number. */
 function isFigure(cell: string): boolean {
   if (looksLikeCode(cell)) return false;
@@ -503,7 +507,7 @@ function isFigure(cell: string): boolean {
 
   return (
     (/\p{L}/u.test(lead) && /^\d/.test(figure)) ||
-    splitQuantity(figure) !== null ||
+    quantityThenUnit(figure) !== null ||
     range.test(figure) ||
     /^\d[\d.,\s~+/)-]*(?:or (?:more|less|so)|max|min|k|以上|以下|以内|左右)?$/i.test(figure)
   );
@@ -576,6 +580,9 @@ function saysHowMany(text: string): boolean {
   return [...text.matchAll(counts)].some(([, unit]) => isUnit(unit, { measures: false }));
 }
 
+/** "1.200" is twelve hundred to half the world, and little over one to the rest. */
+const mayBeThousands = /^[1-9]\d{0,2}\.\d{3}$/;
+
 /**
  * "Nitrile gloves M, 50 boxes": a name, then how many. A size, a strength and a pack size
  * are numbers too, so a line whose count is not plain keeps its whole text as the name.
@@ -592,8 +599,9 @@ function readPlainLine(written: string): LineFields {
     const before = plain.slice(0, start);
 
     if (!isUnit(after, { measures: false })) continue;
-    // "1.200" is twelve hundred to half the world, and little over one to the rest.
-    if (!mayBeCount(before) || /^[1-9]\d{0,2}\.\d{3}$/.test(match[0])) continue;
+    if (!mayBeCount(before) || mayBeThousands.test(match[0])) continue;
+    // Two amounts to order: the line is marked, and neither of them is looked for further on.
+    if (namesAnotherAmount(match[0], after.trim())) return { ...blank, productName: text };
 
     return {
       ...blank,
@@ -645,9 +653,12 @@ function countFirst(text: string, plain: string): LineFields | null {
   const match = /^(\d(?:[\d,.]*\d)?)\s*([^\s\d,;:/()]+)(?:\s+of\s+|[\s,;:]+)(?=[^\s\d])/i.exec(plain);
 
   if (!match || !isUnit(match[2], { measures: false })) return null;
-  if (saysHowMany(plain.slice(match[0].length))) return null;
+  if (mayBeThousands.test(match[1]) || saysHowMany(plain.slice(match[0].length))) return null;
 
   const unitAt = plain.indexOf(match[2], match[1].length);
+
+  if (namesAnotherAmount(match[1], plain.slice(unitAt))) return null;
+  if (goesOnCounting(plain.slice(unitAt + match[2].length))) return null;
 
   return {
     ...blank,

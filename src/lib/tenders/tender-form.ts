@@ -138,14 +138,19 @@ export function postedList(formData: FormData): TenderItemFields[] | null {
 
   if (!Array.isArray(posted) || !posted.every(isLine)) return null;
 
-  return posted.map((line) => ({
+  return posted.map(postedLine);
+}
+
+/** One confirmed line as the domain takes it, and as the screen counts it beforehand. */
+export function postedLine(line: LineFields): TenderItemFields {
+  return {
     productName: line.productName.trim(),
     description: line.description.trim() || null,
     quantity: parseQuantity(line.quantity) ?? Number.NaN,
     unit: line.unit.trim(),
     materialCode: line.materialCode.trim() || null,
     clientRequestNumber: line.clientRequestNumber.trim() || null,
-  }));
+  };
 }
 
 function isLine(value: unknown): value is LineFields {

@@ -17,6 +17,21 @@ The alternative was a separate confirm control beside the field, plus a `landed_
 - **`setLandedCost` stamps; `setSellingPrice` does not.** The selling price is not a claim about cost and confirms nothing.
 - **`prefillLandedCost` reads `landed_cost_confirmed_at` as "hand-edited".** An Unconfirmed cost is by definition one still sitting at a pre-filled value, so overwriting it loses nothing.
 - **Deselecting a Quote clears an Unconfirmed cost.** The basis for the number has gone, and a cost pre-filled from a Quote nobody chose is worse than an empty field.
-- **A pre-fill never stamps.** `selectQuote` writes `landed_cost_per_unit` and never `landed_cost_confirmed_at`, which is what keeps the Margin provisional until a human has been near it.
+- **A pre-fill never stamps.** It writes `landed_cost_per_unit` and never `landed_cost_confirmed_at`, which is what keeps the Margin provisional until a human has been near it.
 - **The row shows the Margin as a number the moment the cost is edited**, before the save lands. That is what the pending write is about to record, and it is the figure the person is watching as they type.
 - **A Quote priced in a unit the Item is not counted in pre-fills nothing.** The sheet refuses to rank that Item at all (ADR-0009, ticket 09); a Landed Cost quietly out by a pack size would be the same sin with none of the noise.
+
+## Amended 28 December 2026: an Unconfirmed cost follows its Quote
+
+The rules above were about the moment of selecting. The Selected Quote can also change afterwards, and an Unconfirmed cost changes with it.
+
+- **When the Selected Quote's converted price is corrected, an Unconfirmed cost becomes the new amount.** When its unit and the Item's stop agreeing, whichever of them changed, the cost is empty; when they agree again it is filled in again.
+- **When the selection goes, for any reason, an Unconfirmed cost is empty.** Deleting the Quote and ruling it out count as much as deselecting it.
+- **A Confirmed cost is never touched by any of this**, and nothing on the screen says yet that the price behind it has moved. That is left open.
+- **An emptied cost is Unconfirmed, so it follows too.** The next correction of the Selected Quote's price fills it in again, as the next selection always did.
+- **The database does it, in the same transaction as the change.** An Assignee may correct or delete their own Selected Quote and may neither write the cost nor learn of it ([ADR-0044](0044-the-database-keeps-prices-to-the-owner.md)), so it cannot be a second write of theirs. Selecting works the same way: `selectQuote` sends the selection and no cost, and an Unconfirmed cost sent beside a selection is replaced by the Selected Quote's.
+- **The amount is the stored converted price, rounded to the four places a Landed Cost has.** `prefilled_landed_cost` in SQL is what decides it. A test holds it to `prefillLandedCost` on which units are the same. A price too long for a Landed Cost to hold, or a unit of more than 1,000 bytes, fills nothing.
+- **A Quote that is Ruled Out cannot be Selected** ([ADR-0032](0032-the-owner-rules-a-quote-out-and-the-sheet-shortens-because-they-did.md)), so its price fills nothing. Selecting and ruling out each hold the Item, and the later of the two finds what the earlier one decided. A Quote stored as both before this stays as it is, and its price fills nothing until it is reopened.
+- **A correction or a ruling that meets its Item being removed is refused at once.**
+- **Every correction of what is offered holds the Item and writes it once**, whether the Quote is Selected, Ruled Out or neither, and whether the cost is Confirmed. So an Assignee's correction waits for the same things whatever the Owner has decided ([ADR-0044](0044-the-database-keeps-prices-to-the-owner.md)). The cost moves only with the price or the unit, or when the Quote is reopened.
+- **Costs stored before this are left as they were** until something about their Quote, selection or unit changes.

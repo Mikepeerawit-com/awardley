@@ -17,8 +17,11 @@ say why in the reader's language.
   confirmation, the selling price or the three columns of a ruling, not even the Owner's.
   Small functions answer with the part the reader is due.
 - **Writes by trigger.** Selection, money and rulings are the Owner's, and money needs the
-  plan's money layer. Without it the one cost that may be written is the one that follows a
-  change of selection. `created_by_user_id` never changes.
+  plan's money layer. Without it the one cost a person's own write may carry is the one that
+  follows a change of selection. That is about what somebody sends. The database moves an
+  Unconfirmed cost itself when the Selected Quote, the selection or the Item's unit changes,
+  on every plan and whoever changed it, and shows it to nobody new (ADR-0014).
+  `created_by_user_id` never changes.
 
 **Only the Owner hands a Tender over.** If they have been Disabled, an Org Admin can. The
 Org Admin still sees nothing extra (ADR-0020), and a Tender is handed over only to a live

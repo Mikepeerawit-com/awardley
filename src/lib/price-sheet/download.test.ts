@@ -401,7 +401,8 @@ describe("what is in the file", () => {
 
     expect(text.match(/Row \d+\./g)!.length).toBe(999 * 2);
     expect(text).toContain(">1068.93<");
-  });
+    // 1,000 Items on a database every other suite is using at the same moment.
+  }, 30_000);
 });
 
 describe("the answer", () => {

@@ -122,7 +122,9 @@ afterAll(async () => {
   await service.from("orgs").delete().eq("id", org);
 });
 
-describe("a Tender too long for one answer", () => {
+// Over 1,000 Items each, on a database every other suite is using at the same moment: the
+// default five seconds would measure how busy it is.
+describe("a Tender too long for one answer", { timeout: 30_000 }, () => {
   it("is read whole by its Owner, each decision on its own Item", async () => {
     const decisions = await decisionsOn(tender, owner);
     const notes = [...(await rulingsOn(tender, owner)).values()].map((row) => row.ruled_out_note);
@@ -196,7 +198,7 @@ describe("a Tender too long for one answer", () => {
 
     expect(sections.flatMap((section) => section.tenders).find((row) => row.id === long))
       .toMatchObject({ itemCount: ids.length, notYetSourced: 1, progress: "sourcing" });
-  }, 30_000);
+  });
 });
 
 it("lists every Quote on an Item that has too many for one answer", async () => {

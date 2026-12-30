@@ -1439,22 +1439,25 @@ describe("switching organisation in another tab while a Quote is being written",
   const lookAt = (org: string) =>
     service.from("users").update({ active_org_id: org }).eq("id", rival.id);
 
-  /**
-   * `rival` may enter a Quote in both organisations. They switch when `act` says so, or as
-   * the rate is asked for where it hands on the boundary.
-   */
-  async function switchingMidway(
-    act: (boundary: FxBoundary, switchNow: () => Promise<void>) => Promise<void>,
-  ) {
+  // `rival` may enter a Quote in both organisations. Staged once and left for `afterAll`: the
+  // nightly send that another suite runs sweeps every organisation, and may write them a
+  // notification here, which refuses a Membership taken away again between two tests.
+  beforeAll(async () => {
     const membership = { user_id: rival.id, org_id: otherOrgId };
-    const held = { ...membership, tender_item_id: otherItemId };
     const staged = [
       await service.from("memberships").insert(membership),
-      await service.from("tender_item_assignees").insert(held),
+      await service
+        .from("tender_item_assignees")
+        .insert({ ...membership, tender_item_id: otherItemId }),
     ];
 
     expect(staged.map(({ error }) => error)).toEqual([null, null]);
+  });
 
+  /** They switch when `act` says so, or as the rate is asked for where it hands on the boundary. */
+  async function switchingMidway(
+    act: (boundary: FxBoundary, switchNow: () => Promise<void>) => Promise<void>,
+  ) {
     const answer = rates(0.09).fetch!;
     let switched = false;
     const switchNow = async () => {
@@ -1474,9 +1477,7 @@ describe("switching organisation in another tab while a Quote is being written",
       );
       expect(switched).toBe(true);
     } finally {
-      await lookAt(orgId);
-      await service.from("tender_item_assignees").delete().match(held);
-      await service.from("memberships").delete().match(membership);
+      expect((await lookAt(orgId)).error).toBeNull();
     }
   }
 

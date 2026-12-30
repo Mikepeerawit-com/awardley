@@ -96,6 +96,12 @@ export function marginOf(item: PricedItem): Margin | null {
  * A Quote priced in a unit the Item is not counted in fills nothing, for the reason
  * `rankQuotes` refuses to rank one: the pack size is a guess at what the supplier meant,
  * and a Landed Cost out by a factor of fifty is worse than an empty field.
+ *
+ * **The database applies it**, as `prefilled_landed_cost`, and a test holds the two to the same
+ * answer on which units are the same: change one, change the other. The exact amount is the
+ * database's alone. It rounds the stored decimal to the four places a cost has, and fills
+ * nothing for a price too long for a cost or a unit of more than 1,000 bytes. This hands the
+ * price on as a JavaScript number and does none of that.
  */
 export function prefillLandedCost(
   item: { unit: string; landedCostConfirmedAt: string | null },

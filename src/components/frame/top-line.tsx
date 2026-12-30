@@ -24,6 +24,8 @@ export type Top =
       tools?: ReactNode;
       /** The pages of this place, on a computer. */
       tabs?: ReactNode;
+      /** On a phone, what stands in place of all of this: a search in use. */
+      over?: ReactNode;
     }
   | {
       kind: "back";
@@ -43,21 +45,27 @@ export type Top =
  * scrolls inside the panel; on a phone it is `sticky`.
  */
 export function TopLine({ top }: { top: Top }) {
+  const over = top.kind === "title" ? top.over : undefined;
   const Title = top.kind === "title" && top.heading === false ? "span" : "h1";
 
   return (
     <header className="bg-background border-hairline-soft sticky top-0 z-30 flex h-top shrink-0 items-center gap-2.5 border-b pr-1 pl-4 lg:static lg:gap-3 lg:pr-3 lg:pl-5">
       {top.kind === "title" ? (
         <>
-          {top.mark ? <Mark className="size-5.5 lg:hidden" /> : null}
-          <Title className={`${heading} text-base lg:text-sm`}>{top.title}</Title>
+          {over}
+          {top.mark && !over ? <Mark className="size-5.5 lg:hidden" /> : null}
+          <Title className={`${heading} text-base lg:text-sm ${over ? "max-lg:sr-only" : ""}`}>{top.title}</Title>
           {top.tabs}
         </>
       ) : (
         <Crumbs href={top.href} label={top.label} here={top.here} heading={top.heading} />
       )}
       {top.tools ? (
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">{top.tools}</div>
+        <div
+          className={`ml-auto flex shrink-0 items-center gap-1.5 ${over ? "max-lg:hidden" : ""}`}
+        >
+          {top.tools}
+        </div>
       ) : null}
     </header>
   );

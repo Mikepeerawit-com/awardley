@@ -1,6 +1,6 @@
 # The working sheet leads with the figure it ranks on
 
-> **28 December 2026.** The colours, type and words are [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md)'s. Standing: which figure leads.
+> **28 December 2026.** The supplier's own amount leads again, with the converted one after it, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Standing: the order is the converted figure's, and that figure is always marked as derived.
 
 _Written by [#150](https://github.com/Mikepeerawit-com/tender-tracker/issues/150), the question [ADR-0026](0026-the-tender-detail-has-parts.md) parked rather than took._
 

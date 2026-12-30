@@ -15,7 +15,7 @@ import {
 } from "@/lib/tenders/worklist-filter";
 
 /**
- * The reduce bar's rules, tested as arithmetic.
+ * The list's filter, tested as arithmetic.
  *
  * The filter is a pure predicate over a row precisely so that it can be tested here
  * rather than through a screen — the same split `@/lib/tenders/progress` already makes,

@@ -1,5 +1,7 @@
 # The Owner rules a Quote out, and the sheet shortens because they did
 
+> **28 December 2026.** A Ruled Out Quote stands last under its Item, in grey, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), and is ruled out from the ··· of its row. Standing: every rule about what ruling out means and what it clears.
+
 _Written by [#158](https://github.com/Mikepeerawit-com/tender-tracker/issues/158), the
 question [ADR-0030](0030-the-sheet-is-long-because-the-owner-reads-every-quote.md) named as
 the one actually open._

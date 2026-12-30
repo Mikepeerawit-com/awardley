@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -301,27 +301,41 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
         className={`${theme === "dark" ? "dark " : ""}bg-background text-foreground min-h-screen p-4 font-sans`}
       >
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} defaultOpen />
+          <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} />
         </NextIntlClientProvider>
       </div>,
     );
 
     const toggle = screen.getByRole("button", { name: messages.priceSheet.open });
-    const vatBox = screen.getByRole("textbox", { name: messages.priceSheet.vat });
+
+    // Not ringed before anybody presses Tab, so the ring below is focus's own.
+    expect(outlineColour(toggle)).toBeNull();
+    await user.tab();
+    expectRing(toggle);
+
+    // Opened from the keyboard, the panel takes the focus to its first field.
+    await user.keyboard("{Enter}");
+
+    const vatBox = await screen.findByRole("textbox", { name: messages.priceSheet.vat });
     const downloadButton = screen.getByRole("button", { name: messages.priceSheet.download });
     const closeButton = screen.getByRole("button", { name: messages.priceSheet.close });
-    const expectedOrder = [toggle, vatBox, downloadButton, closeButton];
 
+    expect([downloadButton, closeButton].map(outlineColour)).toEqual([null, null]);
+    await waitFor(() => expect(document.activeElement).toBe(vatBox));
+    expectRing(vatBox);
 
-    // None of them is ringed before anybody presses Tab, so the ring below is focus's own.
-    expect(expectedOrder.map(outlineColour)).toEqual(expectedOrder.map(() => null));
-
-    const visited: Element[] = [];
-
-    for (const expected of expectedOrder) {
+    for (const expected of [downloadButton, closeButton]) {
       await user.tab();
+      expectRing(expected);
+    }
+
+    // Pressing Enter on Close shuts the step and hands focus back to the toggle button.
+    await user.keyboard("{Enter}");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
+
+    function expectRing(expected: HTMLElement) {
       expect(document.activeElement).toBe(expected);
-      visited.push(document.activeElement!);
 
       const ringColour = outlineColour(expected);
 
@@ -334,12 +348,5 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
         indicatorContrast,
       );
     }
-
-    expect(visited).toEqual(expectedOrder);
-
-    // Pressing Enter on Close shuts the step and hands focus back to the toggle button.
-    await user.keyboard("{Enter}");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(toggle);
   });
 });

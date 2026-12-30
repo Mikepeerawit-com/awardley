@@ -209,16 +209,18 @@ describe.each<Locale>(["en", "zh-Hans"])(
           .click();
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
 
-        const section = page.locator("section#files");
+        // Under Details, whose closed line says how many there are.
+        const details = page.locator("summary").filter({ hasText: t.tenders.sections.facts });
+        const section = page.getByRole("region", { name: t.files.title });
         const dropArea = section.getByRole("group", { name: t.files.dropArea });
         const alert = section.getByRole("alert");
         const link = (name: string) => section.getByRole("link", { name, exact: true });
 
+        await details.click();
         await waitVisible(section.getByText(t.files.none, { exact: true }));
 
         // Three kinds at once, as they are dragged out of one email.
         await dropFiles(page, dropArea, [files.pdf, files.excel, files.word]);
-        await waitVisible(section.getByText(data.threeFiles, { exact: true }));
 
         for (const name of Object.values(data.files)) await waitVisible(link(name));
         expect(await savedNames()).toEqual(Object.values(data.files).sort());
@@ -241,7 +243,9 @@ describe.each<Locale>(["en", "zh-Hans"])(
         ]);
         await waitVisible(alert.getByText(t.files.error.wrong_type, { exact: true }));
 
-        await waitVisible(section.getByText(data.threeFiles, { exact: true }));
+        await details.click();
+        await waitVisible(details.getByText(data.threeFiles));
+        await details.click();
         expect(await savedNames()).toEqual(Object.values(data.files).sort());
         expect(await world.storedFilePaths(orgId, tender.id)).toHaveLength(3);
 
@@ -269,12 +273,13 @@ describe.each<Locale>(["en", "zh-Hans"])(
           section.getByText(t.files.removePrompt.replace("{name}", data.files.excel)),
         );
         await section.getByRole("button", { name: t.files.removeConfirm, exact: true }).click();
-        await waitVisible(section.getByText(data.twoFiles, { exact: true }));
         await waitHidden(link(data.files.excel));
 
         const kept = [data.files.pdf, data.files.word];
 
         await page.reload();
+        await waitVisible(details.getByText(data.twoFiles));
+        await details.click();
         for (const name of kept) await waitVisible(link(name));
         expect(await link(data.files.excel).count()).toBe(0);
         expect(await savedNames()).toEqual([...kept].sort());
@@ -314,6 +319,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await waitVisible(
           page.getByRole("heading", { level: 1, name: data.otherClientName }),
         );
+        await page.locator("summary").filter({ hasText: t.tenders.sections.facts }).click();
         await waitVisible(page.getByRole("group", { name: t.files.dropArea }));
         expect(new URL(page.url()).pathname).toBe(`/tenders/${outsidersTender.id}`);
         const ownScreen = await page.content();

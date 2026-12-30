@@ -77,7 +77,7 @@ describe("the step", () => {
     screen.getByText(/^2 items are left out/);
   });
 
-  it("uses singular English when one Item is priced, unpriced, left out or an alternative", async () => {
+  it("uses singular English when one Item is priced, unpriced, left out or a different product", async () => {
     await opened({
       priced: 1,
       total: 2,
@@ -88,13 +88,13 @@ describe("the step", () => {
     screen.getByText("1 of 2 items has a selling price");
     screen.getByText(/^1 item stays on the sheet with no selling price/);
     screen.getByText(/^1 item is left out/);
-    screen.getByText(/^1 item is an alternative/);
+    screen.getByText(/^1 item is a different product/);
   });
 
   it("says nothing of what is not there", async () => {
     await opened({ priced: 18 });
 
-    expect(screen.queryByText(/no price|left out|alternative/)).toBeNull();
+    expect(screen.queryByText(/no price|left out|different product/)).toBeNull();
   });
 
   it("names every Item offered as something else, ten at first", async () => {

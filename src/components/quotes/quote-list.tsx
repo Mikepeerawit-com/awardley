@@ -134,15 +134,9 @@ export function QuoteList({
 
           <div className="flex flex-col gap-0.5">
             {/* **Original amount primary and bold, the converted figure beneath it in
-                grey with `≈` — and the working sheet now does the opposite, on purpose**
-                (ADR-0029). The two
-                screens used to be bound together so they could never disagree about which
-                number was the real one; they are no longer, because they are read by
-                different people doing different things. This card is the Assignee's: they
-                ring a supplier and will transact in that supplier's currency, so the
-                supplier's own amount is the operative number here. The Owner's sheet
-                ranks in the Reporting Currency, so that is the figure it leads with.
-                Restoring the symmetry would cost one of the two screens its lead figure.
+                grey with `≈`.** The Assignee rings a supplier and will transact in that
+                supplier's currency, so the supplier's own amount is the operative number.
+                The page of the client request leads with it too (ADR-0045).
 
                 Mono, tabular, display size, because this card is the other place where
                 the price *is* the decision. An Assignee rings several suppliers in a row

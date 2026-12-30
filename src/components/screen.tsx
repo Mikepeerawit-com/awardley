@@ -13,16 +13,19 @@ import { ScreenBody, type MeasureWidth } from "@/components/ui/screen-body";
 export function Screen({
   top,
   measure,
+  flush,
   children,
 }: {
   top: Top;
   measure?: MeasureWidth;
+  /** A page made of rows, which run from one edge of the panel to the other. */
+  flush?: boolean;
   children: ReactNode;
 }) {
   return (
     <>
       <TopLine top={top} />
-      <ScreenBody measure={measure}>{children}</ScreenBody>
+      <ScreenBody measure={measure} flush={flush}>{children}</ScreenBody>
     </>
   );
 }

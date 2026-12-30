@@ -63,7 +63,7 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  * shell's header overflowed on every screen for an org admin and no test could see it.
  * Every screen is an `async` Server Component, most of them behind a layout that gates on
  * `currentUser`, so none is reachable from a browser test. What is reachable is the sync
- * presentational seam those pages hand their data to — `AppHeader`, `TenderRow` and
+ * presentational seam those pages hand their data to — `AppHeader`, `ListScreen` and
  * `ScreenHeader`, the last of which is the header of all three screens hand-check 1 of
  * #48 walked. That is why they are components rather than markup inlined in a page: a
  * screen with no such seam cannot be measured here at all.

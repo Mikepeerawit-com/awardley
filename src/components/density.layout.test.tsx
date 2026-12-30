@@ -126,7 +126,11 @@ const budget = {
   // Thirteen became seventeen when a Tender got its files, and all four are that section:
   // *Add files*, one row to open each of the fixture's two files, and *Remove* on the one
   // this reader added. A file somebody else added costs one row and not two.
-  tenderDetail: { en: 17, "zh-Hans": 17 },
+  //
+  // **Nine since ADR-0045**, where the screen became one row an Item and everything looked up now
+  // and then went behind Details. What is left is the row of each Item with its one button,
+  // the next step, the way to add an Item, and the one Item that stands open.
+  tenderDetail: { en: 9, "zh-Hans": 9 },
   sourcingScreen: { en: 10, "zh-Hans": 9 },
   quoteForm: { en: 2, "zh-Hans": 2 },
 } satisfies Record<string, Record<Locale, number>>;
@@ -135,14 +139,7 @@ describe(`the control-row budgets at ${phone.width}×${phone.height}`, () => {
   /**
    * **The Tender detail, read by an Assignee who does not own the Tender.**
    *
-   * ADR-0020's screen: the comparison sheet and the Outcome panel are gone, and in their
-   * place is a list of this reader's own work on each Item. What is left, on a Tender of
-   * four Items and two files, is seventeen rows — the jump bar, the header's own control, the one Item
-   * the outstanding band still names for them, two image-count badges, one *Source this
-   * item* per Item, and — since ADR-0033 put assignment on the Item — one *Take me off
-   * this item* per Item in the Assignees section, which stopped being a fold when an
-   * Item nobody is sourcing became a fact this screen must state. The last four are the
-   * files: adding, opening each of two, and removing the reader's own.
+   * ADR-0020's screen: no choice, no money and nobody else's work, on a Tender of four Items.
    *
    * The fixture is the several-Item, several-Quote one #94 built, so the number is the
    * answer to a real Tender rather than to a Tender with one thing on it.
@@ -158,7 +155,7 @@ describe(`the control-row budgets at ${phone.width}×${phone.height}`, () => {
 
       // The Items are really drawn, so a fixture that had quietly stopped reaching this
       // screen would fail here rather than pass by counting an empty column.
-      expect(screen.getAllByText(m.tenders.sourcing.source)).toHaveLength(4);
+      expect(document.querySelectorAll("#items .item-row")).toHaveLength(4);
 
       expect(controlRows(column())).toBe(budget.tenderDetail[locale]);
     },
@@ -195,6 +192,17 @@ describe(`the control-row budgets at ${phone.width}×${phone.height}`, () => {
 
     expect(controlRows(column())).toBe(budget.sourcingScreen[locale]);
     expect(controlRows(save.closest("form")!)).toBe(budget.quoteForm[locale]);
+  });
+
+  it.each(locales)(`keeps the Tender detail's rows with wider letters: in %s`, (locale, m) => {
+    render(
+      <Screen locale={locale} messages={m}>
+        {screens(m)["a tender somebody else owns"].body}
+      </Screen>,
+    );
+
+    drawWideLetters(column());
+    expect(controlRows(column())).toBe(budget.tenderDetail[locale]);
   });
 
   /**

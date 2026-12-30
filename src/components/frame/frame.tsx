@@ -111,7 +111,7 @@ function SideLink({
 }) {
   return (
     // `prefetch={false}`: the menu is drawn on every page, so its prefetches would fire on
-    // every page and be thrown away. See the note in `tender-row.tsx`.
+    // every page and be thrown away.
     <Link
       href={href}
       prefetch={false}

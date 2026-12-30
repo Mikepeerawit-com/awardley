@@ -14,6 +14,7 @@ import {
   expectNoSidewaysScroll,
   measures,
   overflowing,
+  overlapping,
   phone,
 } from "@/test/layout";
 
@@ -65,7 +66,7 @@ describe.each(themes)(`a whole %s screen at ${phone.width}×${phone.height}`, (t
     expectNoSidewaysScroll();
 
     // The top line stays one row on every screen, not just when measured on its own.
-    expect(controlRows(topLine())).toBeLessThanOrEqual(1);
+    expect(topRows()).toBeLessThanOrEqual(1);
 
     // And the three places are on every screen behind the login, including the ones that
     // stand in for a page (ADR-0045). Exactly one of each is *drawn* at 390px, inside the
@@ -121,9 +122,9 @@ describe.each(themes)(`a whole %s screen at ${phone.width}×${phone.height}`, (t
  *
  * **1118 since ADR-0045**, where it was 1280: the window, less the side menu (216), the 8px
  * of ground and the two 1px lines the page's panel stands in, and 48px inside the panel on
- * either hand. On a wider monitor the region still stops at 1280. Settings is the exception:
- * its pages are made of rows that run to the edges of the panel, so what is held there is
- * the column their words stand on.
+ * either hand. On a wider monitor the region still stops at 1280. The exception is a page made
+ * of rows, which run to the edges of the panel: Settings, the work list and the page of one
+ * client request. What is held there is the column their words stand on.
  */
 const region = 1118;
 
@@ -142,7 +143,9 @@ describe(`a whole screen at ${desk.width}×${desk.height}`, () => {
     ),
   )(
     "draws its content in the one region: %s",
-    async (_case, locale, messages, { at, body, measure }) => {
+    async (_case, locale, messages, entry) => {
+      const { at, body, measure } = entry;
+
       await page.viewport(desk.width, desk.height);
 
       render(
@@ -156,7 +159,7 @@ describe(`a whole screen at ${desk.width}×${desk.height}`, () => {
 
       // Settings is made of rows, whose lines and bands run from one edge of the panel to the
       // other, and its words stand on the same column as every other page's.
-      if (at === "settings") {
+      if (at === "settings" || "flush" in entry) {
         expect([left - panel.left, width]).toEqual([0, panel.width]);
         expect(firstWords().left - panel.left).toBe(48);
       } else {
@@ -174,7 +177,7 @@ describe(`a whole screen at ${desk.width}×${desk.height}`, () => {
       expect(document.documentElement.scrollHeight).toBe(desk.height);
 
       expectNoSidewaysScroll();
-      expect(controlRows(topLine())).toBeLessThanOrEqual(1);
+      expect(topRows()).toBeLessThanOrEqual(1);
     },
   );
 });
@@ -207,7 +210,38 @@ describe("a whole screen at the widths between", () => {
 
       expect(overflowing(document.body), `at ${width}px`).toEqual([]);
       expectNoSidewaysScroll();
-      expect(controlRows(topLine()), `at ${width}px`).toBeLessThanOrEqual(1);
+      expect(topRows(), `at ${width}px`).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+/**
+ * **No text on top of another, on the two phones.** A line that wraps needs the height of two,
+ * and a small line held close under it is drawn over it where that height was not given: as
+ * wide as it should be, so nothing above sees it.
+ */
+describe("the texts of a whole screen on a phone", () => {
+  afterEach(async () => {
+    await page.viewport(phone.width, phone.height);
+  });
+
+  it.each(
+    locales.flatMap(([locale, messages]) =>
+      Object.entries(screens(messages)).map(
+        ([name, entry]) => [`${name}, in ${locale}`, locale, messages, entry] as const,
+      ),
+    ),
+  )("keep clear of each other: %s", async (_case, locale, messages, { at, body }) => {
+    render(
+      <Screen locale={locale} messages={messages} at={at}>
+        {body}
+      </Screen>,
+    );
+
+    for (const width of [360, 390]) {
+      await page.viewport(width, 800);
+
+      expect(overlapping(document.body), `at ${width}px`).toEqual([]);
     }
   });
 });
@@ -225,6 +259,17 @@ function topLine(): HTMLElement {
   )!;
 }
 
+/** How many rows the top line takes, whatever stands open under it: a panel is not a row. */
+function topRows(): number {
+  const panel = topLine().querySelector<HTMLElement>("details[open] > :not(summary)");
+
+  panel?.style.setProperty("display", "none");
+  const rows = controlRows(topLine());
+  panel?.style.removeProperty("display");
+
+  return rows;
+}
+
 /** Where the first words in the page's body are drawn. */
 function firstWords(): DOMRect {
   const walk = document.createTreeWalker(column(), NodeFilter.SHOW_TEXT);
@@ -233,7 +278,8 @@ function firstWords(): DOMRect {
   while (walk.nextNode()) {
     const { parentElement } = walk.currentNode;
 
-    if (parentElement === null || parentElement.closest(".sr-only") !== null) continue;
+    // The names over the columns are not where a page's words begin: each stands over its own.
+    if (parentElement === null || parentElement.closest(".sr-only, [aria-hidden]")) continue;
     if (!drawn(parentElement)) continue;
 
     range.selectNodeContents(walk.currentNode);

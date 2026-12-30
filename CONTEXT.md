@@ -73,6 +73,7 @@ _Avoid_: skipped, unavailable, N/A
 **Alternative**:
 A Quote where the supplier priced a different product from the one the Tender Item
 asked for. Carries the substitute's own name — never buried in notes.
+_Label_: en "Different product" · zh 替代品.
 _Avoid_: substitute, equivalent, non-exact
 
 **Quote Photo**:
@@ -97,12 +98,14 @@ has gone out**. Neither is still work — the client pulled it, or it was bid wi
 price — and a row nobody is asking for is one no honest act of theirs could ever clear.
 Leaving them on would mean an Assignee reaching zero only by claiming they could not
 source something that was never wanted.
-
-_Label_: the screen is "My work"; a row is never headed "pending".
-On the list, en "Needs a price or “No supplier found”" · zh 待填价格或“找不到供应商”: both answers
-are named, because "without a price" would count an Item somebody has already answered for.
-On the Owner's sheet, en "No price or “No supplier found” yet" · zh 尚未填写价格或“找不到供应商”;
-on a colleague's own list, en "No price from you" · zh 你没有填写价格.
+_Label_: the list's view of them is en "Needs prices" · zh 还缺价格. The line under it, when it is
+chosen, names both answers, a price and "No supplier found", because "without a price" would
+count an Item somebody has already answered for (ADR-0045). The view shows the Owner every such
+Item, whoever holds it, and anybody else only the ones they hold and have not answered.
+The screen is "My work"; a row is never headed "pending".
+On the page of one client request, an Item nobody has answered for reads, to its Owner, en "No price
+yet" · zh 还没有价格: it is the whole team's silence, and never "from you", which is for the reader's
+own answer.
 _Avoid_: no quote, missing, blank, pending, unsourced — the last is the abbreviation a URL
 key reaches for, and it is still a second name for this
 
@@ -152,6 +155,8 @@ Sourced on rather than the Tenders you are working; my tenders, assigned to me, 
 **Selected Quote**:
 The Quote we chose to build our Bid from, per Tender Item. Different Tender Items on
 the same Tender may be Selected from different suppliers.
+_Label_: en "Choose", then "Chosen" · zh 选定, 已选定. An Item without one reads en "Not
+chosen yet" · zh 尚未选定.
 _Avoid_: chosen, winning quote, accepted
 
 **Ruled Out Quote**:
@@ -162,17 +167,17 @@ Item. Ruled out on **fit**, never on price: it survives a correction to the pric
 cleared by one to the product, and the Quote leaves the ranking and the Item's banners
 because a ranking is a statement about the offers still under consideration (ADR-0032).
 The Assignee who sourced it is never told, and nothing they do with it gives it away.
-Collapses to a stub on the Working Sheet and comes back on one tap, which is how the
-sheet shortens without anything being hidden by price.
+Stands last under its Item, in grey and on one line, and comes back on one tap, which is
+how the sheet shortens without anything being hidden by price.
 **Not No Supplier Found**, which is an Assignee saying they could not source the Item at
 all. Every Quote on an Item being ruled out is a third thing again: offers arrived, and
 none of them fit.
-_Label_: en "Rule out" · zh 排除 — a plain instruction like "Select" rather than the
+_Label_: en "Rule out" · zh 排除 — a plain instruction like "Choose" rather than the
 first person No Supplier Found uses, because only the Owner ever sees it. The state reads
-en "Ruled out" · zh 已排除报价, against 已选定报价.
-The stub is its own undo, and the word for pressing it is en "Reopen" · zh 重新纳入 — the
+en "Ruled out" · zh 已排除, against 已选定.
+The line is its own undo, and the word for pressing it is en "Reopen" · zh 重新纳入 — the
 Quote is put back among the offers under consideration, and nothing is handed back to the
-Item, which is why it is not "Select".
+Item, which is why it is not "Choose".
 _Avoid_: rejected, declined, passed — all three say the supplier was told, and nobody is;
 discounted, which is money on a screen made of prices; unsuitable, which is a status where
 this is an act.
@@ -181,11 +186,32 @@ this is an act.
 
 **Progress**:
 Where a Tender has got to, derived entirely from its data — never stored, never
-hand-maintained. Runs `new` → `sourcing` → `quoted` → `submitted`.
-_Label_: en "New" · "Needs prices" · "With the owner" · "With the client"; zh 新询价 · 还缺价格 ·
-等待负责人处理 · 等待客户答复. Everybody reads these over every Tender, so the words and the line
-under them say whose turn it is, and never who has entered a price or how many are in.
+hand-maintained. Runs `new` → `sourcing` → `quoted` → `submitted`. The list filters by it
+and is not grouped by it: see **Group**.
+_Label_: en "New" · "Finding prices" · "With the owner" · "Sent"; zh 新询价 · 正在找价格 ·
+等待负责人处理 · 已发给客户. The Owner's is worked out from everybody's Quotes. Anybody else's is
+worked out from their own answers on the Items they hold, so that no filter tells them of a
+colleague's (ADR-0020), and a Tender that asks nothing of them is "With the owner". The words
+and the line that explains them say whose turn it is, and never who has entered a price.
 _Avoid_: status, stage, state
+
+**Next Step**:
+The one thing a Tender asks of the person reading it: ask somebody for prices, add a price,
+wait for a colleague, choose, make the price sheet, write down the client's answers. Derived
+on every read from what that reader may already know, never stored, and therefore different
+for two people looking at one Tender. The Owner's follows everybody's answers; an Item they
+find prices for themselves and have not answered is said under it, as **Not Yet Sourced** is
+each person's own. Never says to anybody but the Owner whether a colleague
+has found a price (ADR-0020).
+_Label_: en "Next step" · zh 下一步.
+_Avoid_: action, task, to-do, status
+
+**Group**:
+Which part of the list a Tender stands in, decided by whose move the **Next Step** is. A
+Tender is in exactly one. **Submission Missed** stands above the rest.
+_Label_: en "Needs you", "Waiting for others", "With the client", "Finished" · zh 需要你处理,
+等待同事, 等待客户答复, 已完成.
+_Avoid_: section, stage, column
 
 **Outcome**:
 How a **Tender Item** ended: `won`, `lost`, `no_bid` (we chose not to bid), or
@@ -222,6 +248,7 @@ The *state* is derived on every read, and the *announcement* is a Reminder like 
 other: one row, dated the day after the deadline, because a deadline has not been missed
 until it has passed. That is what makes it said once rather than every morning after,
 and what makes a client's extension re-arm it (ADR-0015).
+_Label_: en "Past the client's date" · zh 已过答复客户截止日.
 _Avoid_: expired, lapsed, overdue
 
 **Awaiting Decision**:
@@ -229,9 +256,10 @@ Submitted, with Outcomes still unrecorded. Not a failure — the normal resting 
 a live Tender, and a prompt to chase the client.
 
 Progress `submitted` draws this same set, which is why ADR-0007's 29 August 2026 amendment
-demoted this from a heading to a term. Two names for one set is already one more than the
-screens need; a **third** is what the reduce bar's "with the client" would have been.
-_Avoid_: pending, open, in progress, with the client
+demoted this from a heading to a term. The list's **Group** draws it too, since ADR-0045.
+_Label_: the group reads en "With the client" · zh 等待客户答复; the view and the state read
+en "Sent" · zh 已发给客户.
+_Avoid_: pending, open, in progress
 
 **Decision Chase**:
 The Owner's own reminder to go and ask the client how it went, on a day they name
@@ -403,13 +431,13 @@ performed on it is a judgement about *fit* before price — the Owner is the cli
 direct contact and decides which Quote satisfies what the client asked for — so a ranking
 orders it and does not settle it (ADR-0030). Not drawn for an Assignee, who sees their own
 Quotes and no money (ADR-0020).
-_Label_: en "Items and prices" · zh 产品项与价格 — the screen names the parts, never the
-sheet.
-_Avoid_: comparison table, quote list — it is a table only above 768px
+_Label_: en "Items" · zh 产品项 — the screen names the parts, never the sheet. It is the
+items table of the client request's page (ADR-0045).
+_Avoid_: comparison table, quote list — it is a table only from 1024px up
 
 **Coverage**:
 How many Tender Items carry a selling price, out of all of them. Sits at the head of the
-Working Sheet's totals bar because the three money figures beside it mean nothing without
+Working Sheet's totals, at the foot of the items, because the three money figures beside it mean nothing without
 it: a Bid total across two of four Items must not be read as the Tender's.
 _Avoid_: completeness, progress, fill rate
 

@@ -1,21 +1,29 @@
 "use client";
 
-import { useActionState, useEffect, useId, useRef, useState, type RefObject } from "react";
-import { FilePlus } from "lucide-react";
+import { useActionState, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { removeTenderFileAction, type TenderFileFormState } from "@/app/actions/tender-files";
 import { useFileUpload, type FileUploadRefusal } from "@/components/files/use-file-upload";
 import { Button } from "@/components/ui/button";
-import { instantDayFormat } from "@/lib/calendar-date";
+import { whileBusy } from "@/components/ui/keeps-focus";
+import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
+import { addKey, quietKey } from "@/components/request/looks";
+import { useDay } from "@/components/use-day";
+import { todayIn } from "@/lib/calendar-date";
 import { fileAccept, fileKind, type TenderFile } from "@/lib/files/files";
 import { cn } from "@/lib/utils";
 
-/** One box to drop or pick files into, and the Tender's files under it. */
+/**
+ * The Tender's files, one to a line, and "Add files" under them (ADR-0045). The whole list is
+ * where a file can be dropped, and it shows that only while a file is held over it.
+ */
 export function TenderFiles({
   tenderId,
   files,
   timezone,
+  today,
   defaultConfirmFileId,
 }: {
   tenderId: string;
@@ -23,6 +31,8 @@ export function TenderFiles({
   files: TenderFile[] | null;
   /** The org's, for the day a file was added. */
   timezone: string;
+  /** The org's day, which decides whether a date needs its year. */
+  today: string;
   /** A file whose remove confirmation starts open — for layout guards and the contact sheet. */
   defaultConfirmFileId?: string;
 }) {
@@ -53,53 +63,51 @@ export function TenderFiles({
   }, [files]);
 
   return (
-    <div className="flex min-w-0 flex-col gap-field">
-      <DropArea tenderId={tenderId} addButtonRef={addButtonRef} />
-
+    <DropArea tenderId={tenderId} addButtonRef={addButtonRef}>
       {files === null ? (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="text-destructive">
           {t("unreadable")}
         </p>
       ) : files.length === 0 ? (
         <p className="type-quiet">{t("none")}</p>
       ) : (
-        <div className="flex min-w-0 flex-col gap-label">
-          <p className="type-quiet">{t("count", { count: files.length })}</p>
-          <ul className="bg-card rounded-surface shadow-surface flex min-w-0 flex-col divide-y px-4">
-            {files.map((file, index) => (
-              <FileRow
-                key={file.id}
-                tenderId={tenderId}
-                file={file}
-                timezone={timezone}
-                defaultConfirming={defaultConfirmFileId === file.id}
-                registerLink={(node) => {
-                  if (node) linkRefs.current.set(file.id, node);
-                  else linkRefs.current.delete(file.id);
-                }}
-                onRemoveStart={() => {
-                  pendingRemovalRef.current = { fileId: file.id, index };
-                }}
-                onRemoveError={() => {
-                  if (pendingRemovalRef.current?.fileId === file.id) {
-                    pendingRemovalRef.current = null;
-                  }
-                }}
-              />
-            ))}
-          </ul>
-        </div>
+        <ul className="flex min-w-0 flex-col">
+          {files.map((file, index) => (
+            <FileRow
+              key={file.id}
+              tenderId={tenderId}
+              file={file}
+              timezone={timezone}
+              today={today}
+              defaultConfirming={defaultConfirmFileId === file.id}
+              registerLink={(node) => {
+                if (node) linkRefs.current.set(file.id, node);
+                else linkRefs.current.delete(file.id);
+              }}
+              onRemoveStart={() => {
+                pendingRemovalRef.current = { fileId: file.id, index };
+              }}
+              onRemoveError={() => {
+                if (pendingRemovalRef.current?.fileId === file.id) {
+                  pendingRemovalRef.current = null;
+                }
+              }}
+            />
+          ))}
+        </ul>
       )}
-    </div>
+    </DropArea>
   );
 }
 
 function DropArea({
   tenderId,
   addButtonRef,
+  children,
 }: {
   tenderId: string;
   addButtonRef: RefObject<HTMLButtonElement | null>;
+  children: ReactNode;
 }) {
   const t = useTranslations("files");
   const hintId = useId();
@@ -107,6 +115,7 @@ function DropArea({
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const { refusal, progress, upload } = useFileUpload(tenderId);
+  useUnfoldsWhenRefused(useMemo(() => ({ error: refusal }), [refusal]));
   const busy = progress !== null;
   const describedBy = `${hintId} ${everyoneId}`;
 
@@ -134,9 +143,8 @@ function DropArea({
         aria-describedby={describedBy}
         aria-busy={busy || undefined}
         className={cn(
-          "rounded-surface flex min-w-0 flex-col items-start gap-2 border border-dashed p-4",
-          over && !busy && "border-ring bg-muted",
-          busy && "bg-muted/40",
+          "rounded-control flex min-w-0 flex-col",
+          over && !busy && "bg-hover outline-ring outline outline-offset-4 outline-dashed",
         )}
         onDragOver={(event) => {
           event.preventDefault();
@@ -152,6 +160,7 @@ function DropArea({
           if (!busy) void upload([...event.dataTransfer.files]);
         }}
       >
+        {children}
         {/* Off-screen and pressed by the button, as in `quote-photo-picker.tsx`. */}
         <input
           ref={input}
@@ -170,29 +179,25 @@ function DropArea({
           }}
         />
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <Button
+          <button
             ref={addButtonRef}
             type="button"
-            variant="outline"
-            className="min-w-11 lg:min-w-7"
+            className={addKey}
             aria-describedby={describedBy}
-            disabled={busy}
-            onClick={() => input.current?.click()}
+            {...whileBusy(busy)}
+            {...(busy ? {} : { onClick: () => input.current?.click() })}
           >
-            <FilePlus aria-hidden="true" />
+            <Plus aria-hidden="true" className="text-icon size-4" />
             {busy ? t("adding") : t("add")}
-          </Button>
+          </button>
           {/* Kept mounted beside the button so progress announcements reach screen readers
               reliably and starting or finishing an upload does not shift the list below. */}
           <p role="status" aria-live="polite" aria-atomic="true" className="type-quiet">
             {progress ? t("uploading", progress) : null}
           </p>
         </div>
-        <p id={hintId} className="type-quiet">
-          {t("hint")}
-        </p>
-        <p id={everyoneId} className="type-quiet">
-          {t("everyone")}
+        <p className="field-label">
+          <span id={hintId}>{t("hint")}</span> <span id={everyoneId}>{t("everyone")}</span>
         </p>
       </div>
 
@@ -205,6 +210,7 @@ function FileRow({
   tenderId,
   file,
   timezone,
+  today,
   defaultConfirming,
   registerLink,
   onRemoveStart,
@@ -213,6 +219,7 @@ function FileRow({
   tenderId: string;
   file: TenderFile;
   timezone: string;
+  today: string;
   defaultConfirming: boolean;
   registerLink: (node: HTMLAnchorElement | null) => void;
   onRemoveStart: () => void;
@@ -220,26 +227,27 @@ function FileRow({
 }) {
   const t = useTranslations("files");
   const format = useFormatter();
+  const day = useDay(today);
 
   return (
-    <li className="flex min-w-0 flex-col py-2">
+    <li className="relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 max-lg:pb-1 lg:min-h-8 lg:grid-cols-[minmax(0,1fr)_fit-content(60%)_auto] lg:gap-x-4">
       {/* A plain link: `next/link` would fetch ahead, and each fetch makes a signed link.
           A PDF gets a tab of its own; the others download and leave this page alone. */}
       <a
         ref={registerLink}
         href={`/tenders/${tenderId}/files/${file.id}`}
-        className="flex min-h-11 lg:min-h-8 min-w-0 items-center rounded-control py-2 text-sm font-medium underline underline-offset-4"
+        className="hover:decoration-key-line rounded-control flex min-h-11 min-w-0 items-center py-2 underline-offset-3 hover:underline lg:min-h-8 lg:py-1 lg:leading-4"
         {...(fileKind(file.name)?.extension === "pdf"
           ? { target: "_blank", rel: "noopener noreferrer" }
           : {})}
       >
-        <span className="min-w-0 break-words">{file.name}</span>
+        <span className="min-w-0 wrap-anywhere">{file.name}</span>
       </a>
-      <p className="type-quiet min-w-0 break-words">
+      <p className="field-label min-w-0 break-words max-lg:col-start-1 max-lg:row-start-2 max-lg:-mt-2 lg:py-1 lg:text-right">
         {t("about", {
           size: format.number(...sizeOf(file.byteSize)),
           name: file.uploadedByName,
-          date: format.dateTime(new Date(file.uploadedAt), instantDayFormat(timezone)),
+          date: day(todayIn(timezone, new Date(file.uploadedAt))),
         })}
       </p>
       {file.mayRemove ? (
@@ -273,6 +281,7 @@ function Remove({
     removeTenderFileAction,
     {},
   );
+  useUnfoldsWhenRefused(state);
   const [confirming, setConfirming] = useState(defaultConfirming);
   const removeButtonRef = useRef<HTMLButtonElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
@@ -298,12 +307,10 @@ function Remove({
 
   if (!confirming) {
     return (
-      <Button
+      <button
         ref={removeButtonRef}
         type="button"
-        variant="ghost"
-        size="sm"
-        className="min-w-11 lg:min-w-7 self-start"
+        className={cn(quietKey, "max-lg:col-start-2 max-lg:row-start-1")}
         aria-label={t("removeNamed", { name: file.name })}
         onClick={() => {
           focusAfterToggleRef.current = "cancel";
@@ -311,12 +318,12 @@ function Remove({
         }}
       >
         {t("remove")}
-      </Button>
+      </button>
     );
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-label pt-2">
+    <div className="col-span-full flex min-w-0 flex-col gap-label py-2">
       <p role="alert" className="min-w-0 text-sm font-medium break-words">
         {t("removePrompt", { name: file.name })}
       </p>
@@ -332,6 +339,7 @@ function Remove({
           variant="destructive"
           size="sm"
           className="min-w-11 lg:min-w-7"
+          focusableWhenDisabled
           disabled={isPending}
         >
           {isPending ? t("removing") : t("removeConfirm")}

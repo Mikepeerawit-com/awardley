@@ -64,8 +64,12 @@ export function QuotePhotoControls({
           images={photos}
         />
 
+        {/* On a phone this card is narrower than the form, and the two keys share its row.
+            Their sides give the words room, so that a face a little wider than one machine's
+            does not part them. The height is the button's own; a computer has room already. */}
         <QuotePhotoPicker
           disabled={busy}
+          keyClass="gap-1 px-2 lg:gap-1.5"
           onPicked={(files) =>
             upload(files, quotePhotoDestination({ quoteId, tenderId }))
           }

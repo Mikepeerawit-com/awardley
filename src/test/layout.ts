@@ -118,6 +118,40 @@ export function controlRows(root: HTMLElement): number {
 }
 
 /**
+ * Draws the words on every link and button inside `root` at one stated width a letter,
+ * whichever face the machine has.
+ *
+ * A row that only just fits on one machine wraps on the next, because the face behind Inter
+ * is the device's own. The width is stated rather than added to what was drawn, so a suite
+ * asks the same of the row on a Mac and on the runner. In parts of the type size: `latin` is
+ * what a wide bold face such as DejaVu Sans Bold needs, about a sixth more than a Mac
+ * draws, and `han` a tenth more than the square a Han glyph fills.
+ */
+export function drawWideLetters(root: HTMLElement, { latin = 0.625, han = 1.1 } = {}): void {
+  for (const control of root.querySelectorAll<HTMLElement>("a, button")) {
+    const words = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+
+    while (words.nextNode()) {
+      const text = words.currentNode as Text;
+      const letters = [...text.data];
+      const element = text.parentElement!;
+      const range = document.createRange();
+
+      element.style.letterSpacing = "0";
+      range.selectNodeContents(text);
+
+      const size = Number.parseFloat(getComputedStyle(element).fontSize);
+      const wanted = letters.reduce(
+        (sum, letter) => sum + size * (/\p{Script=Han}/u.test(letter) ? han : latin),
+        0,
+      );
+
+      element.style.letterSpacing = `${(wanted - range.getBoundingClientRect().width) / letters.length}px`;
+    }
+  }
+}
+
+/**
  * Whether an element was given a box on the page at all.
  *
  * The question every measurement here is really asking — *did a reader see this* — and

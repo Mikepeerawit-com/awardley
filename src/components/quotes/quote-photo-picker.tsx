@@ -40,6 +40,7 @@ import { photoAccept } from "@/lib/images/images";
 export function QuotePhotoPicker({
   onPicked,
   disabled = false,
+  keyClass,
 }: {
   /**
    * What was chosen. Never called empty — a picker dismissed without a choice says
@@ -48,6 +49,8 @@ export function QuotePhotoPicker({
    */
   onPicked: (files: File[]) => unknown;
   disabled?: boolean;
+  /** What the caller's row asks of the two keys, where it is short of width. */
+  keyClass?: string;
 }) {
   const t = useTranslations("quotes.photos");
   const camera = useRef<HTMLInputElement>(null);
@@ -96,6 +99,7 @@ export function QuotePhotoPicker({
       <Button
         type="button"
         variant="outline"
+        className={keyClass}
         disabled={disabled}
         onClick={() => camera.current?.click()}
       >
@@ -106,6 +110,7 @@ export function QuotePhotoPicker({
       <Button
         type="button"
         variant="outline"
+        className={keyClass}
         disabled={disabled}
         onClick={() => library.current?.click()}
       >

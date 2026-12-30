@@ -3,7 +3,9 @@
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
-import { startTrialAction, type TrialState } from "@/app/actions/billing";
+import { beginTrialAction, type TrialState } from "@/app/actions/billing";
+import { Way } from "@/components/settings/settings-parts";
+import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 
 const initialState: TrialState = {};
@@ -27,22 +29,22 @@ const initialState: TrialState = {};
  */
 export function BillingTrialForm() {
   const t = useTranslations("billing");
-  const [state, formAction, isPending] = useActionState(startTrialAction, initialState);
+  const [state, formAction, isPending] = useActionState(beginTrialAction, initialState);
 
   return (
-    <form action={formAction} className="flex flex-col gap-field">
-      <p className="type-quiet">{t("trialForm.explain")}</p>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={isPending} className="h-11">
+    <Way title={t("trialForm.title")}>
+      <p>{t("trialForm.explain")}</p>
+      <form action={formAction} className="mt-2">
+        <ShownOrgField />
+        <Button type="submit" disabled={isPending}>
           {isPending ? t("trialForm.starting") : t("trialForm.start")}
         </Button>
         {state.status ? (
-          <span role="status" className="text-destructive text-xs">
+          <p role="status" className="text-destructive mt-1">
             {t(`status.${state.status}`)}
-          </span>
+          </p>
         ) : null}
-      </div>
-    </form>
+      </form>
+    </Way>
   );
 }

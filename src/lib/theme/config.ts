@@ -3,7 +3,7 @@
  * one puts on the document.
  *
  * **System is the default and is a stored answer rather than the absence of one.** A
- * reader who has never opened Preferences follows their device, which is the answer
+ * reader who has never chosen one follows their device, which is the answer
  * nobody has to be asked for — and a reader who pinned dark and came back to System did
  * something, which a null could not tell apart from never having decided (ADR-0024).
  *

@@ -1,5 +1,7 @@
 # The edit screen is not a transcript of the table
 
+> **28 December 2026.** The colours, type and words are [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md)'s. Standing: everything this decides about the screen.
+
 > **Applies [ADR-0026](0026-the-tender-detail-has-parts.md)'s rules to the Owner's other
 > long screen, and settles one thing that decision left ambiguous:** whether a block that
 > is a `Fold` on one screen has to be a `Fold` on every screen. It does not.

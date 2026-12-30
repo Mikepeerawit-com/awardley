@@ -1,0 +1,290 @@
+import { rankQuotes, sameUnit } from "@/lib/comparison/ranking";
+import type { SheetItem } from "@/lib/comparison/sheet";
+import {
+  offeredInstead,
+  priceSheetSummary,
+  type PriceSheetSummary,
+} from "@/lib/price-sheet/price-sheet";
+import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
+import { requestState, type PriceSheetRead, type RequestState } from "@/lib/tenders/next-step";
+import type { SourcingItem, TenderScreenData } from "@/lib/tenders/tender-screen";
+import type { Tender, TenderItem } from "@/lib/tenders/tenders";
+
+/**
+ * **What the page of one client request says about each of its Items**, worked out from what
+ * `loadTenderScreen` returned to this reader and from nothing else (ADR-0045).
+ *
+ * The loader has already decided who may see what (ADR-0020). An Owner's Items carry every
+ * Quote, the decision and the money; a colleague's carry their own Quotes and their own
+ * answer, and there is no field here that could say more: `price` below has a set of words
+ * for each reader, and the colleague's are about *their* prices only.
+ */
+export type RequestView = TenderScreenData & { tender: Tender };
+
+/** Where one Item stands, in the words of its row. */
+export type PriceWords =
+  /** The Owner's: chosen, still to choose, or why there is nothing to choose from. */
+  | "chosen"
+  | "not_chosen"
+  | "all_ruled_out"
+  | "different_only"
+  /** Both readers': nobody they can see has a price for it. */
+  | "no_supplier"
+  | "none"
+  /** A colleague's: how many prices they gave, or an Item that is not theirs to price. */
+  | "yours"
+  | "not_yours";
+
+export type RequestItem = Pick<
+  TenderItem,
+  "id" | "productName" | "quantity" | "unit" | "assignees" | "outcome" | "outcomeAt"
+> & {
+  /** Its place in the client's list, from 1: what every sentence calls it by. */
+  number: number;
+  words: PriceWords;
+  /** The Selected Quote. Always null for a colleague, who is never told of one. */
+  chosen: Quote | null;
+  /** Every Quote this reader may see: the ones to choose from first, cheapest first. */
+  prices: Quote[];
+  /**
+   * What the whole Item comes to at each price still to choose from, by Quote and in the
+   * Tender's currency. `null` where the price is for another unit. Empty for a colleague.
+   */
+  lineTotals: ReadonlyMap<string, number | null>;
+  /** Who answered "No supplier found", of the answers this reader may see. */
+  noSupplier: NoSupplierFound[];
+  /** Is this reader one of the people finding prices for it? */
+  isFinder: boolean;
+  /**
+   * This reader still owes a price or a "No supplier found" on it, whatever anybody else has
+   * answered: it is on their My work.
+   */
+  isOwed: boolean;
+  /** The Owner's comparison and money. Null for everybody else. */
+  sheet: SheetItem | null;
+};
+
+export function requestItems(view: RequestView, readerId: string): RequestItem[] {
+  const byId = new Map(view.tender.items.map((item) => [item.id, item]));
+  const rows = view.screen === "comparison" ? view.sheet.items : view.items;
+
+  return rows.flatMap((row, index) => {
+    const item = byId.get(row.id);
+
+    // Two reads of one list, and an Item removed between them is on neither's page.
+    if (item === undefined) return [];
+
+    const isFinder = item.assignees.some((person) => person.id === readerId);
+    const common = {
+      id: item.id,
+      // From the read its prices came with, so that what is shown is what is counted with.
+      productName: row.productName,
+      quantity: row.quantity,
+      unit: row.unit,
+      assignees: item.assignees,
+      outcome: item.outcome,
+      outcomeAt: item.outcomeAt,
+      number: index + 1,
+      isFinder,
+      isOwed:
+        isFinder &&
+        item.outcome === null &&
+        view.tender.submittedAt === null &&
+        !hasAnswered(row, readerId),
+    };
+
+    return ["sourcing" in row ? owners(common, row) : colleagues(common, row)];
+  });
+}
+
+/** Whether this reader has given a price or said that nobody has it. */
+function hasAnswered(row: SheetItem | SourcingItem, readerId: string): boolean {
+  return "sourcing" in row
+    ? row.quotes.some((quote) => quote.sourcedByUserId === readerId) ||
+        row.sourcing.noSupplierFound.some(({ userId }) => userId === readerId)
+    : row.yourQuotes.length > 0 || row.yourNoSupplierFound !== null;
+}
+
+type Common = Omit<RequestItem, "words" | "chosen" | "prices" | "lineTotals" | "noSupplier" | "sheet">;
+
+function owners(common: Common, sheet: SheetItem): RequestItem {
+  const standing = sheet.quotes.filter((quote) => quote.ruledOut === null);
+  const ruledOut = sheet.quotes.filter((quote) => quote.ruledOut !== null);
+  const chosen = sheet.quotes.find((quote) => quote.id === sheet.selectedQuoteId) ?? null;
+  const ranked = rankQuotes(sheet, standing);
+  const { noSupplierFound } = sheet.sourcing;
+
+  return {
+    ...common,
+    words:
+      chosen !== null
+        ? "chosen"
+        : sheet.quotes.length === 0
+          ? noSupplierFound.length > 0
+            ? "no_supplier"
+            : "none"
+          : standing.length === 0
+            ? "all_ruled_out"
+            : standing.every((quote) => quote.matchType === "alternative")
+              ? "different_only"
+              : "not_chosen",
+    chosen,
+    prices: [...ranked.map(({ quote }) => quote), ...ruledOut],
+    lineTotals: new Map(ranked.map((row) => [row.quote.id, row.lineTotalReporting])),
+    noSupplier: noSupplierFound,
+    sheet,
+  };
+}
+
+function colleagues(
+  common: Common,
+  { yourQuotes, yourNoSupplierFound }: SourcingItem,
+): RequestItem {
+  return {
+    ...common,
+    words:
+      yourQuotes.length > 0
+        ? "yours"
+        : yourNoSupplierFound !== null
+          ? "no_supplier"
+          : common.isFinder
+            ? "none"
+            : "not_yours",
+    chosen: null,
+    prices: yourQuotes,
+    lineTotals: new Map(),
+    noSupplier: yourNoSupplierFound === null ? [] : [yourNoSupplierFound],
+    sheet: null,
+  };
+}
+
+/**
+ * The next step, the ring and the counts of the page: `requestState`, asked with the same
+ * facts the work list asks it with, so a row and the page behind it never disagree.
+ *
+ * Nothing is called ready on a read that failed or that another one contradicts: see
+ * {@link sheetRead} and {@link readsAgree}.
+ */
+export function requestPageState(
+  view: RequestView,
+  items: RequestItem[],
+  readerId: string,
+  today: string,
+): RequestState {
+  const { tender } = view;
+  const isOwner = view.screen === "comparison";
+
+  return requestState(
+    {
+      submittedAt: tender.submittedAt,
+      internalQuoteDeadline: tender.internalQuoteDeadline,
+      clientSubmissionDeadline: tender.clientSubmissionDeadline,
+      incomplete: tender.items.some(({ id }) => !items.some((item) => item.id === id)),
+      items: items.map((item) => ({
+        id: item.id,
+        outcome: item.outcome,
+        finders: item.assignees.map((person) => person.id),
+        priced: item.prices.length > 0,
+        noSupplier: item.noSupplier.length > 0,
+        ...(item.sheet === null
+          ? {}
+          : {
+              choosable: item.prices.some((quote) => quote.ruledOut === null),
+              chosen: item.chosen !== null,
+              sold: item.sheet.sellingPricePerUnit !== null,
+            }),
+      })),
+    },
+    {
+      id: readerId,
+      isOwner,
+      priceSheet: !isOwner
+        ? "no"
+        : readsAgree(view, items)
+          ? sheetRead(view.priceSheet, items)
+          : "unread",
+      members: new Set(view.members.map(({ id }) => id)),
+    },
+    today,
+  );
+}
+
+/**
+ * Whether the request and the comparison under it, which are two reads, are of the same Items.
+ * Somebody who changes ten pieces to twenty between them leaves prices chosen for ten.
+ */
+function readsAgree({ tender, ...view }: RequestView, items: RequestItem[]): boolean {
+  const rows = view.screen === "comparison" ? view.sheet.items : view.items;
+  const shown = new Map(items.map((item) => [item.id, item]));
+
+  return (
+    rows.length === tender.items.length &&
+    tender.items.every((item) => {
+      const other = shown.get(item.id);
+
+      return (
+        other !== undefined &&
+        (["productName", "quantity", "unit"] as const).every((fact) => item[fact] === other[fact])
+      );
+    })
+  );
+}
+
+/**
+ * What the price sheet would say by this page's own figures: what the reader has in front of
+ * them when they press Download, and so what the download carries the mark of.
+ */
+export function shownPriceSheet(items: RequestItem[]): PriceSheetSummary {
+  return priceSheetSummary(
+    items.map(({ productName, quantity, unit, outcome, chosen, sheet }) => ({
+      productName,
+      quantity,
+      unit,
+      outcome,
+      sellingPricePerUnit: sheet?.sellingPricePerUnit ?? null,
+      offeredInstead: offeredInstead(chosen),
+    })),
+  );
+}
+
+/**
+ * Whether the price sheet can be believed. It comes from a read of its own, and what it would
+ * hold has to be what this page shows: the same lines at the same prices, by their mark, and as
+ * many Items left out.
+ */
+function sheetRead(
+  sheet: Extract<RequestView, { screen: "comparison" }>["priceSheet"],
+  items: RequestItem[],
+): PriceSheetRead {
+  if (sheet === null) return "no";
+  if (sheet === "unreadable" || sheet === "unknown") return "unread";
+
+  const shown = shownPriceSheet(items);
+
+  return (["mark", "total", "priced", "leftOut"] as const).every(
+    (fact) => sheet[fact] === shown[fact],
+  )
+    ? "yes"
+    : "unread";
+}
+
+/**
+ * Which Item stands open when the page arrives: the one the address names, or the only one,
+ * or for the Owner the first with a price to choose, and failing that the first whose every
+ * price is ruled out, because that one still has work left on it. One, never all of them: a
+ * page that opened every undecided Item was a page nobody could see the end of.
+ */
+export function openedItem(items: RequestItem[], asked: string | null): string | null {
+  if (asked !== null && items.some((item) => item.id === asked)) return asked;
+  if (items.length === 1) return items[0].id;
+
+  const first = (...states: RequestItem["words"][]) =>
+    items.find(({ words, outcome }) => outcome === null && states.includes(words))?.id;
+
+  return first("not_chosen", "different_only") ?? first("all_ruled_out") ?? null;
+}
+
+/** The unit a price is for, where that is not the Item's own: a box of 50, not a piece. */
+export function otherUnit(item: Pick<RequestItem, "unit">, quote: Quote): string | null {
+  return sameUnit(item.unit, quote.quotedUnit) ? null : quote.quotedUnit;
+}

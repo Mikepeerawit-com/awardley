@@ -53,7 +53,7 @@ function wasRefused(state: TenderFormState): boolean {
  * the fold.
  *
  * **Openness is derived on every render and never remembered**, the posture {@link Fold}
- * and `ItemDisclosure` already take. Two things derive it, and nothing else may: a submit
+ * already takes. Two things derive it, and nothing else may: a submit
  * this Item's server refused, which brings it back open with what was typed still in it,
  * and `defaultOpen` for the case the page knows about and this component does not — a
  * Tender with one Item on it. A fold the reader opened by hand survives a save that
@@ -126,7 +126,13 @@ export function EditTenderItemForm({
   return (
     // No surface of its own: `Fold` already draws the card this form used to draw for
     // itself, and its panel already spends the padding.
-    <Fold level={3} title={item.productName} defaultOpen={defaultOpen || refused}>
+    <Fold
+      // What "Edit item" on the client request's page leads to.
+      id={`edit-item-${item.id}`}
+      level={3}
+      title={item.productName}
+      defaultOpen={defaultOpen || refused}
+    >
       <div className="flex flex-col gap-field">
         <form id={saveId} action={formAction} className="flex flex-col gap-field">
           <input type="hidden" name="tenderId" value={tenderId} />
@@ -158,7 +164,6 @@ export function EditTenderItemForm({
             form={saveId}
             variant="outline"
             disabled={isPending}
-            className="h-11"
           >
             {isPending ? t("form.saving") : t("form.save")}
           </Button>
@@ -169,7 +174,6 @@ export function EditTenderItemForm({
               form={removeId}
               variant="destructive"
               disabled={isRemoving}
-              className="h-11"
             >
               {isRemoving ? t("item.removing") : t("item.remove")}
             </Button>
@@ -218,12 +222,19 @@ export function AddTenderItemsForm({
 }) {
   const t = useTranslations("tenders");
   const list = useItemList({ takenCodes, initialText });
-  const { state, save, isPending } = useListSave(
+  const { state, save, isPending, focusedAtSave } = useListSave(
     addTenderItemsAction,
     list,
     "connection_lost_adding",
   );
-  const waiting = list.lines.length === 0 ? "empty" : list.markedCount > 0 ? "lines" : null;
+  const waiting =
+    list.lines.length === 0
+      ? "empty"
+      : list.markedCount > 0
+        ? "lines"
+        : list.tooLong
+          ? "too_long"
+          : null;
   const waitingId = `add-items-waiting-${tenderId}`;
   const addLabel =
     list.lines.length === 0 ? t("item.add") : t("list.add", { count: list.lines.length });
@@ -239,21 +250,27 @@ export function AddTenderItemsForm({
             if (waiting === null && !isPending) save({ tenderId });
           }}
         >
-          <ItemListBox list={list} domId={`add-items-${tenderId}`} />
+          <ItemListBox
+            list={list}
+            domId={`add-items-${tenderId}`}
+            saving={isPending}
+            focusedAtSave={focusedAtSave}
+          />
           <TenderProblemNotice error={state.error} />
 
           {list.showBox ? null : (
             <div className="flex min-w-0 flex-col items-start gap-label">
               {waiting !== null ? (
                 <p id={waitingId} className="type-quiet">
-                  {t(`list.waiting.${waiting}`)}
+                  {waiting === "too_long"
+                    ? t("list.unread.list_too_long")
+                    : t(`list.waiting.${waiting}`)}
                 </p>
               ) : null}
               <Button
                 type="submit"
                 disabled={isPending || waiting !== null}
                 aria-describedby={waiting === null ? undefined : waitingId}
-                className="h-11"
               >
                 <SaveLabel idle={addLabel} isPending={isPending} />
               </Button>

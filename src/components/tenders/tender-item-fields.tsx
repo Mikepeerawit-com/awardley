@@ -36,7 +36,6 @@ export function TenderItemInputs({
             id={`${domId}-productName`}
             name="itemProductName"
             defaultValue={defaults?.productName}
-            className="h-11"
           />
         </div>
 
@@ -46,7 +45,6 @@ export function TenderItemInputs({
             id={`${domId}-description`}
             name="itemDescription"
             defaultValue={defaults?.description}
-            className="h-11"
           />
         </div>
       </div>
@@ -71,7 +69,6 @@ export function TenderItemInputs({
             min="0"
             step="any"
             defaultValue={defaults?.quantity}
-            className="h-11"
           />
         </div>
 
@@ -82,7 +79,6 @@ export function TenderItemInputs({
             name="itemUnit"
             defaultValue={defaults?.unit}
             placeholder={t("unitPlaceholder")}
-            className="h-11"
           />
         </div>
       </div>
@@ -97,7 +93,6 @@ export function TenderItemInputs({
               id={`${domId}-${code}`}
               name={code === "materialCode" ? "itemMaterialCode" : "itemClientRequestNumber"}
               defaultValue={defaults?.[code]}
-              className="h-11"
             />
           </div>
         ))}

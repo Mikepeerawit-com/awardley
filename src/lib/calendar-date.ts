@@ -86,3 +86,14 @@ export function daysBetween(from: string, to: string): number {
 
   return Math.round((calendarDate(to).getTime() - calendarDate(from).getTime()) / day);
 }
+
+/**
+ * The parts a screen writes a day from, by the messages under `day`: the year is said only
+ * of a day more than half a year away, where "3 Mar" would be a question.
+ */
+export function dayParts(value: string, today: string) {
+  const [year, month, day] = value.split("-").map(Number);
+  const near = Math.abs(daysBetween(today, value)) <= 183;
+
+  return { form: near ? "short" : "full", values: { year: String(year), month: String(month), day } } as const;
+}

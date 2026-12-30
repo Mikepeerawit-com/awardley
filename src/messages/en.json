@@ -1,31 +1,42 @@
 {
   "app": {
     "name": "Awardley",
-    "description": "Tenders, the quotes gathered against them, and what was bid back.",
+    "description": "Client requests, the prices found for them, and what was sent back to the client.",
     "loading": "Loading…",
+    "panel": {
+      "close": "Close"
+    },
     "error": {
-      "title": "This screen could not be loaded",
+      "title": "This page could not be loaded",
       "explain": "Something went wrong while fetching it. Trying again often works.",
       "retry": "Try again",
       "reference": "Reference {digest}"
+    },
+    "notFound": {
+      "title": "Not found",
+      "explain": "There is nothing at this address. The page or the client request may have been removed, or the address is not right."
+    },
+    "outOfDate": {
+      "title": "Page out of date",
+      "explain": "The page you came from was out of date, so nothing was saved or sent: go back, reload it and try again."
     }
   },
   "localeSwitcher": {
     "label": "Language",
     "en": "English",
-    "zh-Hans": "简体中文",
+    "zh-Hans": "中文",
     "switching": "Switching language…"
   },
   "themeSwitcher": {
-    "label": "Appearance",
+    "label": "Theme",
     "system": "System",
     "light": "Light",
     "dark": "Dark",
-    "switching": "Changing appearance…"
+    "switching": "Changing the theme…"
   },
   "orgSwitcher": {
-    "label": "Organisation",
-    "switching": "Switching organisation…"
+    "label": "Company",
+    "switching": "Switching company…"
   },
   "login": {
     "title": "Sign in",
@@ -57,44 +68,44 @@
     }
   },
   "signup": {
-    "title": "Create your organisation",
-    "description": "Your organisation starts empty, with you as its Administrator. Nobody can join it without an invitation from you.",
+    "title": "Create your company",
+    "description": "Your company starts empty, with you as its Administrator. Nobody can join it without an invitation from you.",
     "name": "Your name",
     "email": "Email",
     "password": "Password",
     "confirmation": "Repeat password",
     "requirement": "At least 8 characters.",
-    "organisation": "Organisation name",
-    "reportingCurrency": "Reporting currency",
+    "organisation": "Company name",
+    "reportingCurrency": "Your currency",
     "reportingCurrencyPlaceholder": "Choose a currency",
-    "reportingCurrencyHint": "The currency your comparisons and totals are shown in. Suppliers can still quote in any currency.",
+    "reportingCurrencyHint": "Prices are compared in it. A supplier's price can be in any currency.",
     "code": "Invitation code",
     "codeHint": "From the invitation you received.",
     "submit": "Send confirmation link",
     "submitting": "Sending…",
     "sent": {
       "title": "Check your email",
-      "description": "We sent a link to {email}. Open it within 24 hours to choose a password and create your organisation."
+      "description": "We sent a link to {email}. Open it within 24 hours to choose a password and create your company."
     },
     "confirm": {
       "title": "Choose a password",
-      "description": "For {email}. Your organisation is created when you save it.",
+      "description": "For {email}. Your company is created when you save it.",
       "wrong": "If anything here is wrong, do not save it. <link>Sign up again</link> once 10 minutes have passed since our last email; before that, no new link is sent.",
-      "submit": "Create organisation",
+      "submit": "Create company",
       "submitting": "Creating…"
     },
     "closed": {
       "title": "Signing up is by invitation",
-      "description": "This app is not accepting new organisations right now. Sign in if you already have an account, or ask your Administrator to invite you.",
-      "signIn": "Go to the sign-in screen"
+      "description": "Awardley is not accepting new companies right now. Sign in if you already have an account, or ask your Administrator to invite you.",
+      "signIn": "Go to the sign-in page"
     },
     "error": {
-      "closed": "This app is not accepting new organisations right now.",
+      "closed": "Awardley is not accepting new companies right now.",
       "wrong_code": "That invitation code is not right.",
       "send_failed": "The email could not be sent. Check the address and try again.",
-      "link_invalid": "This link has expired or has already been used. If you have already created your organisation, sign in. Otherwise, sign up again.",
+      "link_invalid": "This link has expired or has already been used. If you have already created your company, sign in. Otherwise, sign up again.",
       "email_taken": "That email already has an account. Sign in instead, or use a different address.",
-      "create_failed": "The organisation could not be created. Nothing was saved — try again, or check the server logs.",
+      "create_failed": "The company could not be created. Nothing was saved — try again, or check the server logs.",
       "incomplete": "Fill in every field, including the invitation code.",
       "too_short": "Use at least 8 characters.",
       "mismatch": "Those two passwords are not the same.",
@@ -102,7 +113,7 @@
     }
   },
   "chooseLanguage": {
-    "title": "Choose your language / 选择语言",
+    "title": "Choose your language 选择语言",
     "option": {
       "en": "English",
       "zh-Hans": "简体中文"
@@ -111,16 +122,14 @@
   "nav": {
     "signOut": "Sign out",
     "settings": "Settings",
-    "settingsGroups": "Settings groups",
-    "organisation": "Organisation",
     "people": "People",
     "groupRobot": "WeCom group",
-    "destinations": "Main navigation",
-    "menu": "Menu",
-    "back": "Back",
-    "itemLocation": "{client} · {item}",
+    "destinations": "Main",
     "currencyConversion": "Foreign prices",
-    "billing": "Plan"
+    "billing": "Plan",
+    "settingsPages": "Settings pages",
+    "here": "You are here",
+    "account": "Account of {name}"
   },
   "images": {
     "viewing": "{position} of {total}",
@@ -128,16 +137,17 @@
     "previous": "Previous",
     "next": "Next",
     "unavailable": "This picture could not be loaded.",
-    "altUploaded": "Reference image uploaded by {name}",
+    "altUploaded": "Picture added by {name}",
     "error": {
       "forbidden": "You are not signed in.",
-      "not_found": "That tender, item or picture is no longer there.",
+      "not_found": "That client request, item or picture is no longer there.",
       "no_images": "Choose at least one picture.",
       "too_many": "That is too many pictures at once. Add them in smaller batches.",
       "plan_limit": "Your plan's limit of pictures here is reached. Remove one, or upgrade.",
       "too_large": "One of those pictures is too big, even after shrinking. Keep each one under 10 MB.",
       "not_an_image": "One of those files is not a picture this app can store.",
       "not_uploaded": "One of those pictures did not finish uploading. Try again.",
+      "unanswered": "The connection was lost before Awardley answered, so this may be done already. Look at the pictures before you try again.",
       "failed": "That could not be saved. Try again."
     }
   },
@@ -149,10 +159,9 @@
     "hint": "Drop or pick PDF, Excel or Word files, up to 20 MB each.",
     "everyone": "Everyone in your company can open them.",
     "uploading": "Uploading {done} of {total}…",
-    "count": "{count, plural, =1 {# file} other {# files}}",
     "none": "No files yet.",
     "unreadable": "The files could not be loaded. Refresh the page.",
-    "about": "{size} · {name} · {date}",
+    "about": "{size} · {name}, {date}",
     "remove": "Remove",
     "removeNamed": "Remove {name}",
     "removePrompt": "Remove {name}?",
@@ -163,157 +172,135 @@
     "notUploaded": "{count, plural, =1 {# file did not finish uploading — try again.} other {# files did not finish uploading — try again.}}",
     "error": {
       "forbidden": "You are not signed in — sign in and try again.",
-      "not_found": "That tender or file is gone — refresh the page.",
+      "not_found": "That client request or file is gone — refresh the page.",
       "no_files": "Choose at least one file.",
       "too_many": "Add up to 10 files at a time.",
       "too_large": "Keep each file to 20 MB or less and try again.",
       "empty": "Empty files cannot be added — choose another file.",
       "wrong_type": "Choose PDF, Excel or Word files only and try again.",
       "not_uploaded": "That did not finish uploading — try again.",
-      "not_yours": "Ask whoever added it or the tender's owner to remove it.",
+      "not_yours": "Ask whoever added it or the client request's owner to remove it.",
       "not_removed": "That could not be removed — try again.",
       "failed": "That could not be saved — try again."
     }
   },
   "myWork": {
     "title": "My work",
-    "description": "The items you still owe a price on. Enter a quote, or say you could not source it, and the row goes.",
-    "empty": "Nothing outstanding. Every item you are sourcing has an answer against it."
+    "toFind": "Prices to find",
+    "request": "Client request",
+    "by": "By {day}",
+    "rowName": "{product}, {reference}",
+    "empty": "Nothing to find a price for. An item shows here while a price is still needed from you."
   },
   "tenders": {
-    "title": "Tenders",
-    "description": "What needs doing, grouped by what is wrong with each tender.",
+    "title": "Client requests",
     "filter": {
-      "searchLabel": "Search tenders",
-      "searchPlaceholder": "Reference, client or title",
+      "searchLabel": "Search client requests",
+      "searchPlaceholder": "Search by number, client or what for",
       "searchSubmit": "Search",
-      "viewsLabel": "Views",
-      "refine": "Refine",
+      "viewsLabel": "Show",
+      "refine": "More filters",
       "progressLabel": "Progress",
       "mine": "Mine",
-      "notYetSourced": "Not yet sourced",
+      "notYetSourced": "Needs prices",
       "everything": "Everything",
       "clear": "Clear",
       "showing": "{matched} of {onList}",
-      "noMatch": "Nothing matches this filter. Clear it to see the {onList} still on the list.",
-      "suppressedMissed": "{count, plural, =1 {# missed submission is} other {# missed submissions are}} hidden by this filter.",
-      "revealedMissed": "{count, plural, =1 {# missed submission is} other {# missed submissions are}} shown despite this filter.",
+      "noMatch": "No client request matches these filters.",
+      "suppressedMissed": "{count, plural, =1 {# client request past the client's date is} other {# client requests past the client's date are}} hidden by this filter.",
+      "revealedMissed": "{count, plural, =1 {# client request past the client's date is} other {# client requests past the client's date are}} shown despite this filter.",
       "showMissed": "Show",
-      "hideMissed": "Hide"
+      "hideMissed": "Hide",
+      "notYetSourcedHint": "Client requests with an item that has neither a price nor “No supplier found”. Where you are not the owner, only the items you find prices for count, and only your own answers.",
+      "sent": "Sent",
+      "noMatchText": "No client request matches “{text}”. The search looks at the number, the client and what a client request is for.",
+      "noMatchTextHere": "Nothing in this view matches “{text}”. The search looks at the number, the client and what a client request is for.",
+      "clearText": "Clear search",
+      "searchEverything": "Search everything",
+      "closeSearch": "Close search",
+      "mineEmpty": "No open client request is yours.",
+      "showEverything": "Show everything",
+      "only": "Show only"
     },
-    "empty": "No tenders yet. Record the first one and it stops living in an inbox.",
-    "allClear": "Nothing needs doing. Every tender here is either decided or written off.",
-    "record": "Record a tender",
-    "recordDescription": "Paste the client's list or pick a file. Awardley reads the items for you.",
-    "edit": "Edit tender",
-    "editDescription": "The reference stays as issued. Change or remove items below, or paste or pick a list to add more.",
+    "empty": "No client requests yet.",
+    "allClear": "Nothing to do. Every client request here is finished.",
+    "record": "New client request",
+    "edit": "Edit client request",
     "notSet": "Not set",
     "client": "Client",
-    "tenderTitle": "Title",
+    "tenderTitle": "What for",
     "owner": "Owner",
     "formerMember": "{name} (no longer active)",
-    "ownedBy": "Owner: {name}",
-    "dateReceived": "Date received",
-    "internalQuoteDeadline": "Internal quote deadline",
-    "internalQuoteHint": "When assignees must have their suppliers' quotes in.",
-    "internalQuoteDue": "Internal quote deadline: {date}",
-    "clientSubmissionDeadline": "Client submission deadline",
-    "clientSubmissionHint": "When our bid must reach the client. Missing it kills the tender.",
-    "clientSubmissionDue": "Client submission deadline: {date}",
-    "expectedDecisionDate": "Expected decision date",
-    "expectedDecisionHint": "Optional — clients rarely state one. Set it and the owner is reminded to chase the client that day.",
+    "dateReceived": "Received",
+    "internalQuoteDeadline": "Prices needed by",
+    "internalQuoteHint": "When the people finding prices must have them in.",
+    "clientSubmissionDeadline": "To the client by",
+    "clientSubmissionHint": "When our prices must reach the client.",
+    "expectedDecisionDate": "Decision expected",
+    "expectedDecisionHint": "Optional. On that day Awardley reminds the owner to ask the client.",
     "notes": "Notes",
     "itemCount": "{count, plural, =1 {# item} other {# items}}",
     "sections": {
-      "jump": "On this page",
-      "items": "Items and quotes",
-      "facts": "Tender details",
-      "unassignedImages": "Unassigned images"
+      "facts": "Details"
     },
     "group": {
-      "submission_missed": {
-        "title": "Submission missed",
-        "hint": "The bid never went out and the client's deadline has passed. It stays here until somebody records an outcome."
+      "missed": {
+        "title": "Past the client's date",
+        "hint": "Nothing was marked as sent, and the date for the client has passed. It stays here until an answer from the client is filled in."
       },
-      "new": {
-        "title": "Not started",
-        "hint": "Recorded, with nobody yet ringing suppliers."
+      "needs_you": {
+        "title": "Needs you"
       },
-      "sourcing": {
-        "title": "Sourcing",
-        "hint": "Assignees are getting prices in. Some items may still have nobody on them."
+      "waiting": {
+        "title": "Waiting for others"
       },
-      "quoted": {
-        "title": "Quoted",
-        "hint": "Every item has a price against it. These are waiting on somebody to pick and send the bid."
+      "with_client": {
+        "title": "With the client"
       },
-      "submitted": {
-        "title": "Submitted",
-        "hint": "The bid is with the client. Nothing has gone wrong — this is where to chase them."
+      "finished": {
+        "title": "Finished"
       }
     },
     "progress": {
-      "new": "Not started",
-      "sourcing": "Sourcing",
-      "quoted": "Quoted",
-      "submitted": "Submitted"
+      "new": "New",
+      "sourcing": "Finding prices",
+      "quoted": "With the owner",
+      "submitted": "Sent"
     },
-    "row": {
-      "submissionMissed": "Deadline passed {days, plural, =1 {# day} other {# days}} ago",
-      "unsourced": "{count} of {total} items unsourced",
-      "awaitingDecision": "With the client since {date}",
-      "due": {
-        "internal_quote": {
-          "today": "Quotes due today",
-          "tomorrow": "Quotes due tomorrow",
-          "on": "Quotes due {date}",
-          "passed": "Quotes were due {date}"
-        },
-        "client_submission": {
-          "today": "Bid due with the client today",
-          "tomorrow": "Bid due with the client tomorrow",
-          "on": "Bid due with the client {date}",
-          "passed": "Bid was due with the client {date}"
-        }
-      }
-    },
-    "outstanding": {
-      "title": "Waiting on you",
-      "hint": "You have neither entered a quote nor recorded no supplier found on these items."
-    },
-    "yourItems": {
-      "title": "Items on this tender",
-      "hint": "Your own quotes are here. Comparing everyone's is the owner's job.",
-      "yourQuotes": "Your quotes"
+    "progressHint": {
+      "new": "Prices are still needed.",
+      "sourcing": "Goes to the owner when the prices are in.",
+      "quoted": "The owner decides what goes to the client."
     },
     "item": {
-      "plural": "Tender items",
+      "plural": "Items",
       "hint": "Edit or remove items below. To add more, paste a list or pick a file.",
       "add": "Add items",
-      "remove": "Remove",
+      "remove": "Remove item",
       "removing": "Removing…",
-      "productName": "Product",
-      "description": "Description",
+      "productName": "Item",
+      "description": "Details",
       "quantity": "Quantity",
       "unit": "Unit",
       "unitPlaceholder": "piece, box of 50",
       "quantified": "{quantity, number} × {unit}",
       "materialCode": "Material code",
-      "clientRequestNumber": "Client request number",
+      "clientRequestNumber": "Client's request number",
       "materialCodeLine": "Material code: {code}",
-      "clientRequestNumberLine": "Client request number: {number}"
+      "clientRequestNumberLine": "Client's request number: {number}"
     },
     "form": {
-      "create": "Record tender",
+      "create": "Save client request",
+      "elsewhere": "This client request was started for {company}. Change back to {company} to save it. What you have filled in stays here.",
       "save": "Save",
       "saving": "Saving…",
       "cancel": "Cancel"
     },
     "assignees": {
-      "title": "Assignees",
-      "nobodySourcing": "Nobody sourcing",
-      "groupLabel": "Assignees for {product}",
-      "pick": "Colleague to assign",
+      "title": "People finding prices",
+      "nobodySourcing": "Nobody yet",
+      "groupLabel": "People finding prices for {product}",
+      "pick": "Colleague to ask",
       "add": "Add",
       "adding": "Adding…",
       "addMe": "Add me",
@@ -324,77 +311,65 @@
       "removingMe": "Taking you off…"
     },
     "referenceImages": {
-      "title": "Reference images",
-      "hint": "The pictures the client sent. Drop several in at once, then say which item each one is of.",
-      "add": "Add reference images",
+      "title": "Client pictures",
+      "hint": "The pictures the client sent. Add several at once, then say which item each one is of.",
+      "add": "Add pictures",
       "uploading": "Uploading {done} of {total}…",
-      "none": "No reference images yet.",
-      "unassigned": "Not yet assigned to an item",
-      "unassignedOption": "Not yet assigned",
+      "none": "No client pictures yet.",
+      "unassigned": "Not linked to an item",
+      "unassignedOption": "Not linked to an item",
       "assignTo": "Item this picture is of",
       "remove": "Remove",
       "removing": "Removing…",
-      "altOf": "Reference image: {label}",
-      "openCount": "Open {count, plural, =1 {# reference image} other {# reference images}} for {label}"
+      "altOf": "Client picture: {label}"
     },
     "error": {
       "forbidden": "You are not signed in, or this is the owner's to change.",
-      "not_found": "That tender is no longer there.",
-      "not_owner": "Only the tender's owner can hand it to somebody else. If the owner has been disabled, an Administrator can.",
-      "not_owner_outcome": "Only the tender's owner can record that the bid went out, or the outcome of an item.",
-      "unassignable": "That person cannot be given this tender — they may have left the team.",
-      "incomplete": "Fill in the client, the title, and every field on each item.",
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back, then save again.",
+      "not_found": "That client request is no longer there.",
+      "not_owner": "Only the owner of a client request can hand it to somebody else. If the owner has been disabled, an Administrator can.",
+      "not_owner_outcome": "Only the owner of a client request can mark it as sent, or fill in the client's answer on an item.",
+      "unassignable": "That person cannot be given this client request — they may have left the team.",
+      "incomplete": "Fill in the client, what it is for, and every field on each item.",
       "invalid_date": "Check the dates — one of them is not a real day.",
-      "deadlines_out_of_order": "The internal quote deadline has to come on or before the client submission deadline.",
-      "no_items": "A tender asks for at least one product. Add an item.",
+      "deadlines_out_of_order": "“Prices needed by” has to be on or before “To the client by”.",
+      "no_items": "A client request has at least one item. Add an item.",
       "invalid_quantity": "Give each item a quantity above zero, with 3 decimals at most.",
-      "last_item": "This is the tender's only item, so it cannot be removed.",
-      "invalid_outcome": "That is not an outcome that can be recorded against an item.",
-      "plan_limit": "Your plan's limit of open tenders is reached. Record an outcome on one, or upgrade.",
+      "last_item": "This is the only item, so it cannot be removed.",
+      "invalid_outcome": "That is not an answer that can be saved for an item.",
+      "plan_limit": "Your plan's limit of open client requests is reached. Fill in the client's answers on one, or upgrade.",
       "failed": "That could not be saved. Try again.",
-      "connection_lost": "Connection lost. Check the tender list before saving again.",
-      "connection_lost_adding": "Connection lost. Reload the page and check this tender's items before adding them again.",
+      "connection_lost": "Connection lost. Check the list of client requests before saving again.",
+      "connection_lost_adding": "Connection lost. Reload the page and check the items of this client request before adding them again.",
       "too_long": "Something here is too long. Shorten it and save again.",
-      "too_many_items": "Too many items: 500 at a time, 1,000 on one tender.",
-      "code_on_tender": "A material code here is already on this tender.",
-      "repeated_item": "Two items have the same material code and request number."
+      "too_many_items": "Too many items: 500 at a time, 1,000 in one client request.",
+      "code_on_tender": "A material code here is already in this client request.",
+      "repeated_item": "Two items have the same material code and client's request number."
     },
     "sourcing": {
-      "quoted": "{count, plural, =1 {# quote} other {# quotes}}",
-      "noSupplierFound": "No supplier found — {count, plural, =1 {# assignee} other {# assignees}}",
-      "notYetSourced": "Not yet sourced",
-      "source": "Source this item"
+      "source": "Add price"
     },
     "outcome": {
-      "title": "Outcome",
-      "hint": "What actually happened: that our bid went out, and what the client decided on each item.",
-      "notSubmitted": "The bid has not gone out yet.",
-      "submittedOn": "Bid submitted {date}.",
-      "submittedHint": "Recorded by hand. Once the client submission deadline has passed, nothing recorded here means the bid was never sent.",
-      "record": "Record the bid as sent",
-      "recording": "Recording…",
-      "clear": "It has not gone out",
-      "clearing": "Clearing…",
-      "pick": "Outcome for {item}",
-      "undecided": "Not decided yet",
+      "title": "Client's answer",
+      "record": "Mark as sent",
+      "recording": "Saving…",
+      "clear": "Not sent after all",
+      "clearing": "Saving…",
+      "pick": "Client's answer for {item}",
+      "undecided": "No answer yet",
       "decidedOn": "Decided {date}",
       "value": {
         "won": "Won",
         "lost": "Lost",
-        "no_bid": "Did not bid",
+        "no_bid": "Not offered",
         "cancelled": "Cancelled by the client",
         "partial": "Partly won"
       },
-      "tenderOutcome": "This tender:",
-      "noOutcome": "No outcome yet.",
-      "noOutcomeNote": "The bid has not gone out.",
-      "awaitingDecision": "Awaiting decision.",
-      "awaitingDecisionNote": "Submitted, with the client yet to rule on every item. Worth a chase.",
       "explain": {
-        "won": "Every item that went to the client was won.",
-        "lost": "Every item that went to the client was lost.",
-        "no_bid": "Nothing on this tender was bid.",
-        "cancelled": "The client pulled every item.",
+        "won": "Every item sent to the client was won.",
+        "lost": "Every item sent to the client was lost.",
+        "no_bid": "No item was offered to the client.",
+        "cancelled": "The client cancelled every item.",
         "partial": "Some items won, some lost."
       },
       "save": "Save",
@@ -429,8 +404,8 @@
         "no_quantity": "No quantity",
         "unreadable_quantity": "Quantity is not clear",
         "no_unit": "No unit",
-        "code_on_tender": "Code already on this tender",
-        "repeated_line": "Same code and request as another line",
+        "code_on_tender": "Code already in this client request",
+        "repeated_line": "Same code and request number as another line",
         "too_long": "Text is too long"
       },
       "unread": {
@@ -445,57 +420,227 @@
         "lines": "Fix or remove the marked lines first.",
         "empty": "No items left. Change the list to add some.",
         "client": "Fill in the client.",
-        "due": "Fill in the client submission deadline."
+        "due": "Fill in “To the client by”."
       },
       "showAll": "Show all {count, number}"
+    },
+    "columns": {
+      "next": "Next step",
+      "count": "Items with a price",
+      "people": "People finding prices",
+      "due": "Due"
+    },
+    "rowName": "{client}, {title}, {reference}",
+    "step": {
+      "ask": "Ask colleagues",
+      "askSelf": "Find prices",
+      "add": "{count, plural, =1 {Add price} other {Add # prices}}",
+      "askAgain": "{people, select, none {Ask again} other {Ask {people} again}}",
+      "wait": "Waiting for {count, plural, =1 {# price} other {# prices}}",
+      "choose": "{count, plural, =1 {Choose price} other {Choose prices}}",
+      "noSupplier": "No supplier for {count, plural, =1 {# item} other {# items}}",
+      "priceSheet": "Make the price sheet",
+      "chosen": "All prices chosen",
+      "client": "{count, plural, =0 {No answer yet} =1 {# answer to come} other {# answers to come}}",
+      "won": "Won {won} of {offered, plural, =1 {# item} other {# items}}",
+      "owner": "Owner: {name}"
+    },
+    "count": {
+      "all": "<priced>{priced}</priced> of {total}",
+      "own": "<priced>{priced}</priced> of your {total}"
+    },
+    "due": {
+      "late": "Late",
+      "prices": "Prices by <day></day>",
+      "client": "To client by <day></day>",
+      "sent": "Sent <day></day>",
+      "finished": "Finished <day></day>"
+    },
+    "when": {
+      "prices": "<words>Prices needed by </words>{day}",
+      "pricesLate": "<late>Late</late> · <words>needed by </words>{day}",
+      "client": "<words>To the client by </words>{day}",
+      "clientLate": "<late>Late</late> · <words>to the client by </words>{day}",
+      "sent": "Since {day}",
+      "finished": "Finished {day}"
+    },
+    "ring": {
+      "new": "New, nobody asked yet",
+      "open": "{priced} of {total, plural, =1 {# item} other {# items}} {total, plural, =1 {has} other {have}} a price{late, select, yes {, late} other {}}",
+      "own": "{priced} of your {total, plural, =1 {# item} other {# items}} {total, plural, =1 {has} other {have}} a price{late, select, yes {, late} other {}}",
+      "all": "{total, plural, =1 {The item has} other {All # items have}} a price",
+      "chosen": "{total, plural, =1 {Price chosen for the item} other {Prices chosen for all # items}}",
+      "sent": "With the client",
+      "done": "Finished"
+    },
+    "people": {
+      "more": "{names} +{count}",
+      "two": "{first} and {last}",
+      "others": "{first} and {others, plural, =1 {# other} other {# others}}",
+      "gone": "No longer active",
+      "list": "{first}, {last}"
+    },
+    "finishedMore": "These are the latest {shown} of {total}. Search to find an earlier one.",
+    "request": {
+      "more": "More",
+      "moreItem": "More for item {number}",
+      "morePrice": "More for the price from {supplier}",
+      "result": "Result",
+      "sentOn": "Sent to the client",
+      "finishedOn": "Finished",
+      "numbers": {
+        "two": "{a} and {b}",
+        "three": "{a}, {b} and {c}"
+      },
+      "items": "{count, plural, =1 {item {numbers}} =2 {items {numbers}} =3 {items {numbers}} other {# items}}",
+      "owed": "Show these items",
+      "itemsFirst": "{count, plural, =1 {Item {numbers}} =2 {Items {numbers}} =3 {Items {numbers}} other {# items}}",
+      "step": {
+        "ask": "Nobody is finding a price for {items} yet.",
+        "askSelf": "{items} still {count, plural, =1 {needs} other {need}} a price.",
+        "add": "{items} still {count, plural, =1 {needs} other {need}} your price.",
+        "askAgain": "{people, select, none {Ask again} other {Ask {people} again}}: {items} still {count, plural, =1 {needs} other {need}} a price.",
+        "noMoreReminders": "Awardley sends no more reminders for this date.",
+        "wait": "{people, select, none {Waiting} other {Waiting for {people}}}: {items} still {count, plural, =1 {needs} other {need}} a price.",
+        "choose": "Choose a price for {items}.",
+        "allRuledOut": "Every price for {items} is ruled out. Reopen one, or add another.",
+        "noSupplier": "No supplier was found for {items}. Add a price, or set the client's answer to “Not offered”.",
+        "answeredUnpriced": "{items} {count, plural, =1 {has} other {have}} the client's answer but no price. Add a price, or correct the answer.",
+        "unsold": "Fill in the selling price for {items}, then make the price sheet.",
+        "priceSheet": "Make the price sheet and send it to the client.",
+        "chosen": "Every price is chosen. Send the prices to the client.",
+        "unread": "Awardley could not read everything just now. Reload the page.",
+        "client": "Write down the client's answers: {count, plural, =1 {# item has} other {# items have}} no answer yet.",
+        "won": "Won {won} of {offered, plural, =1 {# item} other {# items}}.",
+        "nothing": "Nothing here is waiting for you."
+      },
+      "key": {
+        "sell": "Fill in prices",
+        "answer": "{count, plural, =1 {Fill in answer} other {Fill in answers}}",
+        "choose": "Choose price",
+        "addFor": "Add price for item {number}"
+      },
+      "about": {
+        "received": "Received {day}",
+        "expected": "Decision expected {day}",
+        "files": "{count, plural, =1 {# file} other {# files}}",
+        "pictures": "{count, plural, =1 {# client picture} other {# client pictures}}{loose, plural, =0 {} other {, # not linked to an item}}"
+      },
+      "count": {
+        "priced": "{priced} of {total} {total, plural, =1 {has} other {have}} a price",
+        "chosen": "{total} of {total} {total, plural, =1 {has} other {have}} a chosen price",
+        "own": "{priced} of your {total, plural, =1 {# item} other {# items}} {total, plural, =1 {has} other {have}} a price",
+        "answered": "{total, plural, =1 {You have answered your item} other {You have answered all # of your items}}",
+        "won": "{count} won",
+        "lost": "{count} lost",
+        "open": "{count} no answer yet",
+        "no_bid": "{count} not offered",
+        "cancelled": "{count} cancelled"
+      },
+      "columns": {
+        "supplierPrice": "Supplier price",
+        "yourPrices": "Your prices",
+        "each": "each"
+      },
+      "words": {
+        "not_chosen": "Not chosen yet",
+        "all_ruled_out": "Every price ruled out",
+        "different_only": "Different product only",
+        "no_supplier": "No supplier found",
+        "none": "No price yet"
+      },
+      "found": "{count, plural, =1 {# price} other {# prices}}",
+      "price": {
+        "about": "about {amount}",
+        "lineTotal": "{amount} for the item",
+        "notComparable": "No total: another unit",
+        "on": "{name} · {day}",
+        "different": "Different product",
+        "delivery": "Delivery",
+        "note": "Note",
+        "photos": "Photos",
+        "photo": "Photo {number}",
+        "addAnother": "Add another price",
+        "clear": "Take back the choice",
+        "clearing": "Taking it back…",
+        "reopen": "Reopen"
+      },
+      "notFinder": "You are not one of the people finding prices for this item.",
+      "picture": "Picture {number}",
+      "pictureOf": "{name}: for which item",
+      "itemNumber": "Item {number}",
+      "itemOption": "{number}. {name}",
+      "people": {
+        "title": "People finding prices for item {number}",
+        "you": "you",
+        "saved": "Saved.",
+        "savedAdded": "Saved. Awardley does not tell {name}."
+      },
+      "editItem": "Edit item",
+      "noneFromYou": "You have not added a price for this item yet.",
+      "notSaved": {
+        "offline": "Nothing was sent, because there is no connection. Try again when you are back online.",
+        "unanswered": "The connection was lost before Awardley answered, so this may be done already. Reload the page and look before you press again."
+      }
     }
   },
   "quotes": {
-    "asked": "What the client asked for",
-    "recorded": "{count, plural, =1 {# quote recorded} other {# quotes recorded}}",
-    "none": "Nothing recorded against this item yet.",
-    "yours": {
-      "recorded": "{count, plural, =1 {# quote from you} other {# quotes from you}}",
-      "none": "You have not recorded a quote on this item yet."
-    },
-    "add": "Add a quote",
-    "addHint": "In the currency and the unit the supplier actually gave you. The conversion is ours to do, not yours.",
-    "notAssignee": "Only an assignee can enter quotes on this item — they are the one who rang the supplier. Add yourself below and the form appears.",
+    "add": "Add price",
+    "addTitle": "Add a price",
+    "needed": "{quantity, number} × {unit} needed",
+    "inRequest": "{reference} · Item {number}",
+    "notAssignee": "Only the people finding prices for this item can add one. Add yourself first.",
     "supplier": "Supplier",
-    "quotedAt": "Quoted on",
+    "quotedAt": "Price given on",
     "unitPrice": "Price per unit",
+    "priceForOne": "Price for one {unit}",
     "currency": "Currency",
-    "quotedUnit": "Priced per",
-    "matchType": {
-      "label": "What was priced",
-      "hint": "An alternative is a different product from the one asked for. It carries its own name.",
-      "exact": "Exactly what was asked for",
-      "alternative": "Alternative"
+    "currencyName": {
+      "THB": "baht",
+      "CNY": "yuan"
     },
-    "alternativeProductName": "Product the supplier actually priced",
-    "leadTimeDays": "Lead time (days)",
-    "detailNotes": "Notes",
-    "save": "Save quote",
+    "otherCurrency": "Other",
+    "whichCurrency": "Other currency",
+    "pickCurrency": "Choose a currency",
+    "more": "More",
+    "moreHint": "Different product, unit, date, delivery, photos, note",
+    "different": "This is a different product",
+    "quotedUnit": "The price is for one",
+    "alternativeProductName": "What the supplier offers",
+    "leadTimeDays": "Delivery time, in days",
+    "detailNotes": "Note",
+    "save": "Save price",
+    "saveAmount": "Save {amount}",
     "saving": "Saving…",
-    "saved": "Quote saved.",
-    "edit": "Edit",
-    "editTitle": "Correct a quote",
-    "editHint": "The currency cannot be changed here — it decides what the stored price means. If the supplier quoted in another one, delete this quote and enter it again.",
-    "editCurrency": "Quoted in {currency}",
-    "saveCorrection": "Save correction",
-    "cancel": "Cancel",
-    "delete": "Delete",
+    "saved": "Price saved.",
+    "notSaved": {
+      "offline": "Nothing was sent, because there is no connection. What you typed is still here. Try again when you are back online.",
+      "offlineAgain": "This time nothing was sent, because there is no connection.",
+      "look": "Open this item in a new tab",
+      "unanswered": {
+        "adding": "The connection was lost before Awardley answered, so this price may be saved already. Look at the prices of this item before you save it again.",
+        "correcting": "The connection was lost before Awardley answered, so your correction may be saved already. What you typed is still here: save it again, or look at the price first.",
+        "deleting": "The connection was lost before Awardley answered, so this price may be deleted already. Look at the prices of this item first.",
+        "noSupplier": "The connection was lost before Awardley answered, so your answer may be saved already. What you typed is still here: save it again, or look at the item first.",
+        "takingBack": "The connection was lost before Awardley answered, so your answer may be taken back already. Press it again, or look at the item first.",
+        "joining": "The connection was lost before Awardley answered, so you may be on this item already. Press the button again to go on."
+      }
+    },
+    "edit": "Correct price",
+    "editTitle": "Correct a price",
+    "replaces": "In place of {amount}, which is not kept. To change the currency, delete this price and add it again.",
+    "replacesPer": "In place of {amount} for one {unit}, which is not kept. To change the currency, delete this price and add it again.",
+    "delete": "Delete price",
     "deleting": "Deleting…",
+    "deleted": "Price deleted.",
     "deleteConfirm": "Delete it",
     "deleteCancel": "Keep it",
-    "deletePrompt": "Delete the quote from {supplier}?",
-    "sourcedBy": "Sourced by {name}",
+    "deletePrompt": "Delete the price from {supplier}?",
+    "sourcedBy": "Found by {name}",
     "perUnit": "per {unit}",
-    "quotedInReporting": "Quoted in {currency} — not converted.",
-    "approx": "≈ {amount}",
+    "converted": "{price} is about {amount} ({rate})",
     "atRate": "at {rate}, {date}",
-    "staleRate": "Rate is stale",
-    "notStated": "Not stated",
+    "staleRate": "Last known rate",
     "days": "{count, plural, =1 {# day} other {# days}}",
     "photos": {
       "take": "Take a photo",
@@ -505,165 +650,124 @@
       "removing": "Removing…",
       "removeNumbered": "Remove photo {position}",
       "removingNumbered": "Removing photo {position}…",
-      "openCount": "Open {count, plural, =1 {# supplier photo} other {# supplier photos}}",
       "alt": "Supplier photo {position}",
       "attach": "Supplier photos",
-      "attachHint": "Add them now — they upload as soon as the price is saved. You can also add them later from the quote.",
+      "title": "Photos",
       "waiting": "{count, plural, =1 {# photo will be attached when you save} other {# photos will be attached when you save}}",
       "removeHeld": "Remove {name}",
-      "savedWithout": "The quote from {supplier} is saved. These photos did not upload: {names}",
+      "savedWithout": "The price from {supplier} is saved. These photos did not upload: {names}",
+      "savedUnsure": "The price from {supplier} is saved. These photos may be saved with it already: {names}",
+      "mayBeTwice": "The connection was lost before Awardley answered. Trying again may save them twice; you can remove the extra ones under Correct price.",
       "retry": "Try those photos again"
     },
     "noSupplier": {
       "title": "No supplier found",
-      "hint": "Yours alone. It says nobody you rang could supply this — a colleague may still find one.",
+      "hint": "This is your answer alone: colleagues on this item can still add a price. Awardley stops reminding you about this item.",
       "note": "Note",
-      "notePlaceholder": "Discontinued, minimum order too high…",
-      "record": "I could not source this",
-      "recording": "Recording it…",
+      "record": "Save",
+      "recording": "Saving…",
+      "saved": "Your answer is saved.",
+      "instead": "Add a price instead",
       "clear": "I found one after all",
-      "clearing": "Taking it back…",
-      "mine": "You have recorded that you could not source this.",
-      "mineWithNote": "You have recorded that you could not source this: {note}",
-      "by": "{name} could not source this.",
-      "byWithNote": "{name} could not source this: {note}"
+      "clearing": "Saving…",
+      "mine": "You found no supplier for this item.",
+      "mineWithNote": "You found no supplier for this item: {note}",
+      "by": "{name} found no supplier for this item.",
+      "byWithNote": "{name} found no supplier for this item: {note}"
     },
     "error": {
       "forbidden": "You are not signed in.",
-      "not_owner": "Only the tender's owner can rule out a quote or reopen one.",
-      "not_found": "That tender item is no longer there.",
-      "not_assignee": "Only an assignee can enter quotes on this tender. Add yourself to it first.",
-      "not_sourced_by_you": "Only the assignee who sourced this quote, or the tender's owner, can change it.",
-      "clears_selection": "This quote is the one selected for this item. Deleting it clears that selection — confirm below if that is what you want.",
+      "not_owner": "Only the owner of this client request can rule out a price or reopen one.",
+      "not_found": "That item is no longer there.",
+      "not_assignee": "Only the people finding prices for this item can add one. Add yourself first.",
+      "not_sourced_by_you": "Only the person who found this price, or the owner of the client request, can change it.",
+      "clears_selection": "This price is the one chosen for this item. Deleting it clears that choice — confirm below if that is what you want.",
       "incomplete": "Fill in the supplier and the unit the price is per.",
-      "invalid_price": "Give a price greater than zero. If nobody would quote, record no supplier found instead.",
-      "invalid_lead_time": "Lead time has to be a whole number of days, or left blank.",
-      "invalid_date": "Check the quoted date — it is not a real day.",
-      "unsupported_currency": "No published rate exists for that currency, so the price could not be converted. Ask the supplier to quote in one of the currencies offered.",
-      "alternative_unnamed": "An alternative needs the name of the product the supplier actually priced.",
+      "invalid_price": "Give a price greater than zero. If no supplier has it, use “No supplier found”.",
+      "invalid_lead_time": "Delivery time has to be a whole number of days, or left blank.",
+      "invalid_date": "Check the date of the price — it is not a real day.",
+      "unsupported_currency": "No published rate exists for that currency, so the price could not be converted. Ask the supplier for a price in one of the currencies offered.",
+      "alternative_unnamed": "A different product needs its name: what the supplier offers.",
       "no_rate": "No exchange rate could be reached for that currency, and none has ever been stored. Try again in a moment, or enter the price in {currency}.",
       "failed": "That could not be saved. Try again."
     }
   },
   "comparison": {
-    "header": {
-      "undecided": "{count, plural, =1 {# of {total} items still needs a quote selected} other {# of {total} items still need a quote selected}}",
-      "undecidedRest": "They are open below; decided items are folded away.",
-      "allDecided": "Every item has a selected quote.",
-      "allDecidedRest": "Ready to build the bid.",
-      "unpriced": "{count, plural, =1 {# item still has} other {# items still have}} no selling price."
-    },
     "label": {
-      "selectedQuote": "Selected quote",
-      "landedCost": "Cost to us / unit",
-      "selling": "Selling / unit",
-      "marginPerUnit": "Profit / unit",
-      "marginOnLine": "Profit on line"
+      "landedCost": "Cost to us, each",
+      "selling": "Selling price, each",
+      "marginPerUnit": "Profit, each",
+      "marginOnLine": "Profit, line"
     },
-    "twisty": {
-      "open": "Show the quotes for {item}",
-      "fold": "Fold away {item}"
-    },
-    "referenceImages": {
-      "label": "Client reference images",
-      "open": "Open {count, plural, =1 {# reference image} other {# reference images}} for {item}"
-    },
-    "needsDecision": "Needs a decision ↓",
     "provisional": "Provisional",
     "pricing": {
-      "landedCost": "Cost to us / unit for {item}, in {currency}",
-      "selling": "Selling / unit for {item}, in {currency}",
+      "landedCost": "Cost to us, each, for {item}, in {currency}",
+      "selling": "Selling price, each, for {item}, in {currency}",
       "hint": "Add shipping, duty and handling. Saving confirms the cost.",
       "save": "Save",
       "saving": "Saving…",
       "error": {
         "forbidden": "You are not signed in.",
-        "not_owner": "Only the tender's owner can set the cost and the selling price.",
-        "not_found": "That item is no longer on this tender.",
+        "not_owner": "Only the owner of this client request can set the cost and the selling price.",
+        "not_found": "That item is no longer in this client request.",
         "not_on_plan": "Prices and profit are not part of your plan.",
         "invalid_amount": "Enter an amount in {currency}, or leave it empty.",
         "failed": "Could not save the figure. Try again."
       }
     },
     "totals": {
-      "coverage": "{priced} of {total, plural, =1 {# item} other {# items}} priced",
-      "bidTotal": "Bid total",
-      "landedCost": "Cost to us",
-      "margin": "Profit"
+      "coverage": "{priced} of {total, plural, =1 {# item} other {# items}} with a selling price",
+      "bidTotal": "Selling price, total",
+      "landedCost": "Cost to us, total",
+      "margin": "Profit, total"
     },
-    "noQuotes": "Nothing recorded against this item yet.",
-    "select": "Select",
-    "selecting": "Selecting…",
-    "selected": "✓ Selected",
-    "deselecting": "Deselecting…",
-    "derivedNote": "{currency} figures are derived for comparison only, at the rate frozen onto each quote when it was entered. Suppliers are paid in the currency they quoted.",
+    "noQuotes": "No price has been found for this item yet.",
+    "select": "Choose",
+    "selecting": "Choosing…",
+    "selected": "Chosen",
+    "derivedNote": "{currency} figures are for comparing only, at the exchange rate saved with each price. Suppliers are paid in the currency of their own price.",
     "quote": {
-      "rank": "Rank",
       "supplier": "Supplier",
-      "sourcedBy": "Sourced by",
-      "quotedProduct": "Quoted product",
-      "unitPrice": "Unit price",
-      "lineTotal": "Line total",
-      "photos": "Photos",
-      "asRequested": "As requested",
-      "requested": "Requested: {product}",
-      "lowest": "lowest",
-      "notComparable": "Not comparable",
-      "openPhotos": "Open {count, plural, =1 {# photo} other {# photos}} from {supplier}",
       "ruleOut": "Rule out",
-      "ruleOutQuote": "Rule out {supplier}",
       "rulingOut": "Ruling out…",
-      "rulingOutQuote": "Ruling out {supplier}…",
-      "ruleOutPrompt": "Rule out {supplier}?",
-      "ruleOutClearsSelection": "This is the selected quote for this item, and ruling it out clears that selection.",
+      "ruleOutPrompt": "Rule out the price from {supplier}?",
+      "ruleOutClearsSelection": "This is the price chosen for this item, and ruling it out clears that choice.",
       "ruleOutConfirm": "Rule it out",
       "ruleOutCancel": "Keep it",
       "ruledOut": "Ruled out",
-      "reopen": "Reopen the quote from {supplier}",
-      "reopening": "Reopening…",
-      "reopeningQuote": "Reopening the quote from {supplier}…"
+      "reopen": "Reopen the price from {supplier}",
+      "reopening": "Reopening…"
     },
     "banner": {
-      "unitMismatch": {
-        "title": "Not ranked.",
-        "body": "Quotes arrived in units other than {unit}. Nothing here is ranked and nothing is marked lowest — converting pack sizes silently would highlight the wrong supplier."
-      },
-      "allAlternatives": {
-        "title": "No exact match.",
-        "body": "{count, plural, =1 {# quote, and it is an alternative} other {# quotes, and all of them are alternatives}} to {product}. The ranking is comparing different products."
-      },
-      "allRuledOut": {
-        "title": "Every quote ruled out.",
-        "body": "{count, plural, =1 {# quote arrived and you ruled it out} other {# quotes arrived and you ruled out every one}}. This is not No supplier found — somebody sourced this item and priced it, and none of what they found fits. Ask the assignee for more, or reopen one of them."
-      },
-      "tooClose": {
-        "title": "Too close to call on frozen rates.",
-        "body": "{leader} leads {runnerUp} by {gap}%, but {supplier}'s rate was frozen on {date}. The gap is smaller than the drift between two rates frozen on different days — check both before choosing on price alone."
-      },
+      "unitMismatch": "Some prices are for a unit other than {unit}, so the cheapest cannot be told from the numbers.",
+      "allAlternatives": "{count, plural, =1 {The only price for this item is for a different product than the client asked for.} other {All # prices for this item are for a different product than the client asked for.}}",
+      "allRuledOut": "{count, plural, =1 {The only price for this item is ruled out. Reopen it, or add another price.} other {All # prices for this item are ruled out. Reopen one, or add another price.}}",
+      "tooClose": "{runnerUp} is only {gap}% above {leader}, and the rate for {supplier} is the last known one, from {date}. Check both prices before you choose.",
       "duplicateSupplier": {
-        "title": "The same supplier, quoted more than once.",
-        "body": "{supplier} quoted {prices} — every one kept, because the difference is the point.",
+        "body": "{supplier} gave more than one price: {prices}.",
         "price": "{amount} to {name}",
         "and": " and "
       }
     },
     "error": {
       "forbidden": "You are not signed in.",
-      "not_owner": "Only the tender's owner can select a quote.",
-      "not_found": "That quote is no longer on this item.",
-      "failed": "Could not record the selection. Try again."
+      "not_owner": "Only the owner of this client request can choose a price.",
+      "handed_over": "This client request has just been handed to somebody else, so nothing was changed.",
+      "not_found": "That price is no longer on this item.",
+      "changed": "The choice for this item was changed in the meantime. Nothing was taken back, and the page shows what is chosen now.",
+      "failed": "Could not save the choice. Try again."
     }
   },
   "priceSheet": {
     "open": "Price sheet",
     "close": "Close",
-    "priced": "{priced, plural, =1 {# of {total} items has a price} other {# of {total} items have a price}}",
-    "onePriced": "1 item has a price",
-    "nonePriced": "No item has a price yet. The totals will be 0.",
-    "allLeftOut": "Every item on this tender is not bid or cancelled. Nothing goes on the sheet.",
-    "unpriced": "{count, plural, =1 {# item stays} other {# items stay}} on the sheet with no price, and out of the totals.",
-    "leftOut": "{count, plural, =1 {# item is} other {# items are}} left out: not bid or cancelled.",
-    "alternatives": "{count, plural, =1 {# item is an alternative} other {# items are alternatives}}. The client will read:",
+    "priced": "{priced, plural, =1 {# of {total} items has a selling price} other {# of {total} items have a selling price}}",
+    "onePriced": "1 item has a selling price",
+    "nonePriced": "No item has a selling price yet. The totals will be 0.",
+    "allLeftOut": "Every item is either not offered or cancelled. There is nothing to put on a price sheet.",
+    "unpriced": "{count, plural, =1 {# item stays} other {# items stay}} on the sheet with no selling price, and out of the totals.",
+    "leftOut": "{count, plural, =1 {# item is} other {# items are}} left out: not offered or cancelled.",
+    "alternatives": "{count, plural, =1 {# item is a different product} other {# items are different products}}. The client will read:",
     "offeredInstead": "Offered instead: {name}",
     "showAll": "Show all {count, number}",
     "unreadable": "Could not read the items. Reload the page.",
@@ -672,6 +776,7 @@
     "download": "Download",
     "starting": "Your download is starting.",
     "cannotDownload": "This price sheet cannot be downloaded — go back and refresh the page.",
+    "changed": "Something in this client request has changed, so no price sheet was made. Go back, refresh the page and look at the request again.",
     "file": {
       "sheet": "Price sheet",
       "client": "Client",
@@ -700,14 +805,8 @@
       "flat": "Break-even"
     }
   },
-  "preferences": {
-    "title": "Preferences",
-    "description": "How this app is set up for you. Nothing on this screen is seen by anyone else."
-  },
   "people": {
     "title": "People",
-    "description": "Everyone in the org. Accounts exist only by invitation — there is no sign-up page.",
-    "members": "Members",
     "orgAdmin": "Administrator",
     "disabled": "Disabled",
     "invite": {
@@ -719,32 +818,35 @@
       "status": {
         "sent": "Invitation sent. They set their own password from the link.",
         "not_admin": "Only an Administrator can invite.",
-        "plan_limit": "Your plan's limit of members is reached. Disable somebody who has left, or upgrade.",
-        "rate_limit": "Your organisation has sent 20 invitations in the last 24 hours. Try again later.",
+        "other_org": "You have changed company since opening this page, so no invitation was sent: change back and try again, or reload the page.",
+        "plan_limit": "Your plan's limit of people is reached. Disable somebody who has left, or upgrade.",
+        "rate_limit": "Your company has sent 20 invitations in the last 24 hours. Try again later.",
         "already_invited": "That address already has an account.",
         "send_failed": "The invitation could not be sent. Check the email settings.",
         "incomplete": "Enter both a name and an email address."
       }
     },
     "wecom": {
-      "label": "WeCom userid",
-      "placeholder": "WeCom userid",
+      "label": "WeCom ID",
+      "placeholder": "None yet",
       "save": "Save",
       "saving": "Saving…",
       "status": {
         "saved": "Saved",
         "not_admin": "Only an Administrator can change this.",
-        "not_found": "That person is not in your org.",
-        "taken": "Another member already has that userid."
+        "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
+        "not_found": "That person is not in your company.",
+        "taken": "Another person already has that WeCom ID."
       },
       "test": {
         "send": "Send test @mention",
         "sending": "Posting…",
         "status": {
-          "sent": "Posted to the group. Ask them to confirm they were @mentioned — WeCom accepts a wrong userid without complaint.",
+          "sent": "Posted to the group. Ask them to confirm they were @mentioned — WeCom accepts a wrong ID without complaint.",
           "not_admin": "Only an Administrator can send this.",
-          "not_found": "That person is not in your org.",
-          "no_userid": "Save their WeCom userid first.",
+          "other_org": "You have changed company since opening this page, so nothing was sent: change back and try again, or reload the page.",
+          "not_found": "That person is not in your company.",
+          "no_userid": "Save their WeCom ID first.",
           "send_failed": "WeCom would not take the message. Nobody was notified — try again.",
           "no_robot": "No WeCom group is set up yet, so nothing can be sent."
         }
@@ -756,48 +858,53 @@
       "restore": "Restore",
       "restoring": "Restoring…",
       "status": {
-        "disabled": "Disabled. They can no longer sign in, and they are gone from the Owner and Assignee pickers. Everything they own stays as it is.",
+        "disabled": "Disabled. They can no longer sign in, and nobody can choose them as an owner or to find prices. Everything they own stays as it is.",
         "readmitted": "Restored. They can sign in again.",
         "not_admin": "Only an Administrator can change this.",
-        "not_found": "That person is not in your org.",
+        "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
+        "not_found": "That person is not in your company.",
         "last_admin": "This is the only Administrator. Somebody else has to be made one first, or nobody would be able to invite anyone again.",
-        "plan_limit": "Your plan's limit of members is reached, so they cannot be restored. Disable somebody else, or upgrade.",
+        "plan_limit": "Your plan's limit of people is reached, so they cannot be restored. Disable somebody else, or upgrade.",
         "failed": "That did not save. Try again."
       }
     }
   },
   "groupRobot": {
     "title": "WeCom group",
-    "description": "The WeCom group every reminder, outcome and daily summary is posted through. One per org.",
-    "configured": "Set up. Last changed {when}.",
-    "notConfigured": "Not set up yet — nobody is being notified of anything.",
-    "label": "Webhook URL",
+    "description": "Awardley posts reminders, the clients' answers and a daily summary to one WeCom group: in Chinese, without prices or suppliers' names.",
+    "configured": "Saved. Last changed {when}.",
+    "notConfigured": "None yet. Nothing is posted to a group.",
+    "label": "Group address",
     "placeholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
-    "help": "Copy it from the robot's settings in the WeCom group. Treat it like a password: anyone who has it can post to that group as this app. It is never shown again once saved.",
+    "help": "Copy it from the robot's settings in the WeCom group. It is not shown again once saved: anyone who has it can post to the group.",
     "save": "Save",
     "saving": "Saving…",
     "remove": "Remove",
     "removing": "Removing…",
     "status": {
-      "saved": "Saved. Send a test @mention from the People screen to check it reaches someone.",
-      "cleared": "Removed. Nothing will be posted to the group until a new one is saved.",
+      "saved": "Saved. Send a test @mention from People to check that it reaches someone.",
+      "cleared": "Removed. Nothing is posted to the group until a new address is saved.",
       "not_admin": "Only an Administrator can change this.",
-      "not_a_wecom_webhook": "That is not a WeCom group webhook. It should start https://qyapi.weixin.qq.com/ and carry a key.",
-      "save_failed": "That could not be saved. The webhook is unchanged — try again."
-    }
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
+      "not_a_wecom_webhook": "That is not a WeCom group address. It should start https://qyapi.weixin.qq.com/ and carry a key.",
+      "save_failed": "That could not be saved. The address is unchanged — try again."
+    },
+    "replace": "New group address",
+    "replaceHelp": "Replaces the one that is saved. It is not shown again once saved: anyone who has it can post to the group.",
+    "removeHelp": "Awardley posts nothing to the group until a new address is saved."
   },
   "currencyConversion": {
-    "title": "Converting foreign prices",
-    "description": "A supplier quoting in another currency is converted to {currency} at the market rate plus a little, because a bank charges more than the market rate. This sets how much is added.",
-    "current": "Foreign prices are being converted at the market rate plus {percent}%.",
-    "label": "Added to the market rate (%)",
-    "help": "Higher makes foreign prices look slightly dearer than the market says, which is the safe direction to be wrong in. Lower makes every bid look cheaper than it will really be.",
-    "affects": "Only quotes recorded from now on. A quote already recorded keeps the rate it was entered at — the one exception is somebody correcting the day a quote says the price was given, which works that day out afresh.",
+    "title": "Foreign prices",
+    "description": "A supplier's price in another currency is turned into {currency} at the market rate plus this much, because a bank charges more than the market rate.",
+    "label": "Added to the market rate",
+    "field": "Added to the market rate, in percent",
+    "help": "From 0 to 10 percent. It counts for prices added from now on. A price already added keeps its rate, unless its date is corrected.",
     "save": "Save",
     "saving": "Saving…",
     "status": {
-      "saved": "Saved. Quotes recorded from now on use the new figure.",
+      "saved": "Saved. Prices added from now on use the new figure.",
       "not_admin": "Only an Administrator can change this.",
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
       "not_on_plan": "Prices and profit are not part of your plan.",
       "not_a_percentage": "That is not a number. Enter a percentage, such as 2 or 2.5.",
       "out_of_range": "Enter a percentage between 0 and 10. A 2 typed as 200 would treble every foreign price.",
@@ -807,46 +914,49 @@
     "percentSign": "%"
   },
   "billing": {
-    "title": "Plan",
-    "description": "What your organisation pays for, and how to change it. The card is held by Stripe — this app never sees it.",
     "plan": {
-      "free": "Your organisation is on the free plan.",
-      "paid": "Your organisation is on a paid plan."
+      "free": "Free plan",
+      "paid": "Paid plan"
     },
     "trial": {
       "ends": "Your free trial runs until {date}.",
       "ended": "Your free trial ended on {date}."
     },
-    "people": "Your plan pays for {paid} people, and {live} of them are in the organisation now.",
-    "pastDue": "The last payment did not go through. Stripe is retrying it — update your card in the billing portal.",
+    "people": "{live} of the {paid} paid for",
+    "pastDue": "The last payment did not go through. Stripe is trying again: change the card under Manage billing.",
     "thanks": "Thank you — your plan updates as soon as Stripe confirms the payment.",
     "trialForm": {
-      "explain": "Try the paid plan for a while without handing over a card. One trial per organisation.",
+      "explain": "The paid plan without a card. Once for a company.",
       "start": "Start free trial",
-      "starting": "Starting…"
+      "starting": "Starting…",
+      "title": "Free trial"
     },
     "subscribeForm": {
-      "explain": "Pay every month for as many people as you need. The number can be changed afterwards.",
+      "explain": "Paid by the month, for each person. The number can be changed later.",
       "label": "People to pay for",
       "submit": "Subscribe",
-      "submitting": "Opening Stripe…"
+      "submitting": "Opening Stripe…",
+      "title": "Paid plan"
     },
     "portalForm": {
-      "explain": "Change the card, change how many people your plan pays for, or stop paying.",
+      "explain": "Change the card, change how many people the plan pays for, or stop paying. The card is held by Stripe: Awardley never sees it.",
       "submit": "Manage billing",
-      "submitting": "Opening Stripe…"
+      "submitting": "Opening Stripe…",
+      "title": "Billing"
     },
     "status": {
-      "not_admin": "Only an Administrator can change what the organisation pays for.",
-      "trial_used": "This organisation has already had its free trial.",
-      "already_paying": "This organisation is already paying, so there is no trial left to start.",
+      "not_admin": "Only an Administrator can change what the company pays for.",
+      "other_org": "You have changed company since opening this page, so nothing was changed: change back and try again, or reload the page.",
+      "trial_used": "This company has already had its free trial.",
+      "already_paying": "This company is already paying, so there is no trial left to start.",
       "no_trial": "There is no free trial on offer at the moment.",
       "save_failed": "That could not be saved. Nothing has changed — try again.",
-      "no_origin": "This app does not know its own address, so Stripe has nowhere to send you back to. Tell whoever set it up.",
-      "too_few": "Pay for at least as many people as are in the organisation now.",
-      "no_customer": "Nothing has been paid for this organisation yet, so there is nothing to manage.",
+      "no_origin": "Awardley does not know its own address, so Stripe has nowhere to send you back to. Tell whoever set it up.",
+      "too_few": "Pay for at least as many people as are in the company now.",
+      "no_customer": "Nothing has been paid for this company yet, so there is nothing to manage.",
       "stripe_failed": "Stripe could not be reached. Nothing has been charged — try again."
-    }
+    },
+    "peopleLabel": "People"
   },
   "email": {
     "reminder": {
@@ -897,5 +1007,9 @@
       "subject": "[Awardley] Confirm your email address",
       "body": "Please open the link below to choose a password and create your organisation. It works for 24 hours. If you did not ask for this, ignore this email."
     }
+  },
+  "day": {
+    "short": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}}",
+    "full": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {year}"
   }
 }

@@ -3,19 +3,19 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { MyWorkList } from "@/components/tenders/my-work-list";
+import { PageOrg } from "@/components/frame/page-org";
 import { Screen } from "@/components/screen";
-import { ScreenHeader } from "@/components/ui/screen-header";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { listMyWork } from "@/lib/tenders/my-work";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 
 /**
  * **My work** — the app's second destination, and an Assignee's own.
  *
- * The Items this reader is an Assignee on and has not answered for, each linking straight
- * to the quote form. The peer of `/tenders`, which is the same work at the Tender grain
+ * The Items this reader is an Assignee on and has not answered for, each with the button that
+ * opens the form for its price. The peer of `/tenders`, which is the same work at the Tender grain
  * and is the Owner's question (ADR-0021).
  *
  * **It is meant to reach empty**, and the empty sentence is the point rather than a
@@ -38,17 +38,15 @@ export default async function MyWorkPage() {
 
   if (!user) redirect("/login");
 
-  const { timezone } = await getOrgSettings(store);
+  const { timezone } = await orgSettingsOf(user.orgId);
   const today = todayIn(timezone, runInstantFromHeaders(await headers()));
-  const items = await listMyWork(today, store);
+  const items = await listMyWork(today, user.orgId, store);
 
   return (
-    <Screen>
-      <ScreenHeader heading={t("title")}>
-        <p className="type-quiet break-words">{t("description")}</p>
-      </ScreenHeader>
-
-      <MyWorkList items={items} />
-    </Screen>
+    <PageOrg orgId={user.orgId}>
+      <Screen flush top={{ kind: "title", title: t("title"), mark: true }}>
+        <MyWorkList items={items} today={today} />
+      </Screen>
+    </PageOrg>
   );
 }

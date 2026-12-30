@@ -143,7 +143,7 @@ async function aTender(
 
   if (!result.ok) throw new Error(`could not create a Tender: ${result.reason}`);
 
-  const tender = await getTender(result.tenderId, store);
+  const tender = await getTender(result.tenderId, orgId, store);
 
   // Everybody on every Item — the competing shape, and exactly what the old
   // Tender-level row meant. The dividing tests below assign by hand instead.
@@ -187,7 +187,7 @@ async function aQuote(tenderItemId: string, by: { email: string }): Promise<stri
 
 /** The list as one person sees it. */
 async function myWork(who: { email: string } = nok) {
-  return listMyWork(today, await signedInAs(who.email));
+  return listMyWork(today, orgId, await signedInAs(who.email));
 }
 
 /** The Items on the list, by id — which is what every question here is really asking. */
@@ -388,6 +388,6 @@ describe("listMyWork", () => {
 
     expect(await myWork()).toEqual([]);
     expect(await myItemIds(outsider)).toEqual([]);
-    expect(await listMyWork(today, memoryCookieStore())).toEqual([]);
+    expect(await listMyWork(today, orgId, memoryCookieStore())).toEqual([]);
   });
 });

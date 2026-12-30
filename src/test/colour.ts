@@ -55,6 +55,20 @@ export function flatten(layers: string[]): [number, number, number] {
   return [red, green, blue];
 }
 
+/** A colour as a CSS `filter` leaves it: what `brightness()` does to a button and its words. */
+export function filtered(
+  [red, green, blue]: [number, number, number],
+  filter: string,
+): [number, number, number] {
+  if (filter === "none") return [red, green, blue];
+
+  paint.filter = filter;
+  const seen = flatten([`rgb(${red} ${green} ${blue})`]);
+  paint.filter = "none";
+
+  return seen;
+}
+
 /**
  * The layers between this element and the nearest opaque surface, bottom-first.
  *

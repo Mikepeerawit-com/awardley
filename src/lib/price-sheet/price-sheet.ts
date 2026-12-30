@@ -1,5 +1,5 @@
 import { plainForms } from "@/lib/item-list/lines";
-import type { ItemOutcome } from "@/lib/tenders/outcome";
+import { isOffered, type ItemOutcome } from "@/lib/tenders/outcome";
 
 /**
  * The price sheet: what the client is told of a Bid, and the arithmetic on it.
@@ -65,6 +65,8 @@ export function vatPercent(rate: VatRate): string {
 /** An Item as the sheet needs it, whichever read it came from. */
 export type PriceSheetItem = {
   productName: string;
+  quantity: number;
+  unit: string;
   outcome: ItemOutcome | null;
   sellingPricePerUnit: number | null;
   /** See {@link offeredInstead}. */
@@ -73,7 +75,7 @@ export type PriceSheetItem = {
 
 type SheetFields = Pick<
   PriceSheetLine,
-  "specification" | "materialCode" | "clientRequestNumber" | "quantity" | "unit"
+  "specification" | "materialCode" | "clientRequestNumber"
 >;
 
 /** Everything the file says of one Item. */
@@ -86,11 +88,6 @@ export function offeredInstead(
   return selected?.matchType === "alternative" ? selected.alternativeProductName : null;
 }
 
-/** We are not offering it, or the client no longer wants it. */
-function isLeftOut({ outcome }: PriceSheetItem): boolean {
-  return outcome === "no_bid" || outcome === "cancelled";
-}
-
 /** What the step says before the download. Counted by the rule the file is made with. */
 export type PriceSheetSummary = {
   priced: number;
@@ -98,10 +95,12 @@ export type PriceSheetSummary = {
   /** Not bid or cancelled, and so not among the `total`. */
   leftOut: number;
   alternatives: { productName: string; offeredInstead: string }[];
+  /** See {@link markOf}. */
+  mark: string;
 };
 
 export function priceSheetSummary(items: PriceSheetItem[]): PriceSheetSummary {
-  const onSheet = items.filter((item) => !isLeftOut(item));
+  const onSheet = items.filter(isOffered);
 
   return {
     priced: onSheet.filter((item) => item.sellingPricePerUnit !== null).length,
@@ -110,7 +109,35 @@ export function priceSheetSummary(items: PriceSheetItem[]): PriceSheetSummary {
     alternatives: onSheet.flatMap(({ productName, offeredInstead }) =>
       offeredInstead === null ? [] : [{ productName, offeredInstead }],
     ),
+    mark: markOf(onSheet),
   };
+}
+
+/**
+ * **A short mark of what the client would be sent**: every line's name, quantity, unit, price
+ * and what is offered instead, in order. Two reads with one mark say the same; the page sends
+ * it with the download, so the file is made only of what was on the screen.
+ *
+ * It travels in an address, so it is a digest and shows none of what it is of. FNV-1a in 64
+ * bits: it tells an old page from a new one, and nothing is kept safe by it.
+ */
+function markOf(lines: PriceSheetItem[]): string {
+  const said = JSON.stringify(
+    lines.map((line) => [
+      line.productName,
+      line.quantity,
+      line.unit,
+      line.sellingPricePerUnit,
+      line.offeredInstead,
+    ]),
+  );
+  let mark = BigInt("0xcbf29ce484222325");
+
+  for (const byte of new TextEncoder().encode(said)) {
+    mark = BigInt.asUintN(64, (mark ^ BigInt(byte)) * BigInt("0x100000001b3"));
+  }
+
+  return mark.toString(16).padStart(16, "0");
 }
 
 export function priceSheet(
@@ -120,7 +147,7 @@ export function priceSheet(
   const total = { net: BigInt(0), vat: BigInt(0) };
 
   const lines = items
-    .filter((item) => !isLeftOut(item))
+    .filter(isOffered)
     .map((item, index): PriceSheetLine => {
       const line = lineCents(item, head.vatRate);
 

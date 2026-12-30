@@ -113,7 +113,7 @@ describe("a reader who asked for reduced motion", () => {
 
     const { container } = render(
       <Screen locale={locale} messages={messages}>
-        {screens(messages)["the Preferences screen"].body}
+        {screens(messages)["Settings"].body}
       </Screen>,
     );
 
@@ -122,7 +122,7 @@ describe("a reader who asked for reduced motion", () => {
     // The spinner really is on screen, so this cannot pass by pressing nothing.
     expect(container.querySelector(".animate-spin")).not.toBeNull();
 
-    expectNothingMoves(container, "the Preferences screen, mid-press");
+    expectNothingMoves(container, "Settings, mid-press");
   });
 });
 

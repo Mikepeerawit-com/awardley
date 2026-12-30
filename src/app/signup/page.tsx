@@ -36,7 +36,7 @@ export default async function SignupPage() {
         */}
         <a
           href="/login"
-          className="text-primary flex h-11 items-center justify-center text-sm font-medium underline underline-offset-4"
+          className="text-signal-ink flex min-h-11 items-center self-start font-medium underline underline-offset-4 lg:min-h-7"
         >
           {t("closed.signIn")}
         </a>

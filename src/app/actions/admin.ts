@@ -14,6 +14,7 @@ import {
   setMembershipDisabled,
   type MembershipDisableStatus,
 } from "@/lib/org/members";
+import { postedShownOrg } from "@/lib/org/posted-shown-org";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 import { setGroupRobot, type GroupRobotSaveStatus } from "@/lib/wecom/group-robot";
 import { sendTestMention, type TestMentionStatus } from "@/lib/wecom/test-mention";
@@ -32,7 +33,7 @@ export async function inviteAction(
   if (!email || !name) return { status: "incomplete" };
 
   const result = await invite(
-    { email, name },
+    { email, name, shownOrgId: postedShownOrg(formData) },
     await cookies(),
     runInstantFromHeaders(await headers()),
   );
@@ -56,7 +57,11 @@ export async function setWecomUseridAction(
   const result = await setWecomUserid(
     // Clearing it is a real operation: someone leaves WeCom before they leave the
     // company, and a stale userid @mentions nobody while looking like it works.
-    { userId, wecomUserid: value === "" ? null : value },
+    {
+      userId,
+      wecomUserid: value === "" ? null : value,
+      shownOrgId: postedShownOrg(formData),
+    },
     await cookies(),
   );
 
@@ -83,7 +88,10 @@ export async function sendTestMentionAction(
 ): Promise<TestMentionState> {
   const userId = String(formData.get("userId") ?? "");
 
-  const result = await sendTestMention({ userId }, await cookies());
+  const result = await sendTestMention(
+    { userId, shownOrgId: postedShownOrg(formData) },
+    await cookies(),
+  );
 
   // Nothing was written, so nothing is revalidated. The answer to "did it arrive" is
   // not on this page and never will be — it is the colleague replying in WeCom.
@@ -116,6 +124,7 @@ export async function setMembershipDisabledAction(
     {
       userId,
       disabledAt: readmitting ? null : runInstantFromHeaders(await headers()),
+      shownOrgId: postedShownOrg(formData),
     },
     await cookies(),
   );
@@ -145,7 +154,10 @@ export async function setGroupRobotAction(
   const clearing = String(formData.get("intent") ?? "") === "clear";
   const webhook = clearing ? null : String(formData.get("webhook") ?? "");
 
-  const result = await setGroupRobot({ webhook }, await cookies());
+  const result = await setGroupRobot(
+    { webhook, shownOrgId: postedShownOrg(formData) },
+    await cookies(),
+  );
 
   if (!result.ok) return { status: result.reason };
 
@@ -175,7 +187,7 @@ export async function setFxBufferAction(
   formData: FormData,
 ): Promise<FxBufferState> {
   const result = await setFxBuffer(
-    { entered: String(formData.get("percent") ?? "") },
+    { entered: String(formData.get("percent") ?? ""), shownOrgId: postedShownOrg(formData) },
     await cookies(),
   );
 

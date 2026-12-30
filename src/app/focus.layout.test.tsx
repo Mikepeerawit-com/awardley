@@ -3,7 +3,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { alphaOf, backgrounds, contrast, flatten, groundUnder } from "@/test/colour";
-import { describeElement, desk, drawn, phone } from "@/test/layout";
+import { describeElement, desk, drawn, phone,
+  inReach,
+} from "@/test/layout";
 import {
   locales,
   Screen,
@@ -33,7 +35,7 @@ import {
  *
  * **Both widths, because a control that is not drawn is not focusable.** Since #96 the two
  * destinations exist twice in the markup and exactly one pair is drawn at any viewport, so
- * a walk that stood only at 390px would never reach the app bar's copies and would never
+ * a walk that stood only at 390px would never reach the side menu's copies and would never
  * ask whether they ring.
  *
  * **What it asserts is a property, not a value.** No token is named, no width is pinned
@@ -172,12 +174,24 @@ async function expectEveryStopRings(container: HTMLElement, name: string): Promi
   for (const width of widths) {
     await page.viewport(width.width, width.height);
 
-    const resting = restingStyles(container);
+    // A menu that is open is the whole of the walk: the page behind is walked at rest.
+    const root = inReach(container);
+
+    // What opens takes the focus with it, and a ring that is there already is not at rest.
+    (document.activeElement as HTMLElement | null)?.blur();
+
+    const resting = restingStyles(document.body);
     const user = userEvent.setup();
     const faults: string[] = [];
     const visited: HTMLElement[] = [];
 
-    const stops = focusable(container).length;
+    // Listed before the walk, because a menu closes behind the last Tab and takes its own
+    // controls with it.
+    const wanted = focusable(root);
+    const stops = wanted.length;
+
+    // From the top, wherever the screen put the focus while it was being opened.
+    startFrom(root);
 
     /**
      * **The walk ends by coming back to where it started, not by running out of a budget
@@ -211,9 +225,11 @@ async function expectEveryStopRings(container: HTMLElement, name: string): Promi
 
       visited.push(stop);
 
-      const fault = indicatorFault(stop, container, resting);
+      const fault = indicatorFault(stop, resting);
 
       if (fault !== null) faults.push(fault);
+      // Not one Tab further than the last line of a menu, which would close it.
+      if (root !== container && wanted.every((control) => visited.includes(control))) break;
     }
 
     // Every drawn control was reached, and the walk really walked to the end of the page
@@ -221,9 +237,7 @@ async function expectEveryStopRings(container: HTMLElement, name: string): Promi
     // swallowed focus, a control behind something that took it — would otherwise let this
     // file report a clean bill of health on the controls it never got to (ADR-0016).
     expect(
-      focusable(container)
-        .filter((control) => !visited.includes(control))
-        .map(describeElement),
+      wanted.filter((control) => !visited.includes(control)).map(describeElement),
       `${name} at ${width.width}px has controls no Tab reaches`,
     ).toEqual([]);
     expect(stops, `${name} at ${width.width}px drew nothing to focus`).toBeGreaterThan(0);
@@ -233,6 +247,15 @@ async function expectEveryStopRings(container: HTMLElement, name: string): Promi
     // the last control would be where the next width's walk started from.
     (document.activeElement as HTMLElement | null)?.blur();
   }
+}
+
+/** Puts the next Tab on the first control inside `root`. */
+function startFrom(root: HTMLElement): void {
+  const own = root.getAttribute("tabindex");
+
+  root.tabIndex = -1;
+  root.focus();
+  if (own === null) root.removeAttribute("tabindex");
 }
 
 /**
@@ -245,12 +268,11 @@ async function expectEveryStopRings(container: HTMLElement, name: string): Promi
  */
 function indicatorFault(
   stop: HTMLElement,
-  container: HTMLElement,
   resting: Map<Element, Drawing>,
 ): string | null {
   for (
     let node: HTMLElement | null = stop;
-    node !== null && node !== container.parentElement;
+    node !== null && node !== document.body;
     node = node.parentElement
   ) {
     const before = resting.get(node);
@@ -397,7 +419,7 @@ function restingStyles(container: HTMLElement): Map<Element, Drawing> {
  * Three exclusions, and each is a control that is *deliberately* not a stop rather than a
  * control this walk is letting itself off:
  *
- * - **`drawn`**, which is what keeps the list honest at 390px: since #96 the app bar's copy
+ * - **`drawn`**, which is what keeps the list honest at 390px: since #96 one copy
  *   of each destination is `display: none` and no keyboard will ever reach it.
  * - **`tabindex="-1"`**, which is the photo picker's two file inputs. They are off-screen
  *   and pressed by the buttons beside them, because a bare file input cannot be given a

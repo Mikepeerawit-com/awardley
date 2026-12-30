@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef } from "react";
-import { Camera, Images } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { useHandsOnFocus } from "@/components/ui/keeps-focus";
+import { useIsLive } from "@/components/ui/use-is-live";
 import { photoAccept } from "@/lib/images/images";
 
 /**
@@ -38,9 +39,12 @@ import { photoAccept } from "@/lib/images/images";
  * which is a change to the Quote row nobody asked for.
  */
 export function QuotePhotoPicker({
+  onOpen,
   onPicked,
   disabled = false,
 }: {
+  /** The camera or the library is being opened, over a page that must still be there after it. */
+  onOpen?: () => void;
   /**
    * What was chosen. Never called empty — a picker dismissed without a choice says
    * nothing. Awaited, so an uploader keeps its inputs cleared only once it has finished
@@ -52,6 +56,8 @@ export function QuotePhotoPicker({
   const t = useTranslations("quotes.photos");
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
+  // A photo that is picked is told once, and until then there is nobody to tell.
+  const isLive = useIsLive();
 
   async function picked(input: HTMLInputElement) {
     const files = [...(input.files ?? [])];
@@ -67,6 +73,11 @@ export function QuotePhotoPicker({
     }
   }
 
+  function open(input: HTMLInputElement | null) {
+    onOpen?.();
+    input?.click();
+  }
+
   return (
     <>
       {/* Both inputs are off-screen and driven by their buttons, because a bare file
@@ -77,6 +88,7 @@ export function QuotePhotoPicker({
         type="file"
         accept={photoAccept}
         capture="environment"
+        disabled={!isLive}
         className="sr-only"
         tabIndex={-1}
         aria-label={t("take")}
@@ -87,33 +99,49 @@ export function QuotePhotoPicker({
         type="file"
         multiple
         accept={photoAccept}
+        disabled={!isLive}
         className="sr-only"
         tabIndex={-1}
         aria-label={t("choose")}
         onChange={(event) => void picked(event.currentTarget)}
       />
 
+      {/* At every width: a tablet on its side is as wide as a computer, and has a camera. */}
       <Button
         type="button"
         variant="outline"
-        className="h-11"
-        disabled={disabled}
-        onClick={() => camera.current?.click()}
+        focusableWhenDisabled={isLive}
+        disabled={!isLive || disabled}
+        onClick={() => open(camera.current)}
       >
-        <Camera className="size-4" aria-hidden />
         {t("take")}
       </Button>
 
       <Button
         type="button"
         variant="outline"
-        className="h-11"
-        disabled={disabled}
-        onClick={() => library.current?.click()}
+        focusableWhenDisabled={isLive}
+        disabled={!isLive || disabled}
+        onClick={() => open(library.current)}
       >
-        <Images className="size-4" aria-hidden />
         {t("choose")}
       </Button>
     </>
   );
+}
+
+/**
+ * For a "Remove" that goes with its photo (`data-remove`): the keyboard goes on to the next
+ * one, or to the picker they stand beside once there is none.
+ */
+export function useRemoveHandsOn() {
+  return useHandsOnFocus<HTMLButtonElement>((gone) => {
+    const group = gone.closest('[role="group"]');
+    const removes = () => [...(group?.querySelectorAll<HTMLElement>("[data-remove]") ?? [])];
+    const at = removes().indexOf(gone);
+
+    return () =>
+      removes()[Math.min(at, removes().length - 1)] ??
+      [...(group?.querySelectorAll<HTMLElement>("button") ?? [])].at(-1);
+  });
 }

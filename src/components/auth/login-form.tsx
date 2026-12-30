@@ -18,14 +18,6 @@ export function LoginForm({ linkError = false }: { linkError?: boolean }) {
 
   return (
     <form action={formAction} className="flex flex-col gap-field">
-      {error ? (
-        <p
-          role="alert"
-          className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
-        >
-          {t(`error.${error}`)}
-        </p>
-      ) : null}
 
       <div className="flex flex-col gap-label">
         <Label htmlFor="email">{t("email")}</Label>
@@ -39,7 +31,6 @@ export function LoginForm({ linkError = false }: { linkError?: boolean }) {
           autoCorrect="off"
           defaultValue={state.email}
           required
-          className="h-11"
         />
       </div>
 
@@ -51,13 +42,20 @@ export function LoginForm({ linkError = false }: { linkError?: boolean }) {
           type="password"
           autoComplete="current-password"
           required
-          className="h-11"
         />
       </div>
 
-      <Button type="submit" disabled={isPending} className="h-11 w-full">
+      <Button type="submit" size="lg" disabled={isPending} className="mt-1 w-full">
         {isPending ? t("submitting") : t("submit")}
       </Button>
+      {error ? (
+        <p
+          role="alert"
+          className="text-destructive"
+        >
+          {t(`error.${error}`)}
+        </p>
+      ) : null}
     </form>
   );
 }

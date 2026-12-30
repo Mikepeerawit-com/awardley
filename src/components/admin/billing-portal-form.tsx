@@ -3,7 +3,9 @@
 import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
-import { openPortalAction, type PortalState } from "@/app/actions/billing";
+import { manageBillingAction, type PortalState } from "@/app/actions/billing";
+import { Way } from "@/components/settings/settings-parts";
+import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 
 const initialState: PortalState = {};
@@ -24,24 +26,29 @@ const initialState: PortalState = {};
  * all, or Stripe unreachable — are the two moments somebody is standing in front of a
  * card that has stopped working.
  */
-export function BillingPortalForm() {
+export function BillingPortalForm({
+  main,
+}: {
+  /** Whether this is the one thing the page is for today. */
+  main: boolean;
+}) {
   const t = useTranslations("billing");
-  const [state, formAction, isPending] = useActionState(openPortalAction, initialState);
+  const [state, formAction, isPending] = useActionState(manageBillingAction, initialState);
 
   return (
-    <form action={formAction} className="flex flex-col gap-field">
-      <p className="type-quiet">{t("portalForm.explain")}</p>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant="secondary" disabled={isPending} className="h-11">
+    <Way title={t("portalForm.title")}>
+      <p>{t("portalForm.explain")}</p>
+      <form action={formAction} className="mt-2">
+        <ShownOrgField />
+        <Button type="submit" variant={main ? "default" : "outline"} disabled={isPending}>
           {isPending ? t("portalForm.submitting") : t("portalForm.submit")}
         </Button>
         {state.status ? (
-          <span role="status" className="text-destructive text-xs">
+          <p role="status" className="text-destructive mt-1">
             {t(`status.${state.status}`)}
-          </span>
+          </p>
         ) : null}
-      </div>
-    </form>
+      </form>
+    </Way>
   );
 }

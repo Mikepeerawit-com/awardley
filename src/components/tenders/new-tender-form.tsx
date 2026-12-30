@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { OwnerOption } from "@/lib/org/members";
+import { shownOrgField } from "@/lib/org/shown-org";
 import { internalQuoteDeadlineFor, titleName } from "@/lib/tenders/new-tender-defaults";
 import type { SubmittedTender } from "@/lib/tenders/tender-form";
 
@@ -36,12 +37,13 @@ const aboutMore: ReadonlySet<TenderFormState["error"]> = new Set([
  * Every value is state rather than an uncontrolled input, so a refused save loses nothing.
  */
 export function NewTenderForm({
-  members,
-  defaultOwnerId,
-  today,
   initialText,
   moreOpen = false,
+  ...drawn
 }: {
+  /** The organisation this page was drawn for, and its name. */
+  orgId: string;
+  company: string;
   members: OwnerOption[];
   defaultOwnerId: string;
   /** The organisation's day, not the server's and not the phone's. */
@@ -53,8 +55,32 @@ export function NewTenderForm({
 }) {
   const t = useTranslations("tenders");
   const list = useItemList({ initialText });
-  const { state, save, isPending } = useListSave(createTenderAction, list, "connection_lost");
+  const { state, save, isPending, focusedAtSave } = useListSave(
+    createTenderAction,
+    list,
+    "connection_lost",
+  );
   const [typed, setTyped] = useState<Partial<SubmittedTender>>({});
+  // The page the Tender was begun on. It can be drawn again for another organisation round what
+  // has been typed, which stays, and stays about the first, with its people and its day; only a
+  // form with nothing on it goes along. A file still being read is something on it.
+  const [page, setPage] = useState(drawn);
+  const blank =
+    list.text === "" && !list.hasList && !list.reading && Object.keys(typed).length === 0;
+
+  if (
+    (page.orgId === drawn.orgId || blank) &&
+    (["orgId", "company", "members", "defaultOwnerId", "today"] as const).some(
+      (key) => page[key] !== drawn[key],
+    )
+  ) {
+    setPage(drawn);
+  }
+
+  const { orgId, company, members, defaultOwnerId, today } = page;
+  // Begun in one organisation, on a page that names another: saved to the first it would go
+  // where the page does not say. It waits, as it is, until the page is of the first again.
+  const isElsewhere = orgId !== drawn.orgId;
 
   const due = typed.clientSubmissionDeadline ?? "";
   const name = titleName(
@@ -80,13 +106,18 @@ export function NewTenderForm({
       ? "empty"
       : list.markedCount > 0
         ? "lines"
-        : tender.clientName.trim() === ""
-          ? "client"
-          : due === ""
-            ? "due"
-            : null;
+        : list.tooLong
+          ? "too_long"
+          : tender.clientName.trim() === ""
+            ? "client"
+            : due === ""
+              ? "due"
+              : null;
 
-  /** What every input on the form shares: its value, and remembering what was typed. */
+  /**
+   * What every input on the form shares: its value, and remembering what was typed. Not while
+   * it is saved, because a success leads away from here and would take a late edit with it.
+   */
   const bind = (field: keyof SubmittedTender) => ({
     id: field,
     name: field,
@@ -117,7 +148,7 @@ export function NewTenderForm({
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (waiting !== null || isPending) return;
+        if (waiting !== null || isPending || isElsewhere) return;
 
         save({
           ...tender,
@@ -125,33 +156,40 @@ export function NewTenderForm({
           dateReceived: tender.dateReceived || offered.dateReceived,
           internalQuoteDeadline:
             tender.internalQuoteDeadline || offered.internalQuoteDeadline,
+          [shownOrgField]: orgId,
         });
       }}
     >
-      <ItemListBox list={list} domId="new-tender" />
+      <ItemListBox
+        list={list}
+        domId="new-tender"
+        saving={isPending}
+        focusedAtSave={focusedAtSave}
+      />
 
       {list.showBox ? null : (
         <>
           <div className="grid gap-field sm:grid-cols-2">
             <Field name="clientName" label={t("client")}>
-              <Input {...bind("clientName")} autoComplete="off" className="h-11" />
+              <Input {...bind("clientName")} readOnly={isPending} autoComplete="off" />
             </Field>
             <Field name="clientSubmissionDeadline" label={t("clientSubmissionDeadline")}>
-              <Input {...bind("clientSubmissionDeadline")} type="date" className="h-11" />
+              <Input {...bind("clientSubmissionDeadline")} readOnly={isPending} type="date" />
             </Field>
           </div>
 
           <Fold title={t("list.more")} defaultOpen={moreOpen || aboutMore.has(state.error)}>
             <div className="flex flex-col gap-field">
               <Field name="title" label={t("tenderTitle")}>
-                <Input {...bind("title")} className="h-11" />
+                <Input {...bind("title")} readOnly={isPending} />
               </Field>
               <div className="grid gap-field sm:grid-cols-2">
                 <Field name="dateReceived" label={t("dateReceived")}>
-                  <Input {...bind("dateReceived")} type="date" className="h-11" />
+                  <Input {...bind("dateReceived")} readOnly={isPending} type="date" />
                 </Field>
                 <Field name="ownerUserId" label={t("owner")}>
-                  <NativeSelect {...bind("ownerUserId")} className="h-11">
+                  {/* A select has no `readOnly`. What is sent is the state, not this control. */}
+                  <NativeSelect {...bind("ownerUserId")} disabled={isPending}>
                     {members.map((member) => (
                       <option key={member.id} value={member.id}>
                         {member.former
@@ -162,14 +200,14 @@ export function NewTenderForm({
                   </NativeSelect>
                 </Field>
                 <Field name="internalQuoteDeadline" label={t("internalQuoteDeadline")}>
-                  <Input {...bind("internalQuoteDeadline")} type="date" className="h-11" />
+                  <Input {...bind("internalQuoteDeadline")} readOnly={isPending} type="date" />
                 </Field>
                 <Field name="expectedDecisionDate" label={t("expectedDecisionDate")}>
-                  <Input {...bind("expectedDecisionDate")} type="date" className="h-11" />
+                  <Input {...bind("expectedDecisionDate")} readOnly={isPending} type="date" />
                 </Field>
               </div>
               <Field name="notes" label={t("notes")}>
-                <Textarea {...bind("notes")} rows={3} />
+                <Textarea {...bind("notes")} readOnly={isPending} rows={3} />
               </Field>
             </div>
           </Fold>
@@ -177,28 +215,42 @@ export function NewTenderForm({
       )}
 
       {/* Beside the button that was pressed: above a long list it is off the screen. */}
-      <TenderProblemNotice error={state.error} />
+      {isElsewhere ? (
+        <p id="new-tender-elsewhere" role="alert" className="text-destructive text-sm break-words">
+          {t("form.elsewhere", { company })}
+        </p>
+      ) : (
+        <TenderProblemNotice error={state.error} />
+      )}
 
       <div className="flex min-w-0 flex-col gap-label">
         {!list.showBox && waiting !== null ? (
           <p id="new-tender-waiting" className="type-quiet">
-            {t(`list.waiting.${waiting}`)}
+            {waiting === "too_long"
+              ? t("list.unread.list_too_long")
+              : t(`list.waiting.${waiting}`)}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
           {list.showBox ? null : (
             <Button
               type="submit"
-              disabled={isPending || waiting !== null}
-              aria-describedby={waiting === null ? undefined : "new-tender-waiting"}
-              className="h-11"
+              disabled={isPending || waiting !== null || isElsewhere}
+              aria-describedby={
+                isElsewhere
+                  ? "new-tender-elsewhere"
+                  : waiting === null
+                    ? undefined
+                    : "new-tender-waiting"
+              }
             >
               <SaveLabel idle={t("form.create")} isPending={isPending} />
             </Button>
           )}
           <Button
             variant="ghost"
-            className="h-11"
+            // Alone on the row, its word starts where every label above it does.
+            className="first:-ml-4 lg:first:-ml-3"
             nativeButton={false}
             render={<Link href="/tenders" />}
           >

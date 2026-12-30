@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { describeElement, drawn, phone } from "@/test/layout";
+import { drawn, inReach, phone, thumb, undersized } from "@/test/layout";
 import {
   locales,
   Screen,
@@ -24,22 +24,21 @@ import {
  * times since the floor was written down without anybody measuring one of them.
  *
  * **The fault is the one ADR-0019 keeps recording, in its third form.** The chrome was
- * never the problem: `AppNav`, `AppMenu`, `AppHeader`, `ThemeSwitcher` and
+ * never the problem: the frame round the page, `ThemeSwitcher` and
  * `LocaleSwitcher` each carry an explicit `min-h-11` or `size-11` *and* a suite asserting
  * it. What had no guard was the page body — the region the Assignee actually works in —
  * and there the floor was reached by remembering to write `className="h-11"` beside
- * `size="sm"`. `SourcingList` remembers. `WorkingSheet` remembers. `QuoteRowControls`,
- * `QuotePhotos`, `ReferenceImageGallery` and `AssigneeControls` did not, and nothing could
- * tell. A floor that is opt-in per call site is a floor the next call site is free to miss;
+ * `size="sm"`. Half of them remembered. `QuoteRowControls`, `QuotePhotos`,
+ * `ReferenceImageGallery` and `AssigneeControls` did not, and nothing could tell. A floor that is opt-in per call site is a floor the next call site is free to miss;
  * this is what makes it a property of every screen instead.
  *
  * ## What it measures
  *
  * Every control a reader can tap, on every screen in the shared records, held to 44px in
- * **both** dimensions. Not the button's own `h-*` class: the box it was actually drawn at,
- * which is the only number a thumb meets — a control can be given `h-11` and still be
- * squeezed by a parent, and a control given nothing can clear the floor because its
- * padding got it there.
+ * **both** dimensions. Not the button's own `h-*` class: the area that answers a press, which
+ * is the only number a thumb meets (`reach` in `@/test/layout`) — a control can be given `h-11`
+ * and still be squeezed by a parent, a control given nothing can clear the floor because its
+ * padding got it there, and one drawn smaller can be given an area of its own.
  *
  * **At 390px, and only there.** The floor is a claim about a thumb, and the widths this
  * repo reads a screen at are the phone in the WeCom webview and the Owner's desk
@@ -79,7 +78,6 @@ import {
  * on the gap, so the exception is deliberately not implemented: a control that would need
  * it is a control to make bigger.
  */
-const floor = 44;
 
 /**
  * The two exclusions, and both are a control that is *deliberately* not a tap target
@@ -109,34 +107,8 @@ function tappable(container: HTMLElement): HTMLElement[] {
   );
 }
 
-/**
- * The box a thumb actually lands on, which is not always the control's own.
- *
- * A radio input is 13×13 whatever anybody writes on it — the size is the platform's and no
- * stylesheet in this app changes it — and it is wrapped in a `<label>`, so the target is
- * the label: a tap anywhere in it checks the radio. `focus.layout.test.tsx` meets the same
- * fact from the other side, where a radio's focus ring is drawn on the label under
- * `focus-within`. Measuring the input would report the theme and language pickers as
- * failing on every screen that draws one, on controls a thumb hits perfectly.
- *
- * The nearest label, not any ancestor: a control inside a `<div>` is not made bigger by
- * that `div`, because nothing makes the `div` clickable.
- */
-function hitArea(control: HTMLElement): HTMLElement {
-  return control.closest("label") ?? control;
-}
-
-/** Why this control is under the floor, or `null` if it clears it. */
-function undersized(control: HTMLElement): string | null {
-  const { width, height } = hitArea(control).getBoundingClientRect();
-
-  if (width >= floor && height >= floor) return null;
-
-  return `${Math.round(width)}×${Math.round(height)} — ${describeElement(control)}`;
-}
-
 function expectEveryTargetClearsTheFloor(container: HTMLElement, name: string): void {
-  const controls = tappable(container);
+  const controls = tappable(inReach(container));
 
   // A screen with nothing to tap is a screen this walked past rather than measured, and
   // it would report green for having found no fault (ADR-0016). Every screen in both
@@ -145,7 +117,7 @@ function expectEveryTargetClearsTheFloor(container: HTMLElement, name: string): 
 
   expect(
     controls.map(undersized).filter((fault) => fault !== null),
-    `${name} at ${phone.width}px has targets under the ${floor}px floor`,
+    `${name} at ${phone.width}px has targets under the ${thumb}px floor`,
   ).toEqual([]);
 }
 

@@ -1,15 +1,32 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import postgres from "postgres";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
 import { listLimits } from "@/lib/item-list/lines";
-import { createQuote, type QuoteFields } from "@/lib/quotes/quotes";
+import { decisionsOn } from "@/lib/quotes/decisions";
+import {
+  clearRuledOut,
+  createQuote,
+  deleteQuote,
+  ruleOutQuote,
+  updateQuote,
+  type QuoteFields,
+} from "@/lib/quotes/quotes";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import {
+  createSessionClient,
   memoryCookieStore,
   type SessionCookieStore,
 } from "@/lib/supabase/session-client";
-import { addAssignee, createTender, getTender } from "@/lib/tenders/tenders";
+import {
+  addAssignee,
+  createTender,
+  getTender,
+  removeTenderItem,
+  updateTenderItem,
+} from "@/lib/tenders/tenders";
 
+import { prefillLandedCost } from "./pricing";
 import { getComparisonSheet, selectQuote, setLandedCost, setSellingPrice } from "./sheet";
 
 /**
@@ -178,7 +195,7 @@ beforeAll(async () => {
 
   tenderId = created.tenderId;
 
-  const tender = await getTender(tenderId, store);
+  const tender = await getTender(tenderId, orgId, store);
 
   glovesId = tender!.items[0].id;
   syringesId = tender!.items[1].id;
@@ -312,7 +329,7 @@ it("still finds the Quotes at the far end of 500 Items", async () => {
 
   if (!created.ok) throw new Error(created.reason);
 
-  const last = (await getTender(created.tenderId, store))!.items[count - 1].id;
+  const last = (await getTender(created.tenderId, orgId, store))!.items[count - 1].id;
 
   await addAssignee({ tenderItemId: last, userId: owner.id }, store);
   await createQuote(aQuote({ tenderItemId: last }), store);
@@ -372,6 +389,135 @@ describe("selecting the winning Quote", () => {
     const sheet = await getComparisonSheet(tenderId, store);
 
     expect(sheet.items[0].selectedQuoteId).toBeNull();
+  });
+
+  /** Two prices for the gloves, and what is Selected and costed after each step. */
+  async function twoPrices() {
+    const store = await signedInAs(owner.email);
+    const [a, b] = [
+      await createQuote(aQuote({ tenderItemId: glovesId }), store),
+      await createQuote(
+        aQuote({ tenderItemId: glovesId, supplierName: suppliers.beta, unitPrice: 595 }),
+        store,
+      ),
+    ];
+
+    if (!a.ok || !b.ok) throw new Error("could not record both Quotes");
+
+    const ask = (act: "choose" | "take_back", quoteId: string) =>
+      selectQuote({ tenderItemId: glovesId, quoteId, act }, store);
+    const decided = async () => {
+      const [gloves] = (await getComparisonSheet(tenderId, store)).items;
+
+      return [gloves.selectedQuoteId, gloves.landedCostPerUnit];
+    };
+
+    return { a: a.quoteId, b: b.quoteId, ask, decided };
+  }
+
+  it("leaves a Quote Selected that is chosen again", async () => {
+    // Pressed again because the first answer was lost, or on two devices at once.
+    const { a, ask, decided } = await twoPrices();
+
+    expect(await ask("choose", a)).toEqual({ ok: true });
+    expect(await ask("choose", a)).toEqual({ ok: true });
+    expect(await decided()).toEqual([a, 620]);
+  });
+
+  it("takes back the choice that is asked for, and the Unconfirmed cost with it", async () => {
+    const { a, ask, decided } = await twoPrices();
+
+    await ask("choose", a);
+    expect(await ask("take_back", a)).toEqual({ ok: true });
+    expect(await decided()).toEqual([null, null]);
+    // Taken back already, on another device: there is nothing to do, and nothing is chosen.
+    expect(await ask("take_back", a)).toEqual({ ok: false, reason: "changed" });
+    expect(await decided()).toEqual([null, null]);
+  });
+
+  it("changes nothing when another Quote was Selected before the choice was taken back", async () => {
+    const { a, b, ask, decided } = await twoPrices();
+
+    await ask("choose", a);
+    await ask("choose", b);
+    expect(await ask("take_back", a)).toEqual({ ok: false, reason: "changed" });
+    expect(await decided()).toEqual([b, 595]);
+  });
+
+  describe("when who may choose changes after the Owner was read, and before the write", () => {
+    const service = createServiceClient();
+    /** Runs `first` once, with the write to the Item already on its way. */
+    const before = (first: () => PromiseLike<{ error: unknown }>) => {
+      const real = globalThis.fetch;
+      let isDone = false;
+
+      vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+        const [to, init] = asked;
+
+        if (!isDone && init?.method === "PATCH" && String(to).includes("/rest/v1/tender_items?")) {
+          isDone = true;
+          expect((await first()).error).toBeNull();
+        }
+
+        return real(...asked);
+      });
+
+      return () => isDone;
+    };
+    const ownedBy = (id: string) =>
+      service.from("tenders").update({ owner_user_id: id }).eq("id", tenderId);
+    const disabled = (at: string | null) =>
+      service.from("memberships").update({ disabled_at: at }).eq("user_id", owner.id);
+
+    afterEach(async () => {
+      vi.unstubAllGlobals();
+      await disabled(null);
+      await ownedBy(owner.id);
+    });
+
+    it.each(["take_back", "choose"] as const)("changes nothing for the last Owner: %s", async (act) => {
+      const { a, b, ask, decided } = await twoPrices();
+
+      await ask("choose", a);
+
+      const wasHandedOver = before(() => ownedBy(rival.id));
+
+      expect(await ask(act, act === "choose" ? b : a)).toEqual({
+        ok: false,
+        reason: "handed_over",
+      });
+      expect(wasHandedOver()).toBe(true);
+      vi.unstubAllGlobals();
+      await ownedBy(owner.id);
+      expect(await decided()).toEqual([a, 620]);
+    });
+
+    it("takes nothing back for somebody who is no longer a member", async () => {
+      const { a, ask, decided } = await twoPrices();
+
+      await ask("choose", a);
+
+      const wasDisabled = before(() => disabled("2026-08-01T00:00:00Z"));
+
+      expect(await ask("take_back", a)).toEqual({ ok: false, reason: "failed" });
+      expect(wasDisabled()).toBe(true);
+      vi.unstubAllGlobals();
+      await disabled(null);
+      expect(await decided()).toEqual([a, 620]);
+    });
+  });
+
+  it("takes nothing back for somebody who is not the Owner", async () => {
+    const { a, ask, decided } = await twoPrices();
+
+    await ask("choose", a);
+    expect(
+      await selectQuote(
+        { tenderItemId: glovesId, quoteId: a, act: "take_back" },
+        await signedInAs(rival.email),
+      ),
+    ).toEqual({ ok: false, reason: "not_owner" });
+    expect(await decided()).toEqual([a, 620]);
   });
 
   it("refuses a Quote that belongs to another Item, and leaves the selection alone", async () => {
@@ -790,6 +936,930 @@ describe("a plan without the money layer", () => {
           memoryCookieStore(),
         ),
       ).toEqual({ ok: false, reason: "forbidden" });
+    });
+  });
+});
+
+/**
+ * An Unconfirmed cost follows the Selected Quote's price, whoever changes it, and a Confirmed
+ * one never moves (ADR-0014). The database does it, so every case reads the stored row as
+ * well as the sheet.
+ *
+ * The Quote is the rival's: they may correct and delete it, and may neither see nor write the
+ * cost that moves with it.
+ */
+describe("a landed cost, once its Quote is Selected", () => {
+  const confirmedAt = new Date("2026-08-22T09:00:00.000Z");
+  const gloves = {
+    productName: "Nitrile gloves, powder-free",
+    description: null,
+    quantity: 500,
+    unit: "box of 50",
+  };
+
+  let owners: SessionCookieStore;
+  let rivals: SessionCookieStore;
+  let quoteId = "";
+
+  const done = async (act: Promise<{ ok: boolean }>) => expect(await act).toMatchObject({ ok: true });
+  const quoted = async (overrides: Partial<QuoteFields> = {}) => {
+    const created = await createQuote(aQuote({ tenderItemId: glovesId, ...overrides }), rivals);
+
+    if (!created.ok) throw new Error(created.reason);
+
+    return created.quoteId;
+  };
+  const correct = (overrides: Partial<QuoteFields>, who = rivals, id = quoteId) =>
+    updateQuote({ quoteId: id, ...aQuote({ tenderItemId: glovesId, ...overrides }) }, who);
+  const select = (id = quoteId) =>
+    done(selectQuote({ tenderItemId: glovesId, quoteId: id }, owners));
+  const write = (landedCostPerUnit: number | null) =>
+    done(setLandedCost({ tenderItemId: glovesId, landedCostPerUnit, confirmedAt }, owners));
+  const countIn = (unit: string, who = rivals) =>
+    done(updateTenderItem({ itemId: glovesId, ...gloves, unit }, who));
+  /** Straight at the table, as the service role. */
+  const rewrite = async (table: string, id: string, to: Record<string, unknown>) => {
+    const { error } = await service.from(table).update(to).eq("id", id);
+
+    if (error) throw error;
+  };
+
+  /** The Item as it is stored, once the sheet has been seen to say the same. */
+  async function costNow() {
+    const { data, error } = await service
+      .from("tender_items")
+      .select("selected_quote_id, landed_cost_per_unit, landed_cost_confirmed_at")
+      .eq("id", glovesId)
+      .single();
+
+    if (error) throw error;
+
+    expect((await getComparisonSheet(tenderId, owners)).items[0]).toMatchObject({
+      selectedQuoteId: data.selected_quote_id,
+      landedCostPerUnit: data.landed_cost_per_unit,
+      landedCostConfirmedAt: data.landed_cost_confirmed_at,
+    });
+
+    return {
+      selected: data.selected_quote_id,
+      cost: data.landed_cost_per_unit,
+      confirmed: data.landed_cost_confirmed_at !== null,
+    };
+  }
+
+  const stamp = async () => {
+    const { data } = await service
+      .from("tender_items")
+      .select("landed_cost_confirmed_at")
+      .eq("id", glovesId)
+      .single();
+
+    return new Date(data!.landed_cost_confirmed_at);
+  };
+
+  beforeAll(async () => {
+    owners = await signedInAs(owner.email);
+    rivals = await signedInAs(rival.email);
+  });
+
+  beforeEach(async () => {
+    quoteId = await quoted();
+    await select();
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 620, confirmed: false });
+  });
+
+  afterEach(() => rewrite("tender_items", glovesId, { unit: gloves.unit }));
+
+  /** What happens, what an Unconfirmed cost is after it, and whether the choice stands. */
+  const changes: [string, () => Promise<unknown>, number | null, boolean][] = [
+    ["is corrected by its sourcer", () => done(correct({ unitPrice: 650 })), 650, true],
+    ["is corrected by the Owner", () => done(correct({ unitPrice: 650 }, owners)), 650, true],
+    [
+      // What `updateQuote` writes when the quoted date moves, and a currency beside it.
+      "is in another currency, at another day's rate",
+      () =>
+        rewrite("quotes", quoteId, {
+          ...{ currency: "USD", quoted_at: "2026-08-17", fx_rate_as_of: "2026-08-17" },
+          ...{ fx_rate_mid: 1.2, fx_rate_applied: 1.23456789 },
+        }),
+      765.4321,
+      true,
+    ],
+    ["is put in another unit", () => done(correct({ quotedUnit: "piece" })), null, true],
+    [
+      "is put in another unit and back, at another price",
+      async () => {
+        await done(correct({ quotedUnit: "piece" }));
+        await done(correct({ quotedUnit: "Box of 50", unitPrice: 650 }));
+      },
+      650,
+      true,
+    ],
+    ["is on an Item now counted in another unit", () => countIn("box of 100"), null, true],
+    ["is on an Item the Owner counts in another unit", () => countIn("piece", owners), null, true],
+    [
+      "is on an Item the Owner counts in another unit and back",
+      async () => {
+        await countIn("piece", owners);
+        await countIn("box of 50", owners);
+      },
+      620,
+      true,
+    ],
+    // Sent with an empty cost beside it, as a save that clears the old unit's cost does.
+    [
+      "is on an Item whose unit is spelled another way",
+      () =>
+        rewrite("tender_items", glovesId, { unit: "\u3000BOX of 50 ", landed_cost_per_unit: null }),
+      620,
+      true,
+    ],
+    [
+      "is on an Item counted in another unit, by a save that empties the cost",
+      () => rewrite("tender_items", glovesId, { unit: "piece", landed_cost_per_unit: null }),
+      null,
+      true,
+    ],
+    [
+      "has its own unit spelled another way",
+      () => rewrite("quotes", quoteId, { quoted_unit: "\u3000BOX of 50 " }),
+      620,
+      true,
+    ],
+    [
+      "is on an Item counted in another unit and back",
+      async () => {
+        await countIn("box of 100");
+        await countIn("Box of 50");
+      },
+      620,
+      true,
+    ],
+    [
+      "comes to more than a cost can hold",
+      () => rewrite("quotes", quoteId, { unit_price: 26_000_000, fx_rate_applied: 400 }),
+      null,
+      true,
+    ],
+    ["is deleted", () => done(deleteQuote({ quoteId, clearingSelection: true }, rivals)), null, false],
+    [
+      "is ruled out",
+      () =>
+        done(ruleOutQuote({ quoteId, ruledOutAt: confirmedAt, clearingSelection: true }, owners)),
+      null,
+      false,
+    ],
+    ["is no longer selected", () => select(), null, false],
+    [
+      "is no longer selected, by a write that leaves the cost out",
+      () => rewrite("tender_items", glovesId, { selected_quote_id: null }),
+      null,
+      false,
+    ],
+  ];
+
+  it.each(changes)("follows when it %s", async (_what, change, cost, stands) => {
+    await change();
+
+    expect(await costNow()).toEqual({ selected: stands ? quoteId : null, cost, confirmed: false });
+  });
+
+  it.each(changes)("stays as the Owner confirmed it when it %s", async (_what, change, _, stands) => {
+    await write(688);
+    await change();
+
+    expect(await costNow()).toEqual({
+      selected: stands ? quoteId : null,
+      cost: 688,
+      confirmed: true,
+    });
+  });
+
+  it("does not move for a Quote that is not the Selected one", async () => {
+    const other = await quoted({ supplierName: suppliers.beta, unitPrice: 595 });
+
+    await done(correct({ supplierName: suppliers.beta, unitPrice: 500 }, rivals, other));
+    await done(deleteQuote({ quoteId: other }, rivals));
+
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 620, confirmed: false });
+  });
+
+  it("is not filled in from a Quote that is Ruled Out, which cannot be Selected", async () => {
+    const other = await quoted({ supplierName: suppliers.beta, unitPrice: 595 });
+
+    await done(ruleOutQuote({ quoteId: other, ruledOutAt: confirmedAt }, owners));
+    expect(await selectQuote({ tenderItemId: glovesId, quoteId: other }, owners)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    await done(correct({ supplierName: suppliers.beta, unitPrice: 500 }, rivals, other));
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 620, confirmed: false });
+
+    // Under consideration again, it is one to select.
+    await done(clearRuledOut(other, owners));
+    await select(other);
+    expect(await costNow()).toEqual({ selected: other, cost: 500, confirmed: false });
+  });
+
+  /** Selected and Ruled Out at once, as a row written before 20261229040000 may be. */
+  describe("that was Ruled Out as well before the two were kept apart", () => {
+    beforeEach(async () => {
+      const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1 });
+
+      try {
+        await sql.begin(async (tx) => {
+          // No trigger fires in this transaction, so the row is stored as it was then.
+          await tx`set local session_replication_role = replica`;
+          await tx`update quotes set ruled_out_at = ${confirmedAt}, ruled_out_by_user_id = ${owner.id}
+                   where id = ${quoteId}`;
+        });
+      } finally {
+        await sql.end();
+      }
+
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 620, confirmed: false });
+    });
+
+    const isRuledOut = async () => {
+      const { data } = await service.from("quotes").select("ruled_out_at").eq("id", quoteId).single();
+
+      return data!.ruled_out_at !== null;
+    };
+
+    const recalculations: [string, () => Promise<unknown>][] = [
+      ["its price is corrected", () => done(correct({ unitPrice: 650 }))],
+      // The same unit in other letters, so the unit is no reason for an empty cost.
+      ["the Item's unit is changed", () => countIn("Box of 50")],
+    ];
+
+    it.each(recalculations)("is not filled in when %s", async (_what, change) => {
+      await change();
+
+      expect(await isRuledOut()).toBe(true);
+      expect(await costNow()).toEqual({ selected: quoteId, cost: null, confirmed: false });
+    });
+
+    it.each(recalculations)("stays as the Owner confirmed it when %s", async (_what, change) => {
+      await write(688);
+      await change();
+
+      expect(await isRuledOut()).toBe(true);
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 688, confirmed: true });
+      expect(await stamp()).toEqual(confirmedAt);
+    });
+
+    it("is filled in once the Quote is reopened", async () => {
+      await done(correct({ unitPrice: 650 }));
+      expect(await costNow()).toEqual({ selected: quoteId, cost: null, confirmed: false });
+      await done(clearRuledOut(quoteId, owners));
+
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+    });
+  });
+
+  it("is filled in again by a correction after the Owner emptied it", async () => {
+    await write(null);
+    expect(await costNow()).toMatchObject({ cost: null });
+
+    await done(correct({ unitPrice: 650 }));
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+  });
+
+  it("says nothing of itself to the Assignee whose correction moved it", async () => {
+    const told = () => decisionsOn(tenderId, rivals);
+    const before = await told();
+
+    expect(before.get(glovesId)).toMatchObject({
+      landed_cost_per_unit: null,
+      landed_cost_is_confirmed: null,
+    });
+    expect(await correct({ unitPrice: 650 })).toEqual({ ok: true });
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+    expect(await told()).toEqual(before);
+
+    // The same answer when there is a Confirmed cost, which did not move.
+    await write(688);
+    expect(await correct({ unitPrice: 660 })).toEqual({ ok: true });
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 688, confirmed: true });
+    expect(await told()).toEqual(before);
+
+    // And of a Quote that is not the Selected one.
+    const other = await quoted({ supplierName: suppliers.beta, unitPrice: 595 });
+
+    expect(await correct({ supplierName: suppliers.beta, unitPrice: 500 }, rivals, other)).toEqual({
+      ok: true,
+    });
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 688, confirmed: true });
+    expect(await told()).toEqual(before);
+  });
+
+  // A thousand bytes, which is more than any unit anybody counts in.
+  it("is filled in for a unit as long as one may be, and for no longer one", async () => {
+    const longest = "x".repeat(1_000);
+
+    await countIn(longest);
+    await done(correct({ quotedUnit: longest }));
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 620, confirmed: false });
+
+    // By a correction, by a change of the Item's own unit, and by a selection.
+    await done(correct({ quotedUnit: `${longest}x` }));
+    await countIn(`${longest}x`);
+    expect(await costNow()).toEqual({ selected: quoteId, cost: null, confirmed: false });
+    await done(correct({ quotedUnit: `${longest}x`, unitPrice: 650 }));
+    expect(await costNow()).toEqual({ selected: quoteId, cost: null, confirmed: false });
+    await select();
+    await select();
+    expect(await costNow()).toEqual({ selected: quoteId, cost: null, confirmed: false });
+  });
+
+  /** The suite's organisation on a plan without the money, for the length of one act. */
+  async function withoutTheMoney(act: () => Promise<unknown>) {
+    await rewrite("orgs", orgId, { plan_id: noMoneyPlanId });
+
+    try {
+      await act();
+    } finally {
+      await rewrite("orgs", orgId, { plan_id: planId });
+    }
+  }
+
+  const plans: [string, (act: () => Promise<unknown>) => Promise<unknown>][] = [
+    ["with the money", (act) => act()],
+    ["without the money", withoutTheMoney],
+  ];
+
+  it("follows on a plan without the money, and is not shown there", async () => {
+    await withoutTheMoney(async () => {
+      await done(correct({ unitPrice: 650 }));
+      expect((await getComparisonSheet(tenderId, owners)).items[0].landedCostPerUnit).toBeNull();
+    });
+
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+  });
+
+  /** The stored converted price and cost, digit for digit. A JavaScript number keeps fewer. */
+  async function digits() {
+    const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+
+    try {
+      const [row] = await sql`
+        select q.unit_price_reporting::text as price, i.landed_cost_per_unit::text as cost
+        from tender_items i join quotes q on q.id = i.selected_quote_id
+        where i.id = ${glovesId}`;
+
+      return { ...row };
+    } finally {
+      await sql.end();
+    }
+  }
+
+  // Selected afresh from the Quote as it is stored, at six places: the cost is that amount at
+  // four, and not the product of the two figures rounded a second way.
+  it.each(plans)("is filled in to the last place on a plan %s", async (_which, on) => {
+    await select();
+    await rewrite("quotes", quoteId, { unit_price: 22_493_060.8991, fx_rate_applied: 400.1234 });
+    await on(() => select());
+
+    expect(await costNow()).toEqual({ selected: quoteId, cost: 9_000_000_003.3549, confirmed: false });
+    expect(await digits()).toEqual({ price: "9000000003.354949", cost: "9000000003.3549" });
+  });
+
+  it.each(plans)("is empty for a selected price too long for it, on a plan %s", async (_which, on) => {
+    await select();
+    await rewrite("quotes", quoteId, { unit_price: 26_000_000, fx_rate_applied: 400 });
+    await on(() => select());
+
+    expect(await costNow()).toEqual({ selected: quoteId, cost: null, confirmed: false });
+  });
+
+  it("is the stored price to four places, exactly, or nothing when that is too long", async () => {
+    // Six places, as a converted price is stored. Text on both sides, so no digit is lost.
+    const amounts: [string, string | null][] = [
+      ["620.000000", "620.0000"],
+      ["0.000001", "0.0000"],
+      ["0.000049", "0.0000"],
+      ["0.000050", "0.0001"],
+      ["765.432092", "765.4321"],
+      ["9000000003.354949", "9000000003.3549"],
+      ["9000000003.354950", "9000000003.3550"],
+      ["9999999999.999949", "9999999999.9999"],
+      ["9999999999.999950", null],
+      ["10400000000.000000", null],
+      ["999999999999.999999", null],
+    ];
+    const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+
+    try {
+      for (const [price, cost] of amounts) {
+        const [row] = await sql`
+          select prefilled_landed_cost('box', 'box', ${price}::text::numeric(18,6))
+            ::numeric(14,4)::text as cost`;
+
+        expect(row.cost, price).toBe(cost);
+      }
+    } finally {
+      await sql.end();
+    }
+  });
+
+  // Every space and letter in a unit, and the amounts a JavaScript number holds exactly
+  // enough. The test above has the rest of the amounts.
+  it("agrees with `prefillLandedCost` on which units are the same", async () => {
+    // Every space `trim` takes off, and two it does not.
+    const spaces = [
+      ..."\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009",
+      ..."\u200a\u2028\u2029\u202f\u205f\u3000\ufeff\u0085\u200b",
+    ];
+    const units: [string, string][] = [
+      ...spaces.map((space): [string, string] => [`${space}Box${space}`, "box"]),
+      ["box of 50", "box of 100"],
+      ["box of 50", "box  of 50"],
+      ["", " "],
+      ["盒", "\u3000盒"],
+      ["BOÎTE", "boîte"],
+      ["İ", "i"],
+      ["İ", "i\u0307"],
+      ["ΟΔΟΣ", "οδος"],
+      ["ΟΔΟΣ", "οδοσ"],
+      ["\u212a", "k"],
+      ["STRASSE", "straße"],
+    ];
+    const prices = [620, 0.00004, 0.00005, 1.00005, 1.000049, 765.432092, 9_999_999_999.9999];
+    const cases = [
+      ...units.map(([unit, quotedUnit]) => ({ unit, quotedUnit, unitPriceReporting: 620 })),
+      ...prices.map((unitPriceReporting) => ({ unit: "box", quotedUnit: "box", unitPriceReporting })),
+    ];
+    const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+
+    try {
+      for (const { unit, ...quote } of cases) {
+        const { landedCostPerUnit } = prefillLandedCost({ unit, landedCostConfirmedAt: null }, quote)!;
+        // The app's figure as the column keeps it, beside the database's own.
+        const [row] = await sql`
+          select ${landedCostPerUnit}::text::numeric(14,4) as app,
+            prefilled_landed_cost(
+              ${unit}, ${quote.quotedUnit}, ${quote.unitPriceReporting}::text::numeric
+            )::numeric(14,4) as database`;
+
+        expect(row.database, JSON.stringify({ unit, ...quote })).toBe(row.app);
+      }
+    } finally {
+      await sql.end();
+    }
+  });
+
+  describe("at the same moment as somebody else's write", () => {
+    /**
+     * One write held open until the other waits for it, as two people make them. The wait is
+     * seen in the database: two writes that only followed each other would prove nothing.
+     */
+    async function during<T>(
+      held: (tx: postgres.TransactionSql) => Promise<unknown>,
+      act: () => Promise<T>,
+      andThen: (tx: postgres.TransactionSql) => Promise<unknown> = async () => {},
+    ): Promise<{ answer: T; refusal: unknown }> {
+      const connect = () => postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+      const holder = connect();
+      const watcher = connect();
+      let acted: Promise<T> | undefined;
+
+      try {
+        const refusal = await holder
+          .begin(async (tx) => {
+            const [{ pid }] = await tx`select pg_backend_pid() as pid`;
+
+            await held(tx);
+            acted = act();
+            // Heard here as well, or a refusal before the commit would be nobody's.
+            acted.catch(() => {});
+
+            await vi.waitFor(
+              async () => {
+                const waiting = await watcher`
+                  select pid from pg_stat_activity where ${pid}::int = any (pg_blocking_pids(pid))`;
+
+                expect(waiting.length, "the second write waits for the first").toBeGreaterThan(0);
+              },
+              { timeout: 3_000, interval: 20 },
+            );
+            await andThen(tx);
+          })
+          .then(() => null, (error: unknown) => error);
+
+        // Nothing was acted on, so the first write is what went wrong.
+        if (acted === undefined) throw refusal;
+
+        return { answer: await acted, refusal };
+      } finally {
+        await Promise.all([holder.end(), watcher.end()]);
+      }
+    }
+
+    const ok = { answer: { ok: true }, refusal: null };
+    const priceBecomes = (price: number, id = () => quoteId) => (tx: postgres.TransactionSql) =>
+      tx`update quotes set unit_price = ${price} where id = ${id()}`.execute();
+    const ruling = (id: () => string) => (tx: postgres.TransactionSql) =>
+      tx`update quotes set ruled_out_at = ${confirmedAt}, ruled_out_by_user_id = ${owner.id}
+         where id = ${id()}`.execute();
+    const press = () => selectQuote({ tenderItemId: glovesId, quoteId }, owners);
+    const confirmation = (tx: postgres.TransactionSql) =>
+      tx`update tender_items
+         set landed_cost_per_unit = 688, landed_cost_confirmed_at = ${confirmedAt}
+         where id = ${glovesId}`.execute();
+    const confirm = () =>
+      setLandedCost({ tenderItemId: glovesId, landedCostPerUnit: 688, confirmedAt }, owners);
+
+    it.each(plans)("is the new amount when a Quote is selected while corrected, %s", async (_which, on) => {
+      await select();
+      await on(async () => expect(await during(priceBecomes(650), press)).toEqual(ok));
+
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+    });
+
+    it("stays as the Owner confirmed it when the selection comes off meanwhile", async () => {
+      expect(await during(confirmation, press)).toEqual(ok);
+
+      expect(await costNow()).toEqual({ selected: null, cost: 688, confirmed: true });
+    });
+
+    it("stays as the Owner confirmed it when another Quote is selected meanwhile", async () => {
+      const other = await quoted({ supplierName: suppliers.beta, unitPrice: 595 });
+
+      expect(
+        await during(confirmation, () =>
+          selectQuote({ tenderItemId: glovesId, quoteId: other }, owners),
+        ),
+      ).toEqual(ok);
+
+      expect(await costNow()).toEqual({ selected: other, cost: 688, confirmed: true });
+    });
+
+    /**
+     * A sourcer's correction says nothing of what the Owner decided (ADR-0044), so it waits for
+     * the same write, is refused at the same moment and writes as much, whatever stands.
+     */
+    describe.each<[string, () => Promise<unknown>]>([
+      ["not the Selected one", () => select()],
+      ["the Selected one", async () => {}],
+      ["the Selected one, at a Confirmed cost", () => write(688)],
+      [
+        "Ruled Out",
+        () =>
+          done(ruleOutQuote({ quoteId, ruledOutAt: confirmedAt, clearingSelection: true }, owners)),
+      ],
+    ])("a correction of a Quote that is %s", (_state, decide) => {
+      const corrections: [string, Partial<QuoteFields>][] = [
+        ["price", { unitPrice: 650 }],
+        ["unit", { quotedUnit: "piece" }],
+        ["supplier", { supplierName: suppliers.gamma }],
+        ["match type", { matchType: "alternative", alternativeProductName: "Vinyl gloves" }],
+      ];
+      const version = async () => {
+        const { data } = await service
+          .from("tender_items")
+          .select("updated_at")
+          .eq("id", glovesId)
+          .single();
+
+        return data!.updated_at;
+      };
+
+      beforeEach(decide);
+
+      it.each(corrections)("waits for a write on the Item: its %s", async (_what, to) => {
+        expect(
+          await during(
+            (tx) =>
+              tx`update tender_items set description = description where id = ${glovesId}`.execute(),
+            () => correct(to),
+          ),
+        ).toEqual(ok);
+      });
+
+      it.each(corrections)("is refused at once as the Item goes: its %s", async (_what, to) => {
+        const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+
+        try {
+          await sql.begin(async (tx) => {
+            // What removing an Item holds first.
+            await tx`select 1 from tender_items where id = ${glovesId} for update`;
+            expect(await correct(to)).toEqual({ ok: false, reason: "failed" });
+          });
+        } finally {
+          await sql.end();
+        }
+      });
+
+      it.each(corrections)("writes the Item, and the cost only if due: its %s", async (_what, to) => {
+        const [before, was] = [await version(), await costNow()];
+
+        await done(correct(to));
+
+        expect(await version()).not.toBe(before);
+
+        const { selected, cost, confirmed } = await costNow();
+        const follows = was.selected !== null && !was.confirmed;
+
+        expect({ selected, confirmed }).toEqual({ selected: was.selected, confirmed: was.confirmed });
+        expect(cost).toBe(follows && to.unitPrice ? 650 : follows && to.quotedUnit ? null : was.cost);
+      });
+    });
+
+    /** The Item's unit, as somebody else's write that has not committed. */
+    const unitBecomes = (unit: string) => (tx: postgres.TransactionSql) =>
+      tx`update tender_items set unit = ${unit} where id = ${glovesId}`.execute();
+
+    it("moves in the unit's own transaction, and goes back with it", async () => {
+      const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+      const undone = new Error("undone");
+
+      try {
+        await sql
+          .begin(async (tx) => {
+            await unitBecomes("piece")(tx);
+            expect(
+              await tx`select landed_cost_per_unit as cost from tender_items where id = ${glovesId}`,
+            ).toEqual([{ cost: null }]);
+            throw undone;
+          })
+          .catch((error: unknown) => {
+            if (error !== undone) throw error;
+          });
+      } finally {
+        await sql.end();
+      }
+
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 620, confirmed: false });
+    });
+
+    it("stays as the Owner confirmed it when the unit is changed meanwhile", async () => {
+      expect(
+        await during(confirmation, async () => {
+          await countIn("piece");
+          await countIn("box of 50");
+
+          return { ok: true };
+        }),
+      ).toEqual(ok);
+
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 688, confirmed: true });
+      expect(await stamp()).toEqual(confirmedAt);
+    });
+
+    it("is for the unit and the price that both stand, whichever is second", async () => {
+      expect(await during(unitBecomes("piece"), () => correct({ unitPrice: 650 }))).toEqual(ok);
+      expect(await costNow()).toEqual({ selected: quoteId, cost: null, confirmed: false });
+
+      expect(
+        await during(unitBecomes("box of 50"), () => correct({ unitPrice: 660 })),
+      ).toEqual(ok);
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 660, confirmed: false });
+
+      await countIn("piece");
+      expect(
+        await during(priceBecomes(670), async () => {
+          await countIn("box of 50");
+
+          return { ok: true };
+        }),
+      ).toEqual(ok);
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 670, confirmed: false });
+    });
+
+    // A colleague's save asks nothing of the Quotes that would make it wait for one.
+    it.each<[string, () => Promise<unknown>]>([
+      ["a Quote is Selected", async () => {}],
+      ["none is", () => select()],
+    ])("lets a unit be saved while the Quote is held, when %s", async (_state, decide) => {
+      await decide();
+
+      const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+
+      try {
+        await sql.begin(async (tx) => {
+          await tx`select 1 from quotes where id = ${quoteId} for update`;
+          await countIn("piece");
+        });
+      } finally {
+        await sql.end();
+      }
+
+      expect(await costNow()).toMatchObject({ cost: null, confirmed: false });
+    });
+
+    it("is the new amount when the Quote is corrected while it is selected", async () => {
+      await select();
+      expect(
+        await during(
+          (tx) =>
+            tx`update tender_items set selected_quote_id = ${quoteId} where id = ${glovesId}`.execute(),
+          () => correct({ unitPrice: 650 }),
+        ),
+      ).toEqual(ok);
+
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+    });
+
+    it("stays as the Owner confirmed it, whichever of the two came first", async () => {
+      expect(await during(priceBecomes(650), confirm)).toEqual(ok);
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 688, confirmed: true });
+
+      await write(null);
+      expect(
+        await during(confirmation, () => correct({ unitPrice: 660 })),
+      ).toEqual(ok);
+      expect(await costNow()).toEqual({ selected: quoteId, cost: 688, confirmed: true });
+    });
+
+    /**
+     * The selection as each app sends it. The one before 20261229040000 sent a cost beside it,
+     * and the database is changed first, so it takes both.
+     */
+    const sends = (to: Record<string, unknown>) => async () => {
+      const { data, error } = await createSessionClient(owners)
+        .from("tender_items")
+        .update(to)
+        .eq("id", glovesId)
+        .select("id");
+
+      return { ok: error === null && data.length === 1 };
+    };
+    const shapes: [string, (cost: number | null) => Record<string, unknown>][] = [
+      ["alone", () => ({})],
+      ["with a cost beside it", (cost) => ({ landed_cost_per_unit: cost })],
+    ];
+
+    describe.each(shapes)("a selection sent %s", (_shape, beside) => {
+      let other = "";
+
+      beforeEach(async () => {
+        other = await quoted({ supplierName: suppliers.beta, unitPrice: 595 });
+      });
+
+      /** What is sent, and the selection after it. */
+      const selections: [string, () => Record<string, unknown>, () => string | null][] = [
+        [
+          "of another Quote",
+          () => ({ selected_quote_id: other, ...beside(595) }),
+          () => other,
+        ],
+        [
+          "of the Selected Quote again",
+          () => ({ selected_quote_id: quoteId, ...beside(620) }),
+          () => quoteId,
+        ],
+        ["of none", () => ({ selected_quote_id: null, ...beside(null) }), () => null],
+      ];
+
+      it.each(selections)("%s leaves a cost confirmed meanwhile", async (_which, to, after) => {
+        expect(await during(confirmation, sends(to()))).toEqual(ok);
+
+        expect(await costNow()).toEqual({ selected: after(), cost: 688, confirmed: true });
+        expect(await stamp()).toEqual(confirmedAt);
+      });
+
+      it.each(selections)("%s is followed by a confirmation", async (_which, to, after) => {
+        const row = to();
+
+        expect(
+          await during(
+            (tx) => tx`update tender_items set ${tx(row)} where id = ${glovesId}`.execute(),
+            confirm,
+          ),
+        ).toEqual(ok);
+
+        expect(await costNow()).toEqual({ selected: after(), cost: 688, confirmed: true });
+      });
+
+      it("again takes the price as it was corrected meanwhile", async () => {
+        const again = sends({ selected_quote_id: quoteId, ...beside(620) });
+
+        expect(await during(priceBecomes(650), again)).toEqual(ok);
+
+        expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+      });
+
+      it("again is followed by a correction", async () => {
+        const row = { selected_quote_id: quoteId, ...beside(620) };
+
+        expect(
+          await during(
+            (tx) => tx`update tender_items set ${tx(row)} where id = ${glovesId}`.execute(),
+            () => correct({ unitPrice: 650 }),
+          ),
+        ).toEqual(ok);
+
+        expect(await costNow()).toEqual({ selected: quoteId, cost: 650, confirmed: false });
+      });
+
+      it("of a Quote being ruled out is refused, and its price moves nothing", async () => {
+        await select();
+
+        const { answer, refusal } = await during(
+          ruling(() => quoteId),
+          sends({ selected_quote_id: quoteId, ...beside(620) }),
+        );
+
+        expect({ answer, refusal }).toEqual({ answer: { ok: false }, refusal: null });
+        expect(await costNow()).toEqual({ selected: null, cost: null, confirmed: false });
+
+        await done(correct({ unitPrice: 650 }));
+        expect(await costNow()).toEqual({ selected: null, cost: null, confirmed: false });
+      });
+
+      it("goes again when the Quote is ruled out, and its price moves nothing", async () => {
+        await select();
+
+        const row = { selected_quote_id: quoteId, ...beside(620) };
+
+        expect(
+          await during(
+            (tx) => tx`update tender_items set ${tx(row)} where id = ${glovesId}`.execute(),
+            () => ruleOutQuote({ quoteId, ruledOutAt: confirmedAt }, owners),
+          ),
+        ).toEqual(ok);
+        expect(await costNow()).toEqual({ selected: null, cost: null, confirmed: false });
+
+        await done(correct({ unitPrice: 650 }));
+        expect(await costNow()).toEqual({ selected: null, cost: null, confirmed: false });
+      });
+    });
+
+    describe("that removes what the Quote is on", () => {
+      let tender = "";
+      let item = "";
+      let theirs = "";
+
+      beforeEach(async () => {
+        const created = await createTender(
+          {
+            clientName: "Example Clinic",
+            title: "To be removed",
+            dateReceived: "2026-08-01",
+            internalQuoteDeadline: "2026-08-20",
+            clientSubmissionDeadline: "2026-08-28",
+            expectedDecisionDate: null,
+            ownerUserId: owner.id,
+            notes: null,
+            items: [gloves, gloves],
+          },
+          owners,
+        );
+
+        if (!created.ok) throw new Error(created.reason);
+
+        tender = created.tenderId;
+        item = (await getTender(tender, orgId, owners))!.items[0].id;
+        await done(addAssignee({ tenderItemId: item, userId: rival.id }, owners));
+        theirs = await quoted({ tenderItemId: item });
+        await done(selectQuote({ tenderItemId: item, quoteId: theirs }, owners));
+      });
+
+      afterEach(async () => {
+        await service.from("tenders").delete().eq("id", tender);
+      });
+
+      const removals: [string, () => Promise<unknown>][] = [
+        ["Item", () => removeTenderItem(item, owners)],
+        [
+          "Tender",
+          async () => {
+            const { error } = await service.from("tenders").delete().eq("id", tender);
+
+            return { ok: error === null };
+          },
+        ],
+      ];
+
+      const gone = async () =>
+        expect((await service.from("quotes").select("id").eq("id", theirs)).data).toEqual([]);
+
+      const writes = [
+        ["correction", priceBecomes(650, () => theirs)],
+        ["ruling", ruling(() => theirs)],
+      ] as const;
+      const meetings = writes.flatMap(([name, write]) =>
+        removals.map(([what, remove]) => [name, what, write, remove] as const),
+      );
+
+      it.each(meetings)("lets a %s finish, and then the %s goes", async (_n, _w, write, remove) => {
+        expect(await during(write, remove)).toEqual(ok);
+        await gone();
+      });
+
+      // The removal has the Item and waits for the Quote, which the other write has.
+      it.each(meetings)("refuses a %s that meets the %s going", async (_n, _w, write, remove) => {
+        const { answer, refusal } = await during(
+          (tx) => tx`select 1 from quotes where id = ${theirs} for no key update`.execute(),
+          remove,
+          write,
+        );
+
+        expect(answer).toEqual({ ok: true });
+        // lock_not_available, at once.
+        expect(refusal).toMatchObject({ code: "55P03" });
+        await gone();
+      });
     });
   });
 });

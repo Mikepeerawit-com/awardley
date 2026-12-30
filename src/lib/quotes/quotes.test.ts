@@ -25,6 +25,7 @@ import {
   type QuoteCorrection,
   type QuoteFields,
 } from "./quotes";
+import { storedPrice } from "./stored-price";
 
 /**
  * Quotes, through the session client and against the real local Postgres.
@@ -152,6 +153,7 @@ async function createMember(
 async function aTender(
   owner: { id: string; email: string },
   assignees: { id: string; email: string }[] = [],
+  org = orgId,
 ): Promise<{ tenderId: string; itemId: string }> {
   const store = await signedInAs(owner.email);
   const result = await createTender(
@@ -178,7 +180,7 @@ async function aTender(
 
   if (!result.ok) throw new Error(`could not create a Tender: ${result.reason}`);
 
-  const tender = await getTender(result.tenderId, store);
+  const tender = await getTender(result.tenderId, org, store);
   const itemId = tender!.items[0].id;
 
   // Creating a Tender does not enrol anybody, the Owner included: Assignees add
@@ -340,7 +342,7 @@ beforeAll(async () => {
   // `assignee` owns this Tender as well as being on it, which is what makes the Owner
   // override testable: `rival` sources a Quote the Owner did not.
   ({ tenderId, itemId } = await aTender(assignee, [assignee, rival, colleague, admin]));
-  ({ itemId: otherItemId } = await aTender(outsider, [outsider]));
+  ({ itemId: otherItemId } = await aTender(outsider, [outsider], otherOrgId));
 });
 
 afterEach(async () => {
@@ -493,6 +495,19 @@ describe("entering a Quote", () => {
       [orgId, otherOrgId].sort(),
     );
   });
+});
+
+describe("the price as the form names it", () => {
+  it.each(["1e-3", "1.23456", "1.00005", "8.12345", "0.00005", "0.0018499999999999999"])(
+    "is the one the database keeps for %s",
+    async (typed) => {
+      const store = await signedInAs(assignee.email);
+      const quoteId = await aWrittenQuote(store, { unitPrice: Number(typed) });
+      const stored = await storedQuote(quoteId);
+
+      expect(Number(stored?.unit_price)).toBe(storedPrice(typed));
+    },
+  );
 });
 
 describe("an Alternative", () => {
@@ -751,7 +766,7 @@ describe("the frozen rate", () => {
     // Frozen Rate, so re-aiming a live Tender at a new currency would leave every figure
     // at the digits it always had under a label those digits were never computed in.
     //
-    // The stub carries no SGD leg, so a freeze that had read `getOrgSettings` instead of
+    // The stub carries no SGD leg, so a freeze that had read the org's settings instead of
     // the Tender would find no pair and refuse — which is what makes this an assertion
     // about where the currency came from rather than about arithmetic.
     const store = await signedInAs(assignee.email);
@@ -829,7 +844,7 @@ describe("who may enter a Quote", () => {
 
     if (!built.ok) throw new Error(`could not create a Tender: ${built.reason}`);
 
-    const items = (await getTender(built.tenderId, store))!.items;
+    const items = (await getTender(built.tenderId, orgId, store))!.items;
 
     await addAssignee({ tenderItemId: items[1].id, userId: rival.id }, store);
 
@@ -1439,22 +1454,25 @@ describe("switching organisation in another tab while a Quote is being written",
   const lookAt = (org: string) =>
     service.from("users").update({ active_org_id: org }).eq("id", rival.id);
 
-  /**
-   * `rival` may enter a Quote in both organisations. They switch when `act` says so, or as
-   * the rate is asked for where it hands on the boundary.
-   */
-  async function switchingMidway(
-    act: (boundary: FxBoundary, switchNow: () => Promise<void>) => Promise<void>,
-  ) {
+  // `rival` may enter a Quote in both organisations. Staged once and left for `afterAll`: the
+  // nightly send that another suite runs sweeps every organisation, and may write them a
+  // notification here, which refuses a Membership taken away again between two tests.
+  beforeAll(async () => {
     const membership = { user_id: rival.id, org_id: otherOrgId };
-    const held = { ...membership, tender_item_id: otherItemId };
     const staged = [
       await service.from("memberships").insert(membership),
-      await service.from("tender_item_assignees").insert(held),
+      await service
+        .from("tender_item_assignees")
+        .insert({ ...membership, tender_item_id: otherItemId }),
     ];
 
     expect(staged.map(({ error }) => error)).toEqual([null, null]);
+  });
 
+  /** They switch when `act` says so, or as the rate is asked for where it hands on the boundary. */
+  async function switchingMidway(
+    act: (boundary: FxBoundary, switchNow: () => Promise<void>) => Promise<void>,
+  ) {
     const answer = rates(0.09).fetch!;
     let switched = false;
     const switchNow = async () => {
@@ -1474,9 +1492,7 @@ describe("switching organisation in another tab while a Quote is being written",
       );
       expect(switched).toBe(true);
     } finally {
-      await lookAt(orgId);
-      await service.from("tender_item_assignees").delete().match(held);
-      await service.from("memberships").delete().match(membership);
+      expect((await lookAt(orgId)).error).toBeNull();
     }
   }
 
@@ -1746,7 +1762,7 @@ describe("taking a Quote back", () => {
 
     if (!built.ok) throw new Error(`could not create a Tender: ${built.reason}`);
 
-    const items = (await getTender(built.tenderId, store))!.items.map((item) => item.id);
+    const items = (await getTender(built.tenderId, orgId, store))!.items.map((item) => item.id);
 
     for (const tenderItemId of items) {
       const added = await addAssignee({ tenderItemId, userId: assignee.id }, store);

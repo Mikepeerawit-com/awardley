@@ -1,5 +1,7 @@
 # The edit screen is a list of Items you open one at a time
 
+> **28 December 2026.** The colours, type and words are [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md)'s. Standing: Items open one at a time.
+
 _Written by [#152](https://github.com/Mikepeerawit-com/tender-tracker/issues/152), the
 question [ADR-0027](0027-the-edit-screen-is-not-a-transcript-of-the-table.md) declined to
 take._

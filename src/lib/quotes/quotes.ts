@@ -4,7 +4,8 @@ import { currentUser } from "@/lib/auth/session";
 import { isCalendarDate } from "@/lib/calendar-date";
 import { isConvertibleCurrency } from "@/lib/fx/currencies";
 import { freezeRate, type FrozenRate, type FxBoundary } from "@/lib/fx/rates";
-import { getOrgSettings } from "@/lib/org/org";
+import { inOrg } from "@/lib/org/in-org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
@@ -15,7 +16,7 @@ import { ownsTender } from "@/lib/tenders/viewer";
 // Not `server-only`, unlike this module: the add-quote form renders the radio group in
 // the browser. Re-exported below so server-side callers keep reading it from the module
 // that owns Quotes.
-import { mayCorrectQuote, matchTypes, type MatchType } from "./quote-form";
+import { mayCorrectQuote, type MatchType } from "./quote-form";
 import { decisionOn, itemsWithQuotes, rulingsOn, type QuoteRuling } from "./decisions";
 import { findOrCreateSupplier } from "./suppliers";
 import { quoteIsIn, standingDecision, type ItemPlace } from "./standing-decision";
@@ -50,7 +51,7 @@ import { quoteIsIn, standingDecision, type ItemPlace } from "./standing-decision
  * checks in this file are what say why in words; the database refuses the same acts.
  */
 
-export { mayCorrectQuote, matchTypes, type MatchType };
+export { mayCorrectQuote, type MatchType };
 
 export type QuoteFields = {
   tenderItemId: string;
@@ -222,7 +223,7 @@ export async function createQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await assigneeStanding(input.tenderItemId, caller.id, supabase);
+  const standing = await assigneeStanding(input.tenderItemId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -230,12 +231,12 @@ export async function createQuote(
 
   if (problem) return { ok: false, reason: problem };
 
-  const { fxBufferPct } = await getOrgSettings(store);
+  const { fxBufferPct } = await orgSettingsOf(standing.orgId);
   const rate = await freezeRate(
     {
       currency: input.currency,
       // The Tender's stamped currency, read a line above with the Assignee check rather
-      // than taken from `getOrgSettings`: the org setting is only what the *next* Tender
+      // than taken from the settings: the org setting is only what the *next* Tender
       // will open in, and an org that changed it must not re-denominate one already under
       // way. Nothing here writes the column either — a BEFORE INSERT trigger stamps it,
       // for the reason `assign_tender_reference` is a trigger.
@@ -348,7 +349,7 @@ export async function updateQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await correctableQuote(input.quoteId, caller.id, supabase);
+  const standing = await correctableQuote(input.quoteId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -374,7 +375,7 @@ export async function updateQuote(
         currency: standing.quote.currency,
         reporting: standing.quote.reportingCurrency,
         on: input.quotedAt,
-        bufferPct: (await getOrgSettings(store)).fxBufferPct,
+        bufferPct: (await orgSettingsOf(standing.quote.orgId)).fxBufferPct,
       },
       supabase,
       boundary,
@@ -488,7 +489,7 @@ export async function deleteQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await correctableQuote(quoteId, caller.id, supabase);
+  const standing = await correctableQuote(quoteId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -516,7 +517,7 @@ export async function deleteQuote(
  *
  * A judgement about **fit**, never about price — the wrong product, an Alternative that is
  * not near enough, photographs that do not show what the client described. The Quote stays
- * on the sheet as a stub, so nothing is hidden by price and nothing is deleted; what the
+ * under its Item, last and in grey, so nothing is hidden by price and nothing is deleted; what the
  * mark buys is that the Owner stops carrying an offer they have already dismissed.
  *
  * **Only the Tender's Owner may**, as with `selectQuote`: ADR-0020 keeps everybody
@@ -653,7 +654,7 @@ export async function recordNoSupplierFound(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await assigneeStanding(tenderItemId, caller.id, supabase);
+  const standing = await assigneeStanding(tenderItemId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -781,6 +782,38 @@ export async function listQuotesByItem(
   }
 
   return byItem;
+}
+
+/**
+ * Which of these Items have Quotes and every one of them Ruled Out, so that there is nothing to
+ * choose. Only the Owner is told what is Ruled Out, and for anybody else there is never one.
+ */
+export async function itemsAllRuledOut(
+  { tenderId, itemIds }: { tenderId: string; itemIds: string[] },
+  store: SessionCookieStore,
+): Promise<Set<string>> {
+  const rulings = await rulingsOn(tenderId, store);
+
+  if (rulings.size === 0) return new Set();
+
+  const supabase = createSessionClient(store);
+  const quotes = await everyRowAbout<{ id: string; tender_item_id: string }>(
+    itemIds,
+    (ids, from, to) =>
+      supabase
+        .from("quotes")
+        .select("id, tender_item_id")
+        .in("tender_item_id", ids)
+        .order("id")
+        .range(from, to),
+  );
+  const standing = new Set(
+    quotes.filter(({ id }) => !rulings.has(id)).map((quote) => quote.tender_item_id),
+  );
+
+  return new Set(
+    quotes.map((quote) => quote.tender_item_id).filter((itemId) => !standing.has(itemId)),
+  );
 }
 
 /**
@@ -959,7 +992,21 @@ export async function answeredBy(
   userId: string,
   store: SessionCookieStore,
 ): Promise<Set<string>> {
-  if (itemIds.length === 0) return new Set();
+  const { priced, noSupplier } = await answersBy(itemIds, userId, store);
+
+  return new Set([...priced, ...noSupplier]);
+}
+
+/**
+ * The same person's answers with the two kept apart: which of these Items they have Quoted,
+ * and which they have marked No Supplier Found. Their own rows, and nobody else's.
+ */
+export async function answersBy(
+  itemIds: string[],
+  userId: string,
+  store: SessionCookieStore,
+): Promise<{ priced: Set<string>; noSupplier: Set<string> }> {
+  if (itemIds.length === 0) return { priced: new Set(), noSupplier: new Set() };
 
   const supabase = createSessionClient(store);
   // Independent of each other, so they go together rather than one after the other.
@@ -985,7 +1032,10 @@ export async function answeredBy(
     ),
   ]);
 
-  return new Set([...quotes, ...refusals].map((row) => row.tender_item_id));
+  return {
+    priced: new Set(quotes.map((row) => row.tender_item_id)),
+    noSupplier: new Set(refusals.map((row) => row.tender_item_id)),
+  };
 }
 
 /**
@@ -1008,7 +1058,7 @@ export async function answeredBy(
  */
 async function assigneeStanding(
   tenderItemId: string,
-  callerId: string,
+  caller: { id: string; orgId: string },
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<{ reason: QuoteProblem } | { orgId: string; reportingCurrency: string }> {
   if (!tenderItemId) return { reason: "not_found" };
@@ -1019,13 +1069,13 @@ async function assigneeStanding(
       "id, org_id, assignees:tender_item_assignees(user_id), " +
         "tender:tenders(reporting_currency)",
     )
-    .eq("id", tenderItemId)
+    .match(inOrg(caller.orgId, tenderItemId))
     .maybeSingle()
     .overrideTypes<ItemStandingDbRow, { merge: false }>();
 
   if (!data) return { reason: "not_found" };
 
-  if (!data.assignees.some((row) => row.user_id === callerId)) {
+  if (!data.assignees.some((row) => row.user_id === caller.id)) {
     return { reason: "not_assignee" };
   }
 
@@ -1061,7 +1111,7 @@ async function assigneeStanding(
  */
 async function correctableQuote(
   quoteId: string,
-  callerId: string,
+  caller: { id: string; orgId: string },
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<{ reason: QuoteProblem } | { quote: StandingQuote }> {
   if (!quoteId) return { reason: "not_found" };
@@ -1077,7 +1127,7 @@ async function correctableQuote(
         "item:tender_items!quotes_tender_item_id_fkey(" +
         "tender_id, org_id, tender:tenders(owner_user_id, reporting_currency))",
     )
-    .eq("id", quoteId)
+    .match(inOrg(caller.orgId, quoteId))
     .maybeSingle()
     .overrideTypes<CorrectableQuoteDbRow, { merge: false }>();
 
@@ -1085,7 +1135,7 @@ async function correctableQuote(
 
   const permitted = mayCorrectQuote({
     sourcedByUserId: data.created_by_user_id,
-    callerId,
+    callerId: caller.id,
     ownerUserId: data.item?.tender?.owner_user_id ?? null,
   });
 
@@ -1139,7 +1189,7 @@ async function judgeableQuote(
       "tender_item_id, item:tender_items!quotes_tender_item_id_fkey(" +
         "tender_id, org_id, tender:tenders!tender_items_tender_id_fkey(owner_user_id))",
     )
-    .eq("id", quoteId)
+    .match(inOrg(caller.orgId, quoteId))
     .maybeSingle()
     .overrideTypes<JudgeableQuoteDbRow, { merge: false }>();
 

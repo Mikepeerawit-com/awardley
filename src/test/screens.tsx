@@ -1,14 +1,14 @@
 import { NextIntlClientProvider, useFormatter, useTranslations } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import "@/app/globals.css";
 
-import { AppHeader, type AppLocation } from "@/components/app-header";
-import { BottomNav } from "@/components/app-nav";
 import { BillingPortalForm } from "@/components/admin/billing-portal-form";
 import { BillingSubscribeForm } from "@/components/admin/billing-subscribe-form";
 import { BillingTrialForm } from "@/components/admin/billing-trial-form";
 import { CurrencyConversionForm } from "@/components/admin/currency-conversion-form";
-import { GroupRobotForm } from "@/components/admin/group-robot-form";
+import { GroupRobotForm, GroupRobotStatus } from "@/components/admin/group-robot-form";
 import { InviteForm } from "@/components/admin/invite-form";
 import { MembershipList } from "@/components/admin/membership-list";
 import { AuthScreen } from "@/components/auth/auth-screen";
@@ -16,64 +16,65 @@ import { ChooseLanguageOptions } from "@/components/auth/choose-language-options
 import { LoginForm } from "@/components/auth/login-form";
 import { SetPasswordForm } from "@/components/auth/set-password-form";
 import { SignupForm } from "@/components/auth/signup-form";
-import { WorkingSheet } from "@/components/comparison/working-sheet";
-import { ImageCountBadge } from "@/components/images/image-count-badge";
-import { LocaleSwitcher } from "@/components/locale-switcher";
-import { TenderFiles } from "@/components/files/tender-files";
-import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
-import { EditQuoteForm } from "@/components/quotes/edit-quote-form";
-import { ItemBrief } from "@/components/quotes/item-brief";
-import { NoSupplierFoundForm } from "@/components/quotes/no-supplier-found-form";
-import { QuoteList } from "@/components/quotes/quote-list";
-import { SettingsFrame } from "@/components/settings/settings-nav";
-import { ThemeSwitcher } from "@/components/theme-switcher";
-import { AssigneeControls } from "@/components/tenders/assignee-controls";
+import type { Account } from "@/components/frame/account-settings";
+import { Frame } from "@/components/frame/frame";
+import type { Place } from "@/components/frame/places";
+import { TopLine, type Top } from "@/components/frame/top-line";
+import { BeneathProvider } from "@/components/panel/beneath";
+import { Panel, PanelBody, PanelRefusal } from "@/components/panel/panel";
+import { AddQuote } from "@/components/quotes/add-quote";
+import { CorrectQuote } from "@/components/quotes/correct-quote";
+import { QuotePanelSkeleton } from "@/components/quotes/quote-panel-skeleton";
+import { QuotedItem, type QuotedItemFacts } from "@/components/quotes/quoted-item";
+import { RequestScreen } from "@/components/request/request-screen";
+import { Screen as Page } from "@/components/screen";
+import { SettingsHead, Ways } from "@/components/settings/settings-parts";
+import {
+  SettingsIndex,
+  type SettingsPageName,
+  SettingsScreen,
+} from "@/components/settings/settings-screen";
 import { EditTenderForm } from "@/components/tenders/edit-tender-form";
+import { ListScreen } from "@/components/tenders/list-screen";
 import { MyWorkList } from "@/components/tenders/my-work-list";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
-import { OutstandingBand } from "@/components/tenders/outstanding-band";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
-import { SourcingList } from "@/components/tenders/sourcing-list";
+import { AssigneeControls } from "@/components/tenders/assignee-controls";
 import {
   AddTenderItemsForm,
   EditTenderItemForm,
 } from "@/components/tenders/tender-item-forms";
-import {
-  TenderDeadlines,
-  TenderFacts,
-} from "@/components/tenders/tender-facts";
-import { ReduceBar } from "@/components/tenders/reduce-bar";
-import { TenderGroup } from "@/components/tenders/tender-group";
-import { TenderSections } from "@/components/tenders/tender-sections";
-import { QuoteForm } from "@/components/quotes/quote-form";
-import { Button } from "@/components/ui/button";
-import { Fold } from "@/components/ui/fold";
 import { Section } from "@/components/ui/section";
-import {
-  Measure,
-  type MeasureWidth,
-  ScreenBody,
-} from "@/components/ui/screen-body";
+import { NothingHere } from "@/components/ui/nothing-here";
+import { Measure } from "@/components/ui/screen-body";
 import { ScreenError } from "@/components/ui/screen-error";
-import { ScreenHeader } from "@/components/ui/screen-header";
-import { ScreenSkeleton } from "@/components/ui/screen-skeleton";
+import { Bar, ScreenSkeleton } from "@/components/ui/screen-skeleton";
 import { instantDayFormat } from "@/lib/calendar-date";
 // A type only, and it has to stay one: the module is `server-only`, so a value
 // imported from it would throw the moment a browser test loaded this file.
 import type { SheetItem } from "@/lib/comparison/sheet";
+import { rankQuotes } from "@/lib/comparison/ranking";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { TenderFile } from "@/lib/files/files";
 import type { ReferenceImage } from "@/lib/images/reference-images";
 import type { Member, Membership, OwnerOption } from "@/lib/org/members";
-import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
+import { shortNames } from "@/lib/org/short-names";
+import {
+  offeredInstead,
+  priceSheetSummary,
+  type PriceSheetSummary,
+} from "@/lib/price-sheet/price-sheet";
 import { blankQuote, quoteAsSubmitted } from "@/lib/quotes/quote-form";
 import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
 import type { MyWorkRow } from "@/lib/tenders/my-work";
-import type { OutstandingItem, SourcingItem } from "@/lib/tenders/tender-screen";
+import { requestGroups, requestState, type StepItem } from "@/lib/tenders/next-step";
+import type { RequestView } from "@/lib/tenders/request-items";
+import type { SourcingItem } from "@/lib/tenders/tender-screen";
 import type { Tender, TenderItem } from "@/lib/tenders/tenders";
 import { yourQuotes } from "@/lib/tenders/viewer";
-import type { WorklistRow } from "@/lib/tenders/worklist";
+import type { Worklist, WorklistRow } from "@/lib/tenders/worklist";
+import { everything, landingFilter, type WorklistFilter } from "@/lib/tenders/worklist-filter";
 import en from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
 
@@ -90,28 +91,19 @@ import zhHans from "@/messages/zh-Hans.json";
  * **This record is the seam every layout guard is built on, and since #131 that is a
  * promise rather than a happy accident.** A screen added below inherits all of them with
  * nothing else to remember: no sideways scroll at 390px in both locales, the region at the
- * desk, the bar and the body sharing a left edge, the one-row app bar, and a contrast walk
- * over every word in both themes. What used to sit outside it — a hand-maintained table of
+ * desk, the top line and the body sharing a left edge, the one-row top line, and a contrast
+ * walk over every word in both themes. What used to sit outside it — a hand-maintained table of
  * per-screen widths in `screens.layout.test.tsx`, kept honest by a reconciliation test —
  * has moved *into* each entry as `measure`, so there is one place to add a screen and one
  * place to state what it commits to.
  *
- * Each entry is a screen as the router really assembles it: the page's own `AppHeader` —
- * carrying the location shape that screen really draws, since #73 — then the page's body
- * underneath, inside `ScreenBody` — the wrapper every page draws it in — and the bottom
- * bar `(app)/layout.tsx` draws beneath every one of them since #96. An org admin is used
- * throughout, because that is the fullest menu and the worst case for the bar.
- *
- * The bottom bar is **not** in any of them, and that is the point: it belongs to
- * `(app)/layout.tsx` rather than to a page, so {@link Screen} draws it once for all of
- * them — including the two that replace a page. A `loading.tsx` or an `error.tsx` keeps
- * it, and a fallback that took the way out with it would strand somebody on a screen that
- * could not load.
- *
- * `OutcomePanel` is the one part of the detail screen missing: it is an `async` Server
- * Component that awaits `tenderVerdict`, so it cannot be rendered in a browser at all.
- * Making it drawable here means giving it the same sync seam as the rest, which is a
- * change to that component rather than to this file.
+ * Each entry is a screen as the router really assembles it: the page's own `TopLine`, then
+ * the page's body underneath, inside `ScreenBody`. **The frame round it is not in any of
+ * them**, and that is the point: the side menu and the bar at the bottom belong to
+ * `(app)/layout.tsx` rather than to a page, so {@link Screen} draws them once for all of
+ * them, including the three that stand in for a page. A `loading.tsx` or an `error.tsx`
+ * keeps the frame, and a fallback that took the way out with it would strand somebody on a
+ * screen that could not load.
  *
  * The mocks these components need are **not** here. `vi.mock` is hoisted per file and
  * cannot be shared, so each renderer declares its own block — which is why the two look
@@ -138,18 +130,34 @@ export type Messages = typeof en;
  * the number asserted comes from somewhere other than the code under test — a declaration
  * that read the same token the component does could only ever agree with itself.
  *
+ * `null` where a screen draws neither prose nor a form: a list is scanned, and spans the
+ * region.
+ *
+ * **`flush` is a page made of rows**, which run to the edges of the panel and not in the
+ * region: what is held there is the column their words stand on.
+ *
+ * **`at` is which of the three places the screen is in**, for whoever photographs it: the
+ * frame marks it, and the frame is drawn by {@link Screen}.
+ *
  * A function, not a const: the fixtures it reads are declared at the bottom of the file,
  * the way this repo's other layout suites arrange them, and a top-level object would
  * touch them before they exist.
  */
 export function screens(m: Messages) {
   const recordingATender = (list: { initialText?: string; moreOpen?: boolean } = {}) => (
-    <Body>
-      <ScreenHeader heading={m.tenders.record}>
-        <p className="type-quiet">{m.tenders.recordDescription}</p>
-      </ScreenHeader>
+    <Body
+      top={{
+        kind: "back",
+        href: "/tenders",
+        label: m.tenders.title,
+        here: m.tenders.record,
+        heading: true,
+      }}
+    >
       <Measure>
         <NewTenderForm
+          orgId="org-example"
+          company="Example Trading"
           members={ownerChoices}
           defaultOwnerId="user-somchai"
           today="2026-08-12"
@@ -176,11 +184,15 @@ export function screens(m: Messages) {
     addingList,
     openingItems = false,
   }: { addingItem?: boolean; addingList?: string; openingItems?: boolean } = {}) => (
-    <Body location={editBar}>
-      <ScreenHeader eyebrow={tender.reference} heading={m.tenders.edit}>
-        <p className="type-quiet">{m.tenders.editDescription}</p>
-      </ScreenHeader>
-
+    <Body
+      top={{
+        kind: "back",
+        href: `/tenders/${tender.id}`,
+        label: tender.reference,
+        here: m.tenders.edit,
+        heading: true,
+      }}
+    >
       <Measure>
         <EditTenderForm
           tenderId={tender.id}
@@ -239,92 +251,84 @@ export function screens(m: Messages) {
   );
 
   return {
-    // The screen an Assignee actually opens (ADR-0021): their own Items, each linking
-    // straight to the quote form. Composed at 390px, which is the width it is designed
-    // for rather than one it merely has to survive.
-    "my work": {
-      measure: 768,
-      body: (
-        <Body>
-          <ScreenHeader heading={m.myWork.title}>
-            <p className="type-quiet break-words">
-              {m.myWork.description}
-            </p>
-          </ScreenHeader>
-          <MyWorkList items={myWorkRows} />
-        </Body>
-      ),
-    },
+    // The screen an Assignee actually opens (ADR-0021): their own Items, each with the button
+    // that opens the form right there.
+    "my work": { measure: null, flush: true, at: "myWork", body: myWork(m) },
     // The same screen with the work done, which is a screen in its own right rather than
     // the one above with rows removed: it draws one sentence and no list at all, and the
     // list reaching zero is the requirement this destination is built around.
-    "my work, finished": {
-      measure: 768,
+    "my work, finished": { measure: 768, flush: true, at: "myWork", body: myWork(m, []) },
+    // Every group, every ring and every next step at once, for the Owner of some and a finder
+    // of others: the longest names in each, and a finished pile longer than the list draws.
+    "the tender list": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: listScreen({ filter: everything, rows: everyRow, finished: 63 }),
+    },
+    // The filter line in its **widest and busiest** state, because every state narrower than
+    // this one is a subset of it: a search applied, so the line over the top one is drawn on a
+    // phone, a count and Clear, and the notice of a missed submission the filter rejected.
+    //
+    // `revealMissed` is on because that is the notice's **longer** sentence in `zh-Hans`, and
+    // its Hide link is geometrically identical to the Show link it replaces.
+    "the tender list, filtered": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: listScreen({
+        filter: {
+          mine: true,
+          text: "gloves",
+          progress: ["sourcing", "quoted"],
+          notYetSourced: true,
+          revealMissed: true,
+        },
+        rows: [deadRow, unbrokenRow],
+        onList: 47,
+        suppressedMissed: 1,
+      }),
+    },
+    // The filters themselves, which on a phone hold the four views and the search as well.
+    "the tender list, its filters open": {
+      measure: null,
+      flush: true,
+      at: "requests",
       body: (
-        <Body>
-          <ScreenHeader heading={m.myWork.title}>
-            <p className="type-quiet break-words">
-              {m.myWork.description}
-            </p>
-          </ScreenHeader>
-          <MyWorkList items={[]} />
-        </Body>
+        <Pressed all="header details > summary">
+          {listScreen({ filter: landingFilter, rows: everyRow })}
+        </Pressed>
       ),
     },
-    "the tender list": {
-      measure: 768,
-      body: (
-        <Body>
-          <ScreenHeader
-            heading={m.tenders.title}
-            actions={<Button className="h-11">{m.tenders.record}</Button>}
-          >
-            <p className="type-quiet break-words">
-              {m.tenders.description}
-            </p>
-          </ScreenHeader>
-          {/*
-            The reduce bar in its **widest and busiest** state, because every state
-            narrower than this one is a subset of it and a record that drew the resting
-            bar would confer its guards on almost none of the controls.
-
-            Three things are true of it at once here, and each pulls a different way:
-            the filter is active, so the count and Clear are drawn; no View matches it,
-            so the fine controls are unfolded and every chip is measured; and it has a
-            missed submission the filter rejected, so the alarm notice is drawn under it
-            — the one part of this screen that is allowed to say a filter has a cost.
-
-            `revealMissed` is on because that is the notice's **longer** sentence in
-            `zh-Hans` — "不受此筛选限制，正在显示" against "被此筛选隐藏" — and its Hide
-            link is geometrically identical to the Show link it replaces. Recording the
-            wider of two states measures both; recording the narrower measures one.
-          */}
-          <ReduceBar
-            filter={{
-              mine: true,
-              text: "gloves",
-              progress: ["sourcing", "quoted"],
-              notYetSourced: true,
-              revealMissed: true,
-            }}
-            matched={2}
-            onList={47}
-            suppressedMissed={1}
-          />
-          {/* The pinned alarm band and an ordinary Progress group, which are the two
-              shapes the list has. The band is the wider of the two — it carries a hint
-              paragraph and a count inside a bordered box — so measuring only the plain
-              group would miss the case that actually pushes. */}
-          <TenderGroup
-            section={{ group: "submission_missed", tenders: [deadRow] }}
-            timezone="Asia/Bangkok"
-          />
-          <TenderGroup
-            section={{ group: "sourcing", tenders: [ordinaryRow, unbrokenRow] }}
-            timezone="Asia/Bangkok"
-          />
-        </Body>
-      ),
+    // The three emptinesses, which are opposite news and never one sentence.
+    "the tender list, nothing found": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: listScreen({
+        filter: { ...landingFilter, text: "NitrileExaminationGlovesPowderFreeSizeMediumNonSterile" },
+        rows: [],
+        onList: 47,
+      }),
+    },
+    // Nothing left to do under it, which is when a reader asks what it counts.
+    "the tender list, needs prices and finds none": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: listScreen({ filter: { ...everything, notYetSourced: true }, rows: [], onList: 47 }),
+    },
+    "the tender list, nothing of yours": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: listScreen({ filter: landingFilter, rows: [], onList: 47 }),
+    },
+    "the tender list, nothing recorded yet": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: listScreen({ filter: landingFilter, rows: [] }),
     },
     // ── The Owner's two forms, which until #143 no record held ──────────────────────
     //
@@ -334,399 +338,195 @@ export function screens(m: Messages) {
     // lesson: a contrast claim, a focus ring, a tap floor and a region width are each a
     // claim about a *list of surfaces*, and the list is only as long as the screens
     // somebody measured.
-    "recording a tender": { measure: 768, body: recordingATender() },
+    "recording a tender": { measure: 768, at: "new", body: recordingATender() },
     // One paste away, and most of the screen: what was understood, the client, the date
     // and the button.
     "recording a tender, with a list read": {
       measure: 768,
+      at: "new",
       body: recordingATender({ initialText: cleanList, moreOpen: true }),
     },
     // Lines that need somebody, open on their inputs, and the button waiting for them.
     "recording a tender, with lines to fix": {
       measure: 768,
+      at: "new",
       body: recordingATender({ initialText: markedList }),
     },
-    "a tender": {
-      measure: 768,
+    // ── One client request, as `RequestScreen` draws it for whoever reads it ──────────
+    //
+    // At rest one Item stands open and the Details band is shut, which is what a reader
+    // arriving meets. What is behind a press is measured by the records under it: a shut
+    // `<details>` fails `checkVisibility()` and a row that is folded away draws nothing, so
+    // every guard in the `layout` project is blind to both until somebody opens them.
+    "a tender": { measure: null, flush: true, at: "requests", body: requestScreen(ownersView) },
+    // Every kind of Item and price there is, at once: ranked, chosen, ruled out one and all,
+    // priced by another unit, given up on, with photos and notes, and the money under each.
+    "a tender, everything open": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Pressed all={foldedAway}>{requestScreen(ownersView)}</Pressed>,
+    },
+    // Colleagues have priced every Item, and the Owner, who finds prices too, has not.
+    "a tender, the owner's own prices still owed": {
+      measure: null,
+      flush: true,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
-          <ScreenHeader
-            heading={tender.clientName}
-            actions={
-              <Button variant="outline" className="h-11">
-                {m.tenders.edit}
-              </Button>
-            }
-          >
-            <p className="type-quiet break-words">{tender.title}</p>
-          </ScreenHeader>
-          {/* The bar the page builds from the parts it actually drew. `outcome` is in
-              this list and the panel it points at is not in this fixture, for the reason
-              the file header gives — the panel is `async`. That is a gap in what can be
-              *photographed*, not a wrong list: the page draws both for an Owner, and it
-              is the bar's width in five links across two scripts that this record is
-              here to measure. */}
-          <TenderSections sections={ownerSections} />
-          {/* The two dates the Tender turns on, against a fixed day so the reading is a
-              property of the fixture rather than of the morning somebody ran the suite —
-              see {@link fixtureToday}. One lit and one hollow, which is the pair. */}
-          <TenderDeadlines
-            tender={tender}
-            today={fixtureToday}
-            timezone="Asia/Bangkok"
-            decided={false}
-          />
-          {/* The two Items the Owner has neither priced nor given up on, both named with
-              nothing in them to break at — which is the row this band has that can be any
-              width, because a product name is whatever the client called it. */}
-          <OutstandingBand
-            tenderId={tender.id}
-            items={yourOutstanding(tender.ownerUserId)}
-          />
-          {/* The densest thing in the app, and until #135 the one screen no shared guard
-              could see: it was measured only by its own suite, on a bare page, in one
-              locale and one theme. `--money-red` and `--money-green` are drawn here and
-              nowhere else, so a Margin that went unreadable in the dark was a defect with
-              no test standing anywhere near it. */}
-          <Section id="items" title={m.tenders.sections.items}>
-            <PriceSheetStep tenderId={tender.id} summary={priceSheet} />
-            <WorkingSheet
-              tenderId={tender.id}
-              items={sheetItems}
-              tenderItems={tender.items}
-              photos={quotePhotos}
-              referenceImages={referenceImages}
-              reportingCurrency={tender.reportingCurrency}
-              // The record is the paid shape, which is the one every guard in this file
-              // was written against: the money is what makes this the densest screen in
-              // the app, and a fixture drawn without it would measure a shorter page than
-              // any Owner on a plan with it ever sees.
-              moneyLayer
-              priceSheet={priceSheet}
-            />
-          </Section>
-          <Section id="files" title={m.files.title}>
-            <TenderFiles tenderId={tender.id} files={ownerFiles} timezone="Asia/Bangkok" />
-          </Section>
-          {/* The fold **shut**, as the page draws it and as a reader arriving from a
-              Reminder really meets this screen. What is behind it is measured by
-              `"a tender with its folds open"` below rather than here — see the note on
-              that entry for why the two are separate records instead of one compromise. */}
-          <Fold id="tender-facts" title={m.tenders.sections.facts}>
-            <TenderFacts tender={tender} />
-          </Fold>
-          {/* A Section since ADR-0033, one block per Item: an Item nobody is sourcing
-              is work outstanding, which is exactly what a shut bar would hide. */}
-          <Section id="assignees" title={m.tenders.assignees.title}>
-            <div className="flex min-w-0 flex-col gap-group">
-              {tender.items.map((item) => (
-                <div key={item.id} className="flex min-w-0 flex-col gap-field">
-                  <h3 className="type-subhead min-w-0 break-words">
-                    {item.productName}
-                  </h3>
-                  <AssigneeControls
-                    tenderId={tender.id}
-                    itemId={item.id}
-                    itemName={item.productName}
-                    assignees={item.assignees}
-                    members={members}
-                    callerId="user-somchai"
-                    isOwner
-                  />
-                </div>
-              ))}
-            </div>
-          </Section>
-        </Body>
+        <Pressed first="section[aria-labelledby=next-step] summary">
+          {requestScreen(ownPricesOwedView)}
+        </Pressed>
       ),
     },
-    /**
-     * The same screen with both folds open — the state a reader reaches by tapping one.
-     *
-     * **A record of its own rather than a flag on the one above**, for the reason
-     * `"a tender somebody else owns"` is one: it is markup no other screen draws in that
-     * arrangement, and the two answer different questions. The entry above answers *what
-     * does a reader arrive at*, which is what the contact sheet is for and what the
-     * density budget prices. This one answers *does what is behind the fold hold up* —
-     * and it has to exist, because a `checkVisibility()` of a closed `<details>` is
-     * `false`, so every shared guard that walks these records is blind to the contents
-     * otherwise. {@link TenderFacts} is drawn nowhere else in the app at all, so without
-     * this its four cells would have no contrast, tap-target or 390px guard standing
-     * anywhere near them.
-     *
-     * The Owner's copy, because it is the fuller of the two: three Assignees with a Remove
-     * on every row, and the picker for adding a fourth.
-     *
-     * **The whole screen, not just the two folds.** A record holding the folds alone was
-     * written and taken out again: it draws no prose and no form field, so it reaches for
-     * no {@link Measure}, and `screens.layout.test.tsx` asserts the set of measure columns
-     * is exactly `[measure]` rather than at most one — so the fixture needed an empty
-     * `Measure` put in it purely to satisfy a guard. That is the shape `app-header.tsx`
-     * refuses when it declines to teach `overflowing` an exception: a check with a hole cut
-     * in it for the case in front of you. The screen entire costs four more photographs and
-     * owes the guards nothing.
-     */
-    "a tender with its folds open": {
-      measure: 768,
+    "a tender, picking its people": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(ownersView, { people: "item-gloves" }),
+    },
+    "a tender, a price's menu open": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Pressed first=".price-row .c-more button">{requestScreen(ownersView)}</Pressed>,
+    },
+    "a tender, the chosen price's menu open": {
+      measure: null,
+      flush: true,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
-          <ScreenHeader
-            heading={tender.clientName}
-            actions={
-              <Button variant="outline" className="h-11">
-                {m.tenders.edit}
-              </Button>
-            }
-          >
-            <p className="type-quiet break-words">{tender.title}</p>
-          </ScreenHeader>
-          <TenderSections sections={ownerSections} />
-          <TenderDeadlines
-            tender={tender}
-            today={fixtureToday}
-            timezone="Asia/Bangkok"
-            decided={false}
-          />
-          <OutstandingBand
-            tenderId={tender.id}
-            items={yourOutstanding(tender.ownerUserId)}
-          />
-          <Section id="items" title={m.tenders.sections.items}>
-            <PriceSheetStep tenderId={tender.id} summary={priceSheet} />
-            <WorkingSheet
-              tenderId={tender.id}
-              items={sheetItems}
-              tenderItems={tender.items}
-              photos={quotePhotos}
-              referenceImages={referenceImages}
-              reportingCurrency={tender.reportingCurrency}
-              // The record is the paid shape, which is the one every guard in this file
-              // was written against: the money is what makes this the densest screen in
-              // the app, and a fixture drawn without it would measure a shorter page than
-              // any Owner on a plan with it ever sees.
-              moneyLayer
-              priceSheet={priceSheet}
-            />
-          </Section>
-          <Section id="files" title={m.files.title}>
-            <TenderFiles tenderId={tender.id} files={ownerFiles} timezone="Asia/Bangkok" />
-          </Section>
-          <Fold id="tender-facts" title={m.tenders.sections.facts} defaultOpen>
-            <TenderFacts tender={tender} />
-          </Fold>
-          <Section id="assignees" title={m.tenders.assignees.title}>
-            <div className="flex min-w-0 flex-col gap-group">
-              {tender.items.map((item) => (
-                <div key={item.id} className="flex min-w-0 flex-col gap-field">
-                  <h3 className="type-subhead min-w-0 break-words">
-                    {item.productName}
-                  </h3>
-                  <AssigneeControls
-                    tenderId={tender.id}
-                    itemId={item.id}
-                    itemName={item.productName}
-                    assignees={item.assignees}
-                    members={members}
-                    callerId="user-somchai"
-                    isOwner
-                  />
-                </div>
-              ))}
-            </div>
-          </Section>
-        </Body>
+        <Pressed all={foldedAway} first=".price-row .c-more button">
+          {requestScreen(readyView)}
+        </Pressed>
       ),
     },
-    // The Owner's Tender screen with the price-sheet step open, so the contact sheet
-    // photographs it in both languages and both themes, and every shared guard walks it.
+    "a tender, its own menu open": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Pressed first="header button[aria-haspopup]">{requestScreen(sentView)}</Pressed>,
+    },
+    // Every price chosen and sold: the one state with two buttons in the head.
+    "a tender, ready to send": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(readyView),
+    },
+    // The same with the price sheet's own read missing: nothing on it says it can go out.
+    "a tender, not everything read": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen({ ...readyView, priceSheet: "unreadable" }),
+    },
     "a tender, price sheet open": {
-      measure: 768,
+      measure: null,
+      flush: true,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
-          <ScreenHeader
-            heading={tender.clientName}
-            actions={
-              <Button variant="outline" className="h-11">
-                {m.tenders.edit}
-              </Button>
-            }
-          >
-            <p className="type-quiet break-words">{tender.title}</p>
-          </ScreenHeader>
-          <TenderSections sections={ownerSections} />
-          <TenderDeadlines
-            tender={tender}
-            today={fixtureToday}
-            timezone="Asia/Bangkok"
-            decided={false}
-          />
-          <OutstandingBand
-            tenderId={tender.id}
-            items={yourOutstanding(tender.ownerUserId)}
-          />
-          <Section id="items" title={m.tenders.sections.items}>
-            <PriceSheetStep tenderId={tender.id} summary={openPriceSheet} defaultOpen />
-            <WorkingSheet
-              tenderId={tender.id}
-              items={sheetItems}
-              tenderItems={tender.items}
-              photos={quotePhotos}
-              referenceImages={referenceImages}
-              reportingCurrency={tender.reportingCurrency}
-              moneyLayer
-              priceSheet={openPriceSheet}
-            />
-          </Section>
-          <Section id="files" title={m.files.title}>
-            <TenderFiles tenderId={tender.id} files={ownerFiles} timezone="Asia/Bangkok" />
-          </Section>
-          <Fold id="tender-facts" title={m.tenders.sections.facts}>
-            <TenderFacts tender={tender} />
-          </Fold>
-          <Section id="assignees" title={m.tenders.assignees.title}>
-            <div className="flex min-w-0 flex-col gap-group">
-              {tender.items.map((item) => (
-                <div key={item.id} className="flex min-w-0 flex-col gap-field">
-                  <h3 className="type-subhead min-w-0 break-words">
-                    {item.productName}
-                  </h3>
-                  <AssigneeControls
-                    tenderId={tender.id}
-                    itemId={item.id}
-                    itemName={item.productName}
-                    assignees={item.assignees}
-                    members={members}
-                    callerId="user-somchai"
-                    isOwner
-                  />
-                </div>
-              ))}
-            </div>
-          </Section>
-        </Body>
+        <Pressed first="section[aria-labelledby=next-step] button[aria-haspopup]">
+          {requestScreen(readyView)}
+        </Pressed>
       ),
     },
-    // The same route, drawn for somebody who does not own the Tender (ADR-0020, #92).
-    // A screen in its own right rather than a variant of the one above: it has the sheet
-    // and the Outcome panel taken out and a list of your own sourcing put in, and that
-    // list is markup no other screen draws.
+    // Sent, and answered for by the client in part: the Outcome comes first in an opened Item.
+    "a tender, with the client": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Pressed all={foldedAway}>{requestScreen(sentView)}</Pressed>,
+    },
+    // The same route, drawn for somebody who does not own the Tender (ADR-0020, #92): their
+    // own Quotes, no choice, no money and nobody else's work.
     "a tender somebody else owns": {
-      measure: 768,
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(colleaguesView, { readerId: "user-nok" }),
+    },
+    "a tender somebody else owns, everything open": {
+      measure: null,
+      flush: true,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
-          <ScreenHeader
-            heading={tender.clientName}
-            actions={
-              <Button variant="outline" className="h-11">
-                {m.tenders.edit}
-              </Button>
-            }
-          >
-            <p className="type-quiet break-words">{tender.title}</p>
-          </ScreenHeader>
-          {/* Three links rather than the Owner's five: no Outcome section, because
-              ADR-0020 gives that panel to the Owner alone and the page builds this bar
-              from the parts it drew. */}
-          <TenderSections sections={assigneeSections} />
-          <TenderDeadlines
-            tender={tender}
-            today={fixtureToday}
-            timezone="Asia/Bangkok"
-            decided={false}
-          />
-          {/* The one Item this reader still owes, which is the whole of what the band
-              says to somebody who has already priced two of the three. */}
-          <OutstandingBand
+        <Pressed all={foldedAway}>
+          {requestScreen(colleaguesView, { readerId: "user-nok" })}
+        </Pressed>
+      ),
+    },
+    // The same page where nothing has a place to break: what tells two Items apart is often
+    // the end of the name, so none of it may be cut short or widen the page.
+    "a tender, the client's answers with unbroken names": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Pressed all={foldedAway}>{requestScreen(unbrokenSentView)}</Pressed>,
+    },
+    "a tender, prices found by an unbroken name, in an unbroken unit": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Pressed all={foldedAway}>{requestScreen(unbrokenView)}</Pressed>,
+    },
+    "a tender, picking among people with unbroken names": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(unbrokenView, { people: "item-gloves" }),
+    },
+    "a tender somebody else owns, in an unbroken unit": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Pressed all={foldedAway}>
+          {requestScreen(unbrokenColleaguesView, { readerId: unbrokenMembers[0].id })}
+        </Pressed>
+      ),
+    },
+    "the people finding prices of an item, with unbroken names": {
+      measure: null,
+      at: "requests",
+      body: (
+        <Body top={itemTop}>
+          <AssigneeControls
             tenderId={tender.id}
-            items={yourOutstanding("user-nok")}
+            itemId={gloves.id}
+            itemName={gloves.productName}
+            assignees={unbrokenMembers.slice(0, 2)}
+            members={unbrokenMembers}
+            callerId={unbrokenMembers[0].id}
+            isOwner
           />
-          <Section id="items" title={m.tenders.yourItems.title}>
-            <SourcingList
-              tenderId={tender.id}
-              items={yourSourcing("user-nok")}
-              photos={quotePhotos}
-              referenceImages={referenceImages}
-            />
-          </Section>
-          <Section id="files" title={m.files.title}>
-            <TenderFiles tenderId={tender.id} files={assigneeFiles} timezone="Asia/Bangkok" />
-          </Section>
-          {/* Shut, as the page draws it. What is inside is measured on
-              `"a tender with its folds open"`. */}
-          <Fold id="tender-facts" title={m.tenders.sections.facts}>
-            <TenderFacts tender={tender} />
-          </Fold>
-          {/* The non-Owner's copy of the per-Item blocks: no picker, and a Remove only
-              on their own row. */}
-          <Section id="assignees" title={m.tenders.assignees.title}>
-            <div className="flex min-w-0 flex-col gap-group">
-              {tender.items.map((item) => (
-                <div key={item.id} className="flex min-w-0 flex-col gap-field">
-                  <h3 className="type-subhead min-w-0 break-words">
-                    {item.productName}
-                  </h3>
-                  <AssigneeControls
-                    tenderId={tender.id}
-                    itemId={item.id}
-                    itemName={item.productName}
-                    assignees={item.assignees}
-                    members={members}
-                    callerId="user-nok"
-                    isOwner={false}
-                  />
-                </div>
-              ))}
-            </div>
-          </Section>
         </Body>
       ),
     },
-    // Tender files in its three everyday shapes: empty, several files, and confirm open.
-    // Focused entries so the contact sheet shows all three clearly in both locales and
-    // themes, and every shared guard (390px, contrast, focus, 44px targets, pending) walks
-    // each one.
+    // Tender files in its other everyday shapes: none, several, and one about to be removed.
     "tender files, no files": {
-      measure: 768,
-      body: (
-        <Body location={tenderBar}>
-          <ScreenHeader heading="Northstar Clinic">
-            <p className="type-quiet break-words">{tender.title}</p>
-          </ScreenHeader>
-          <Section id="files" title={m.files.title}>
-            <TenderFiles tenderId={tender.id} files={[]} timezone="Asia/Bangkok" />
-          </Section>
-        </Body>
-      ),
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Pressed all="details > summary">{requestScreen({ ...ownersView, files: [] })}</Pressed>,
     },
     "tender files, several files": {
-      measure: 768,
+      measure: null,
+      flush: true,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
-          <ScreenHeader heading="Northstar Clinic">
-            <p className="type-quiet break-words">{tender.title}</p>
-          </ScreenHeader>
-          <Section id="files" title={m.files.title}>
-            <TenderFiles tenderId={tender.id} files={contactSheetFiles} timezone="Asia/Bangkok" />
-          </Section>
-        </Body>
+        <Pressed all="details > summary">
+          {requestScreen({ ...ownersView, files: contactSheetFiles })}
+        </Pressed>
       ),
     },
     "tender files, confirm remove open": {
-      measure: 768,
+      measure: null,
+      flush: true,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
-          <ScreenHeader heading="Northstar Clinic">
-            <p className="type-quiet break-words">{tender.title}</p>
-          </ScreenHeader>
-          <Section id="files" title={m.files.title}>
-            <TenderFiles
-              tenderId={tender.id}
-              files={contactSheetFiles}
-              timezone="Asia/Bangkok"
-              defaultConfirmFileId={contactSheetFiles[0].id}
-            />
-          </Section>
-        </Body>
+        <Pressed all="details > summary" first="[data-testid=file-drop-area] li button">
+          {requestScreen({ ...ownersView, files: contactSheetFiles })}
+        </Pressed>
       ),
     },
     // The Owner's other form, and the densest screen in the app after the working sheet:
@@ -736,20 +536,21 @@ export function screens(m: Messages) {
     // **Three records off one body, unlike the Tender detail's pair.** That screen's
     // folds-open twin is written out in full because it is a different screen — the
     // Owner's rather than the Assignee's, with the working sheet in place of the sourcing
-    // list. These three differ in one prop each, so a second and third copy of sixty
+    // rows. These three differ in one prop each, so a second and third copy of sixty
     // lines would be a hundred and twenty lines that could drift apart while all three
     // kept passing.
     //
     // **The screen as it is arrived at**: every Item shut behind its product name
     // (ADR-0031) and the add-an-item fold shut under them, which is what a reader who
     // came to correct one thing scrolls past.
-    "editing a tender": { measure: 768, body: editingATender() },
+    "editing a tender": { measure: 768, at: "requests", body: editingATender() },
     // **The same screen with the add-an-item fold open**, and it exists for the reason
     // ADR-0026 gives: a shut `<details>` fails `checkVisibility()`, so with the fold down
     // the contrast walk, the tap floor and the 390px measure all stop at its summary bar
     // and four inputs and a submit go unwalked.
     "editing a tender, adding an item": {
       measure: 768,
+      at: "requests",
       body: editingATender({ addingItem: true }),
     },
     // **And with all three existing Items open**, for the same reason again and about the
@@ -758,337 +559,296 @@ export function screens(m: Messages) {
     // walking now. All three, because a record that opened one would leave two unwalked.
     "editing a tender, adding a list": {
       measure: 768,
+      at: "requests",
       body: editingATender({ addingItem: true, addingList: cleanList }),
     },
     "editing a tender, with every item open": {
       measure: 768,
+      at: "requests",
       body: editingATender({ openingItems: true }),
     },
-    "sourcing an item": {
-      measure: 768,
-      body: (
-        <Body location={itemBar}>
-          {/* The brief, with the client's pictures in it — the block #75 put above the
-              form so an Assignee can check they are pricing the right thing. */}
-          <ItemBrief
-            productName={gloves.productName}
-            quantity={gloves.quantity}
-            unit={gloves.unit}
-            description={gloves.description}
-            materialCode={gloves.materialCode}
-            clientRequestNumber={gloves.clientRequestNumber}
-            internalQuoteDeadline={tender.internalQuoteDeadline}
-          />
-          <QuoteList
-            tenderId={tender.id}
-            tenderItemId={gloves.id}
-            quotes={gloveQuotes}
-            photos={new Map()}
-            // The Owner is reading, and a Quote is correctable by whoever sourced it or by
-            // them (`mayCorrectQuote`) — so every row draws its edit and delete controls,
-            // which is the crowded case and the one worth measuring at 390px.
-            callerId={tender.ownerUserId}
-            ownerUserId={tender.ownerUserId}
-            selectedQuoteId={selectedGloveQuoteId}
-            reportingCurrency={tender.reportingCurrency}
-            photoAllowance={null}
-            // Every Quote on the Item, both Assignees' — the Owner's view, and the widest
-            // this list gets. What a non-Owner reads is the screen below rather than this
-            // one with rows removed: it counts the list differently and carries a form this
-            // one does not (#94).
-            yourQuotesOnly={false}
-          />
-          <Measure>
-            <QuoteForm
-              tenderId={tender.id}
-              tenderItemId={gloves.id}
-              defaults={blankQuote({
-                unit: gloves.unit,
-                today: "2026-08-12",
-                reportingCurrency: tender.reportingCurrency,
-              })}
-              reportingCurrency={tender.reportingCurrency}
-              photoAllowance={null}
-            />
-          </Measure>
-        </Body>
-      ),
-    },
-    // The same route, drawn for an Assignee who does not own the Tender (ADR-0020, #93):
-    // their own Quotes and nobody else's, counted in words that say whose they are. This
-    // is the screen the reduction is really for — an Assignee opens it several times per
-    // Item off a run of supplier calls, and it is the one place they type anything — so
-    // it is composed whole here, down to the form and the refusal box the Owner's copy
-    // above leaves out.
-    "sourcing an item on a tender somebody else owns": {
-      measure: 768,
-      body: (
-        <Body location={itemBar}>
-          <ItemBrief
-            productName={gloves.productName}
-            quantity={gloves.quantity}
-            unit={gloves.unit}
-            description={gloves.description}
-            materialCode={gloves.materialCode}
-            clientRequestNumber={gloves.clientRequestNumber}
-            internalQuoteDeadline={tender.internalQuoteDeadline}
-            // What the client sent, narrowed to this Item as `loadItemSourcingScreen`
-            // narrows it — an Assignee shows their supplier the picture of the thing they
-            // are being asked to price, and a picture of another Item is not it. The badge
-            // draws nothing at all when there are none, so no guard is written here.
-            images={
-              <ReferenceImages label={gloves.productName} images={imagesOn(gloves.id)} />
-            }
-          />
-
-          <section className="flex flex-col gap-field">
-            {/* "2 quotes from you", never "2 quotes recorded": the heading counts this
-                reader's own work rather than making a claim about the Item that ADR-0020
-                has just decided they do not get told. */}
-            <YourQuotesHeading count={yourGloveQuotes.length} />
-            <QuoteList
-              tenderId={tender.id}
-              tenderItemId={gloves.id}
-              quotes={yourGloveQuotes}
-              photos={quotePhotos}
-              callerId="user-nok"
-              ownerUserId={tender.ownerUserId}
-              // The Owner picked somebody else's Quote, so the loader drops the id rather
-              // than pointing it at a row this reader was never handed.
-              selectedQuoteId={null}
-              yourQuotesOnly
-              reportingCurrency={tender.reportingCurrency}
-              photoAllowance={null}
-            />
-          </section>
-
-          <Measure>
-            <section className="flex flex-col gap-field">
-              <div className="flex flex-col gap-label">
-                <h2 className="type-subhead">{m.quotes.add}</h2>
-                <p className="type-quiet">{m.quotes.addHint}</p>
-              </div>
-              <QuoteForm
-                tenderId={tender.id}
-                tenderItemId={gloves.id}
-                defaults={blankQuote({
-                unit: gloves.unit,
-                today: "2026-08-12",
-                reportingCurrency: tender.reportingCurrency,
-              })}
-                reportingCurrency={tender.reportingCurrency}
-                photoAllowance={null}
-              />
-            </section>
-          </Measure>
-
-          {/* The third state, in the dashed box the page gives it: an Assignee saying
-              they could not source this at all. It draws the form rather than a record,
-              because nobody has given up on the gloves — this reader has not, and the two
-              colleagues who could have have both priced them instead. A colleague's note,
-              when there is one, is shown as fact and is measured on the Tender detail. */}
-          <Measure>
-            <section className="border-border rounded-surface border border-dashed p-4">
-              <NoSupplierFoundForm
-                tenderId={tender.id}
-                tenderItemId={gloves.id}
-                mine={null}
-                others={refusalsOn(gloves.id).filter(
-                  (refusal) => refusal.userId !== "user-nok",
-                )}
-                reportingCurrency={tender.reportingCurrency}
-              />
-            </section>
-          </Measure>
-        </Body>
-      ),
-    },
-    "correcting a quote": {
-      measure: 768,
-      body: (
-        <Body location={itemBar}>
-          <ScreenHeader
-            eyebrow={`${tender.reference} · Nitrile examination glove, powder-free, size M`}
-            heading={m.quotes.editTitle}
-          >
-            <SourcedBy name={gloveQuotes[0].sourcedByName} />
-          </ScreenHeader>
-          <Measure>
-            <EditQuoteForm
-              tenderId={tender.id}
-              tenderItemId={gloves.id}
-              quoteId={gloveQuotes[0].id}
-              // A non-THB Quote, so the read-only currency cell is drawn carrying a real
-              // currency rather than the reporting one it would default to.
-              currency={gloveQuotes[0].currency}
-              defaults={quoteAsSubmitted(gloveQuotes[0])}
-              reportingCurrency={tender.reportingCurrency}
-            />
-          </Measure>
-        </Body>
-      ),
-    },
-    // ── Settings: one destination, two groups, five screens ────────────────────────
+    // ── Adding and correcting a price: a panel over the page it was opened from ──────
     //
-    // The three Org Admin screens arrived here in #131. Nothing measured them before: each
-    // is an `async` Server Component behind an `isOrgAdmin` gate, and the record they were
-    // missing from is the one every layout guard is built on — so the three screens whose
-    // left edge ADR-0022 is most visibly about were the three nothing could see. They are
-    // also where the second measure in the app is drawn, which is what keeps the
-    // per-screen half of that guard a claim rather than one number repeated.
-    //
-    // #132 put them behind one destination and gave them a sub-navigation column, so they
-    // are composed through `SettingsBody` now — the frame the router really assembles.
-    // Preferences is the fourth, and it is here **twice**: an Org Admin's, whose column
-    // carries both groups, and a member's, whose column carries Preferences alone. That
-    // second one is the screen story 6 of #129 is about, and the only composition in the
-    // app that differs by who is looking — which is why it is a screen in its own right
-    // here rather than a case inside another suite.
-    "the Preferences screen": {
-      measure: 672,
-      body: <SettingsBody>{preferences(m)}</SettingsBody>,
+    // Each is drawn over that page, because the two are on the screen together at a desk, and
+    // the page has to stay as wide as it was with the panel over it.
+    "adding a price": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Over page={requestScreen(colleaguesView)}>{addingAPrice()}</Over>,
     },
-    "the Preferences screen, for a member who is not an Org Admin": {
-      measure: 672,
-      body: <SettingsBody isOrgAdmin={false}>{preferences(m)}</SettingsBody>,
+    // More opened and the product a different one, which is every field there is. Pressed and
+    // not opened by a prop, and for the reason ADR-0026 gives: a shut `<details>` is walked by
+    // no guard.
+    "adding a price, with everything open": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(colleaguesView)}>
+          <Pressed all="details > summary" first="input[name=matchType]">
+            {addingAPrice()}
+          </Pressed>
+        </Over>
+      ),
+    },
+    "adding a price in another currency": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(colleaguesView)}>
+          <Pressed first="input[value=other]">{addingAPrice()}</Pressed>
+        </Over>
+      ),
+    },
+    // Over My work the panel also says whose request it is, and by when. Two answers already
+    // stand on this Item, the reader's own among them, each with the note they left.
+    "adding a price from My work, after finding no supplier": {
+      measure: null,
+      flush: true,
+      at: "myWork",
+      body: (
+        <Over page={myWork(m)} at="/my-work">
+          {addingAPrice({ noSupplier: givenUpTwice })}
+        </Over>
+      ),
+    },
+    // Reached by a link, by somebody who is not finding prices for the Item (ADR-0033).
+    "adding a price to an item you are not on": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(colleaguesView)}>
+          {addingAPrice({ readerId: "user-ploy" })}
+        </Over>
+      ),
+    },
+    "no supplier found": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(colleaguesView)}>
+          <Pressed first="footer button[type=button]">{addingAPrice()}</Pressed>
+        </Over>
+      ),
+    },
+    // The Owner's, correcting somebody else's: it says whose it is. A foreign price, so the
+    // currency that is told and not asked is a real one, and More is open for its photos.
+    "correcting a price": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Over page={requestScreen(ownersView)}>{correctingAPrice()}</Over>,
+    },
+    // The same with everything there is to say of its conversion: the last rate known, in words.
+    "correcting a price at the last known rate": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(ownersView)}>{correctingAPrice({ isStale: true })}</Over>
+      ),
+    },
+    // The one delete that asks first: this price is the one that was chosen.
+    "deleting the price that was chosen": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(ownersView)}>
+          <Pressed first="footer button[type=button]">{correctingAPrice()}</Pressed>
+        </Over>
+      ),
+    },
+    // Both with nothing in any name that a line could break at: the product and the unit, who
+    // found the price and from whom, and who gave up. Over My work, which names it all again.
+    "adding a price, with unbroken names": {
+      measure: null,
+      flush: true,
+      at: "myWork",
+      body: (
+        <Over page={myWork(m, unbrokenWorkRows)} at="/my-work">
+          <Pressed all="details > summary" first="input[name=matchType]">
+            {addingAPrice({
+              item: unbrokenQuotedItem,
+              noSupplier: unbrokenMembers.slice(1).map((person) => ({
+                ...givenUpTwice[0],
+                userId: person.id,
+                name: person.name,
+                note: unbrokenProduct,
+              })),
+            })}
+          </Pressed>
+        </Over>
+      ),
+    },
+    "correcting a price, with unbroken names": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(unbrokenView)}>
+          <Pressed first="footer button[type=button]">
+            {correctingAPrice({
+              item: unbrokenQuotedItem,
+              quote: {
+                ...gloveQuotes[0],
+                supplierName: unbrokenProduct,
+                quotedUnit: unbrokenProduct,
+                sourcedByName: unbrokenMembers[1].name,
+              },
+            })}
+          </Pressed>
+        </Over>
+      ),
+    },
+    "a price that was not saved": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(colleaguesView)}>
+          <Panel title={m.quotes.addTitle}>
+            <PanelBody>
+              <QuotedItem item={quotedItem()} />
+              <PanelRefusal>{m.quotes.notSaved.offline}</PanelRefusal>
+            </PanelBody>
+          </Panel>
+        </Over>
+      ),
+    },
+    "a price on its way": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(ownersView)}>
+          <QuotePanelSkeleton title={m.quotes.addTitle} />
+        </Over>
+      ),
+    },
+    // ── Settings: one person's own, and an Org Admin's four pages ───────────────────
+    //
+    // **Settings itself is here twice**, an Org Admin's and a member's: the company's pages
+    // are listed on the first and not on the second, and it is the only composition in the
+    // app that differs by who is looking. The four pages are `async` Server Components
+    // behind an `isOrgAdmin` gate, so each is composed here from the parts its page draws.
+    "Settings": {
+      measure: null,
+      at: "settings",
+      body: <SettingsIndex account={administrator} moneyLayer />,
+    },
+    "Settings, for a member who is not an Org Admin": {
+      measure: null,
+      at: "settings",
+      body: <SettingsIndex account={member} moneyLayer />,
+    },
+    "Settings, for somebody whose names have nowhere to break": {
+      measure: null,
+      at: "settings",
+      body: <SettingsIndex account={unbroken} moneyLayer />,
     },
     "the People screen": {
-      measure: 672,
+      measure: null,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.people.title}>
-            <p className="type-quiet">{m.people.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <h2 className="type-subhead">{m.people.invite.title}</h2>
-              <InviteForm />
-            </section>
-          </Measure>
-
-          <section className="flex flex-col gap-field">
-            <h2 className="type-subhead">{m.people.members}</h2>
-            <MembershipList members={memberships} />
+        <SettingsBody at="people">
+          <h1 className="sr-only">{m.people.title}</h1>
+          <MembershipList members={memberships} />
+          <section className="border-hairline-soft flex flex-col gap-field border-t px-4 pt-4 lg:mt-4 lg:px-12">
+            <h2 className="type-subhead">{m.people.invite.title}</h2>
+            <InviteForm />
           </section>
         </SettingsBody>
       ),
     },
     "the WeCom group screen": {
       measure: 672,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.groupRobot.title}>
-            <p className="type-quiet">{m.groupRobot.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              {/* Set up, which is the fuller of the two shapes: it draws the sentence
-                  saying when it was last changed and the control that removes it, neither
-                  of which exists on an org that has never saved one. */}
-              <GroupRobotForm configured updatedAt="2026-08-20T09:15:00Z" />
-            </section>
-          </Measure>
+        <SettingsBody at="group-robot">
+          <SettingsHead title={m.groupRobot.title} company={company}>
+            {/* Set up, which is the fuller of the two shapes: it draws the sentence saying
+                when it was last changed and the control that removes it, neither of which
+                exists on an org that has never saved one. */}
+            <GroupRobotStatus configured updatedAt="2026-08-20T09:15:00Z" />
+            <p className="text-muted-foreground">{m.groupRobot.description}</p>
+          </SettingsHead>
+          <GroupRobotForm configured />
         </SettingsBody>
       ),
     },
     "the converting-foreign-prices screen": {
       measure: 672,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.currencyConversion.title}>
-            <p className="type-quiet">{m.currencyConversion.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <CurrencyConversionForm percent={2.5} />
-            </section>
-          </Measure>
-
-          <Measure>
-            <p className="type-quiet">{m.currencyConversion.affects}</p>
-          </Measure>
+        <SettingsBody at="currency-conversion">
+          <SettingsHead title={m.currencyConversion.title} company={company}>
+            <ConvertedInto currency={tender.reportingCurrency} />
+          </SettingsHead>
+          <CurrencyConversionForm percent={2.5} />
         </SettingsBody>
       ),
     },
-    // Plan and payment, twice, and for the reason Preferences is twice: it is the one
-    // screen in Settings whose *body* differs by the organisation looking at it rather
-    // than by the reader, and neither half contains the other. An organisation that has
-    // never paid is offered two things and told one; an organisation whose card has just
-    // stopped working is offered one thing and told four, including the two longest
-    // sentences on the screen. A single fixture would leave whichever half it dropped
-    // unmeasured at 390px, and the dropped half is where the prose is.
+    // Plan and payment, twice: it is the one screen in Settings whose *body* differs by the
+    // organisation looking at it, and neither half contains the other. An organisation that
+    // has never paid is offered two things and told one; one whose card has just stopped
+    // working is offered one thing and told four, including the two longest sentences here.
     "the plan and payment screen": {
-      measure: 672,
+      measure: null,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.billing.title}>
-            <p className="type-quiet">{m.billing.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <p className="text-sm">{m.billing.plan.free}</p>
-            </section>
-          </Measure>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <BillingTrialForm />
-            </section>
-          </Measure>
-
-          {/* Four, which is the org the People screen above is drawn for — two fixtures
-              naming two different-sized organisations would photograph as two products. */}
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <BillingSubscribeForm live={4} />
-            </section>
-          </Measure>
+        <SettingsBody at="billing">
+          <SettingsHead title={m.billing.plan.free} company={company} />
+          <Ways>
+            <BillingTrialForm />
+            {/* Four, which is the org the People screen above is drawn for: two fixtures
+                naming two different-sized organisations would photograph as two products. */}
+            <BillingSubscribeForm live={4} main={false} />
+          </Ways>
         </SettingsBody>
       ),
     },
     "the plan and payment screen, for an organisation whose last payment failed": {
       measure: 672,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.billing.title}>
-            <p className="type-quiet">{m.billing.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <p className="text-sm">{m.billing.plan.paid}</p>
-              {/* The trial this organisation converted from, still said out loud — the
-                  date is kept after it lapses precisely so this line can exist. */}
-              <BillingTrialEnded endedAt="2026-08-20T09:15:00Z" />
-              {/* Paying for fewer people than are in the org, which is the gap the two
-                  numbers exist to show and the widest this sentence gets. */}
-              <BillingPaidFor paid={3} live={4} />
-              <p className="text-destructive text-sm">{m.billing.pastDue}</p>
-            </section>
-          </Measure>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <BillingPortalForm />
-            </section>
-          </Measure>
+        <SettingsBody at="billing">
+          <SettingsHead title={m.billing.plan.paid} company={company}>
+            {/* Paying for fewer people than are in the org, which is the gap the two
+                numbers exist to show and the widest this sentence gets. */}
+            <BillingPaidFor paid={3} live={4} />
+            {/* The trial this organisation converted from, still said: the date is kept
+                after it lapses precisely so this line can exist. */}
+            <BillingTrialEnded endedAt="2026-08-20T09:15:00Z" />
+            <p className="text-destructive">{m.billing.pastDue}</p>
+          </SettingsHead>
+          <Ways>
+            <BillingPortalForm main />
+          </Ways>
         </SettingsBody>
       ),
     },
-    // The two screens that stand in for the others, and are screens in their own right:
-    // whoever taps a link on a phone sees the first of these before anything else, and
-    // sees the second instead of a blank page when the fetch behind it fails (#57).
-    // Neither is wrapped in `Body` — a route-level `loading.tsx` and `error.tsx` replace
-    // the page, so each has to draw the page's own wrapper itself, and does.
+    // The three screens that stand in for the others, and are screens in their own right:
+    // whoever taps a link on a phone sees the first of these before anything else, the
+    // second instead of a blank page when the fetch behind it fails (#57), and the third
+    // when the address leads nowhere.
     "the loading fallback": {
-      measure: 768,
+      measure: null,
+      at: "requests",
       body: (
         <>
-          <AppHeader />
+          <TopLine
+            top={{
+              kind: "title",
+              title: <Bar className="h-4 w-32" />,
+              heading: false,
+              mark: true,
+            }}
+          />
           <ScreenSkeleton />
         </>
       ),
@@ -1097,20 +857,47 @@ export function screens(m: Messages) {
     // that nobody chose the width of.
     "a screen that threw": {
       measure: 768,
+      at: "requests",
       body: (
         <>
-          <AppHeader />
+          <TopLine top={{ kind: "title", title: m.app.error.title, mark: true }} />
           <ScreenError digest="3990102495" retry={() => {}} />
         </>
       ),
     },
-  };
+    "a page that is not there": {
+      measure: 768,
+      at: "requests",
+      body: (
+        <Body top={{ kind: "title", title: m.app.notFound.title, mark: true }}>
+          <NothingHere />
+        </Body>
+      ),
+    },
+    "a page from an earlier version": {
+      measure: 768,
+      at: "requests",
+      body: (
+        <Body top={{ kind: "title", title: m.app.outOfDate.title, mark: true }}>
+          <NothingHere explain={m.app.outOfDate.explain} />
+        </Body>
+      ),
+    },
+  } as const satisfies Record<string, Drawn>;
 }
+
+/** One entry of {@link screens}. */
+export type Drawn = {
+  measure: number | null;
+  flush?: true;
+  at: Place;
+  body: React.ReactNode;
+};
 
 /**
  * **The screens reached before signing in**, which the record above cannot hold.
  *
- * They have no `(app)` shell — no app bar, no bottom bar, and a `main` of their own at
+ * They have no `(app)` frame — no side menu, no bottom bar, and a `main` of their own at
  * `max-w-sm` rather than the region — so they are composed through {@link SignedOut}
  * instead of {@link Screen}, and the width and region guards leave them to
  * `auth-screen.layout.test.tsx`. What they share with everything else is the palette, the
@@ -1210,13 +997,15 @@ export function SignedOut({
  * Both renderers need exactly this and nothing more, so the wrapping lives here rather
  * than being retyped either side.
  *
- * **The full-height flex column is `body`, and the bottom bar is what it is here for.**
- * `app/layout.tsx` gives `body` a full-height flex column and every screen's wrapper takes
- * `flex-1` inside it; `min-h-dvh` is that height stated against the viewport, since this
- * div has no `html` above it to inherit one from. Without the column the `flex-1` measures
- * nothing and the bar lands directly under the last row of a short screen instead of at
- * the foot of the phone, where a thumb finds it — and the bar is drawn here, once, exactly
- * as `(app)/layout.tsx` draws it beneath every page.
+ * **The full-height flex column is `body`.** `app/layout.tsx` gives `body` one and the
+ * frame takes `flex-1` inside it; `min-h-dvh` is that height stated against the viewport,
+ * since this div has no `html` above it to inherit one from. Without it the bar at the
+ * bottom lands directly under the last row of a short screen instead of at the foot of the
+ * phone, where a thumb finds it. The {@link Frame} is the one `(app)/layout.tsx` draws,
+ * told where the reader is instead of asking the address bar.
+ *
+ * It is drawn for {@link administrator}, whose Settings is the fullest and who belongs to
+ * more than one company: the worst case for every width in it.
  *
  * **`theme` is a parameter of this wrapper and not of any one suite**, so that a screen
  * added to the record above is measured in both themes by whatever already measures it,
@@ -1227,19 +1016,22 @@ export function Screen({
   locale,
   messages,
   theme = "light",
+  at = "requests",
   children,
 }: {
   locale: Locale;
   messages: Messages;
   theme?: Theme;
+  at?: Place;
   children: React.ReactNode;
 }) {
   return (
     <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Bangkok">
       <Ground locale={locale} theme={theme}>
         <div className="flex min-h-dvh flex-col">
-          {children}
-          <BottomNav />
+          <Frame at={{ place: at, exactly: true }} account={administrator}>
+            {children}
+          </Frame>
         </div>
       </Ground>
     </NextIntlClientProvider>
@@ -1301,156 +1093,45 @@ export function Ground({
 }
 
 /**
- * A whole `(app)` page: its own app bar, then the wrapper it draws its body inside.
- *
- * **`Screen`'s two lines, exactly.** It drew its own copy of the wrapper's markup until
- * #97, which was a copy that could drift from the component every page really uses — and
- * the thing #97 changed is exactly that markup, so a suite measuring the copy would have
- * measured nothing. `ScreenBody` and `AppHeader` are both sync and reach for nothing, so
- * this composes them and there is nothing left standing in for anything: `Screen` stopped
- * reading the session in #132, when the bar stopped varying by who was looking at it.
- *
- * `location` is a prop rather than something chosen here, because since #73 each page
- * draws the bar shape that names *where it is* — the list gets the wordmark, a Tender and
- * the sourcing screen get the record form with a reference and a client name in it.
- * Composing the wrong one would measure a screen the router never assembles.
- *
- * **`measure` is one value and reaches the body alone**, exactly as `Screen` hands it:
- * nothing about a width reaches the bar any more, because there is one region and it is
- * written on both sides rather than passed (ADR-0022).
+ * A whole `(app)` page, which is the component every page really is: its own top line, then
+ * the body under it. A name of its own because `Screen` here is the wrapper above, and with
+ * a top line to fall back on for the suites that compose one part of a page and are not
+ * about what stands over it.
  */
-export function Body({
-  measure,
-  location,
-  children,
-}: {
-  measure?: MeasureWidth;
-  location?: AppLocation;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      {/* Nothing about the reader is handed in since #132: the app menu holds `Settings`
-          and `Sign out` for everybody, so there is one bar rather than an admin's and a
-          member's, and this composition is the one every member gets. */}
-      <AppHeader location={location} />
-      <ScreenBody measure={measure}>
-        {children}
-      </ScreenBody>
-    </>
-  );
+export function Body({ top = itemTop, children }: { top?: Top; children: React.ReactNode }) {
+  return <Page top={top}>{children}</Page>;
 }
 
 /**
- * A **Settings** screen, in the frame `(app)/settings/layout.tsx` really draws round it.
- *
- * The five screens under Settings share a layout rather than each composing their own, so
- * a fixture that drew only the page's own body would measure a screen the router never
- * assembles — with no sub-navigation column beside it and therefore none of the width it
- * takes off the measure at the desk.
- *
- * **The frame is {@link SettingsFrame}, imported rather than retyped**, for the reason at
- * the head of this file: a copy of the layout's markup here is a copy that drifts from
- * what a reader gets, and a padding changed in the real layout would fail nothing. What
- * is left is the two things the layout states about a Settings screen — the measure, and
- * who is looking.
- *
- * `isOrgAdmin` is the one thing that varies, and it varies for the reader rather than for
- * the screen: it decides whether the Organisation group is drawn in the column, which is
- * the whole of what #132 changed about what a member who administers nothing can see.
+ * One of an Org Admin's pages in **Settings**, in the frame its page draws. The money layer
+ * is on because the widest row of pages is the one worth measuring.
  */
 export function SettingsBody({
-  isOrgAdmin = true,
-  moneyLayer = true,
+  at,
   children,
 }: {
-  isOrgAdmin?: boolean;
-  /**
-   * Whether the organisation's plan has the money layer, which decides whether Foreign
-   * prices is a fourth row in the column (#179). On by default for the reason
-   * `isOrgAdmin` is: the widest column is the one worth measuring, and it is the one a
-   * paid organisation's Administrator really gets.
-   */
-  moneyLayer?: boolean;
+  at: SettingsPageName;
   children: React.ReactNode;
 }) {
   return (
-    <Body measure="42rem">
-      <SettingsFrame isOrgAdmin={isOrgAdmin} moneyLayer={moneyLayer}>
-        {children}
-      </SettingsFrame>
-    </Body>
+    <SettingsScreen at={at} moneyLayer orgId="org-example">
+      {children}
+    </SettingsScreen>
   );
 }
 
-/**
- * The Preferences screen's own body, which is in the record twice — once inside an Org
- * Admin's column and once inside a member's — and is the same screen both times. Only the
- * column around it differs, which is the whole of what the two entries are contrasting.
- */
-function preferences(m: Messages) {
-  return (
-    <>
-      <ScreenHeader heading={m.preferences.title}>
-        <p className="type-quiet">{m.preferences.description}</p>
-      </ScreenHeader>
+/** What prices are converted into, as the Foreign prices page says it: a sentence with a value in it. */
+function ConvertedInto({ currency }: { currency: string }) {
+  const t = useTranslations("currencyConversion");
 
-      <Measure>
-        <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-          <h2 className="type-subhead">{m.localeSwitcher.label}</h2>
-          <LocaleSwitcher />
-        </section>
-
-        {/* `system` because it is what a member who has never opened this screen holds,
-            and because it is the widest of the three in both scripts — 跟随系统 is four Han
-            glyphs against two. A fixture pinned to a shorter answer would measure the easy
-            case of a row that has to fit three thumb-sized targets at 390px. */}
-        <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-          <h2 className="type-subhead">{m.themeSwitcher.label}</h2>
-          <ThemeSwitcher current="system" />
-        </section>
-      </Measure>
-    </>
-  );
-}
-
-/**
- * The heading the sourcing screen draws over one reader's own Quotes: "2 quotes from
- * you", never "2 quotes recorded".
- *
- * A component rather than a string read off `m`, because it is a counted sentence —
- * `{count, plural, …}` — and the raw message pasted into the markup would draw its ICU
- * source rather than the words a reader sees, which is a different screen to measure and
- * a worse one to photograph. {@link ReferenceImages} is here for the same reason.
- */
-function YourQuotesHeading({ count }: { count: number }) {
-  const t = useTranslations("quotes");
-
-  return (
-    <h2 className="type-subhead">{t("yours.recorded", { count })}</h2>
-  );
-}
-
-/**
- * "Sourced by Nok Wattanapong", as the correct-a-Quote page draws it under its heading.
- *
- * A component for the reason {@link YourQuotesHeading} is one: it is a message with a
- * value in it, and the raw ICU pasted into the markup would draw its own source rather
- * than the words a reader sees.
- */
-function SourcedBy({ name }: { name: string }) {
-  const t = useTranslations("quotes");
-
-  return (
-    <p className="type-quiet break-words">{t("sourcedBy", { name })}</p>
-  );
+  return <p className="text-muted-foreground">{t("description", { currency })}</p>;
 }
 
 /**
  * The day a free trial ran out, as the Billing screen says it.
  *
- * A component for the reason {@link YourQuotesHeading} is one — the message carries a
- * value — and it formats the instant rather than taking a formatted string, because the
+ * A component rather than a string read off `m`, because the raw message pasted into the
+ * markup would draw its ICU source rather than the words a reader sees, and it formats the instant rather than taking a formatted string, because the
  * whole point of `instantDayFormat` is that a moment's *day* is a question only the org's
  * timezone answers, and a fixture that pre-rendered the date would measure a screen
  * nobody's timezone produces.
@@ -1460,7 +1141,7 @@ function BillingTrialEnded({ endedAt }: { endedAt: string }) {
   const format = useFormatter();
 
   return (
-    <p className="type-quiet">
+    <p className="text-muted-foreground">
       {t("trial.ended", {
         date: format.dateTime(new Date(endedAt), instantDayFormat("Asia/Bangkok")),
       })}
@@ -1472,50 +1153,280 @@ function BillingTrialEnded({ endedAt }: { endedAt: string }) {
 function BillingPaidFor({ paid, live }: { paid: number; live: number }) {
   const t = useTranslations("billing");
 
-  return <p className="type-quiet">{t("people", { paid, live })}</p>;
+  return (
+    <dl>
+      <dt className="field-label">{t("peopleLabel")}</dt>
+      <dd>{t("people", { paid, live })}</dd>
+    </dl>
+  );
 }
 
-/** The client's own pictures for one Item, as the sourcing page hands them to the brief. */
-function ReferenceImages({
-  label,
-  images,
+/** The rows an Item folds away and the Details band, all of them shut. */
+const foldedAway = "details > summary, .item-row button[aria-expanded=false]";
+
+/**
+ * A screen with something on it already pressed, for what only a press opens. Pressed and not
+ * opened by a prop, so that no part of the app carries one for the tests' sake.
+ */
+function Pressed({
+  all,
+  first,
+  children,
 }: {
-  label: string;
-  images: ReferenceImage[];
+  /** Everything this matches, at once. */
+  all?: string;
+  /** Then the first thing this matches. */
+  first?: string;
+  children: React.ReactNode;
 }) {
-  const t = useTranslations("tenders.referenceImages");
+  const ground = useRef<HTMLDivElement>(null);
+  // What `all` opens has to be drawn before anything in it can be pressed.
+  const [opened, setOpened] = useState(all === undefined);
+
+  useEffect(() => {
+    const selector = opened ? first : all;
+    if (selector === undefined) return;
+
+    const matched = [...ground.current!.querySelectorAll<HTMLElement>(selector)];
+
+    if (matched.length === 0) throw new Error(`nothing to press matches ${selector}`);
+    for (const target of opened ? matched.slice(0, 1) : matched) target.click();
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the second press waits for what the first one drew
+    setOpened(true);
+  }, [all, first, opened]);
 
   return (
-    <ImageCountBadge
-      openLabel={t("openCount", { label, count: images.length })}
-      images={images}
+    <div ref={ground} className="contents">
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A page with a panel over it, the two side by side as `(app)/layout.tsx` draws them: the
+ * panel stands outside the frame, because the frame is what goes out of reach under it.
+ */
+function Over({
+  page,
+  at = `/tenders/${tender.id}`,
+  children,
+}: {
+  page: React.ReactNode;
+  /** The address of that page. */
+  at?: string;
+  children: React.ReactNode;
+}) {
+  const [ground, setGround] = useState<HTMLElement | null>(null);
+
+  return (
+    <BeneathProvider value={at}>
+      <span
+        hidden
+        ref={(mark) => {
+          if (mark) setGround(mark.closest("[data-app-frame]")!.parentElement);
+        }}
+      />
+      {page}
+      {ground === null ? null : createPortal(children, ground)}
+    </BeneathProvider>
+  );
+}
+
+/** My work as its page draws it. */
+function myWork(m: Messages, rows: MyWorkRow[] = myWorkRows) {
+  return (
+    <Page flush top={{ kind: "title", title: m.myWork.title, mark: true }}>
+      <MyWorkList items={rows} today={myWorkToday} />
+    </Page>
+  );
+}
+
+/** What the panel says about the Item, with every line it can have. */
+function quotedItem(): QuotedItemFacts {
+  return {
+    tenderId: tender.id,
+    reference: tender.reference,
+    clientName: tender.clientName,
+    internalQuoteDeadline: tender.internalQuoteDeadline,
+    isLate: tender.internalQuoteDeadline < fixtureToday,
+    number: 1,
+    productName: gloves.productName,
+    quantity: gloves.quantity,
+    unit: gloves.unit,
+    description: gloves.description,
+    materialCode: gloves.materialCode,
+    clientRequestNumber: gloves.clientRequestNumber,
+    pictures: imagesOn(gloves.id),
+    today: fixtureToday,
+  };
+}
+
+function addingAPrice({
+  item = quotedItem(),
+  noSupplier = [],
+  readerId = "user-nok",
+}: { item?: QuotedItemFacts; noSupplier?: NoSupplierFound[]; readerId?: string } = {}) {
+  return (
+    <AddQuote
+      item={item}
+      itemId={gloves.id}
+      defaults={blankQuote({
+        unit: item.unit,
+        today: fixtureToday,
+        reportingCurrency: tender.reportingCurrency,
+      })}
+      reportingCurrency={tender.reportingCurrency}
+      photoAllowance={null}
+      noSupplier={noSupplier}
+      assignees={gloves.assignees}
+      readerId={readerId}
     />
   );
 }
 
-/** The two record bars, carrying the unbroken strings a client really supplies. */
-const tenderBar = {
-  kind: "record",
-  backHref: "/tenders",
-  reference: "TR-2026-0142",
-  detail: "ChulalongkornMemorialHospitalProcurementDepartment",
-} as const;
+function correctingAPrice({
+  item = quotedItem(),
+  quote = gloveQuotes[0],
+  isStale = false,
+}: { item?: QuotedItemFacts; quote?: Quote; isStale?: boolean } = {}) {
+  return (
+    <CorrectQuote
+      item={item}
+      itemId={gloves.id}
+      quoteId={quote.id}
+      defaults={quoteAsSubmitted(quote)}
+      conversion={{
+        amount: quote.unitPriceReporting,
+        rate: quote.fxRateApplied,
+        asOf: quote.fxRateAsOf,
+        isStale,
+      }}
+      finder={quote.sourcedByName}
+      isSelected
+      photos={quotePhotos.get("q1a")!}
+      photoAllowance={null}
+      reportingCurrency={tender.reportingCurrency}
+      openMore
+    />
+  );
+}
 
-/**
- * The same bar one screen further in: the edit screen's back goes to the Tender it is
- * editing rather than to the list, and that is the whole of what differs.
- */
-const editBar = { ...tenderBar, backHref: "/tenders/8f14e45f" } as const;
+/** The list as its page draws it, its rows put in their groups the way `listWorklist` does. */
+function listScreen({
+  filter,
+  rows,
+  onList = 0,
+  finished,
+  suppressedMissed = 0,
+}: {
+  filter: WorklistFilter;
+  rows: WorklistRow[];
+  onList?: number;
+  /** How many finished there are, where that is more than are drawn. */
+  finished?: number;
+  suppressedMissed?: number;
+}) {
+  const worklist: Worklist = {
+    sections: requestGroups.map((group) => {
+      const tenders = rows.filter((row) => row.state.group === group);
 
-export const itemBar = {
-  kind: "record",
-  backHref: "/tenders/8f14e45f",
-  reference: "TR-2026-0142",
-  detail:
-    "ChulalongkornMemorialHospitalProcurementDepartment · Nitrile examination glove, powder-free, size M",
-} as const;
+      return {
+        group,
+        tenders,
+        total: (group === "finished" ? finished : undefined) ?? tenders.length,
+      };
+    }),
+    total: Math.max(onList, rows.length),
+    onList: Math.max(onList, rows.length),
+    matched: rows.length,
+    suppressedMissed,
+  };
+
+  return (
+    <ListScreen
+      filter={filter}
+      worklist={worklist}
+      names={shortNames(members)}
+      today={fixtureToday}
+      timezone="Asia/Bangkok"
+    />
+  );
+}
+
+/** One client request as its page draws it. */
+function requestScreen(
+  view: RequestView,
+  {
+    readerId = "user-somchai",
+    item = null,
+    people = null,
+  }: { readerId?: string; item?: string | null; people?: string | null } = {},
+) {
+  return (
+    <RequestScreen view={view} readerId={readerId} asked={{ item, people }} today={fixtureToday} />
+  );
+}
+
+/** A Tender's own top line: the way back to the list, and the reference it is known by. */
+export function tenderTop(m: Messages): Top {
+  return { kind: "back", href: "/tenders", label: m.tenders.title, here: "TR-2026-0142" };
+}
+
+/** One Item's: the longest of them, since a product name is whatever the client called it. */
+export const itemTop: Top = {
+  kind: "back",
+  href: "/tenders/8f14e45f",
+  label: "TR-2026-0142",
+  here: "Nitrile examination glove, powder-free, size M",
+};
 
 /* ============================ fixtures ============================ */
+
+/** The company these screens are about, which nobody made up a short name for. */
+const company = "Siam Harbor Trading (Thailand) Co., Ltd.";
+
+/** An Org Admin in more than one company, one of them named with nowhere to wrap. */
+export const administrator: Account = {
+  name: "Somchai Prasertkul",
+  orgs: [
+    { id: "org-harbor", name: company },
+    { id: "org-marine", name: "HarborMarineSupplyAndProcurementServices(Thailand)" },
+  ],
+  activeOrgId: "org-harbor",
+  isOrgAdmin: true,
+  // What somebody who has never chosen holds, and the longest of the three in both scripts.
+  theme: "system",
+};
+
+/** Somebody who administers nothing and belongs to one company, which is nearly everybody. */
+export const member: Account = {
+  ...administrator,
+  name: "Nok Wattanapong",
+  orgs: administrator.orgs.slice(0, 1),
+  isOrgAdmin: false,
+};
+
+/** An Org Admin whose own name and whose company's are each one word, longer than a phone. */
+const unbroken: Account = {
+  ...administrator,
+  name: "Wongsuwannakhetphatthanaratchakitcharoenphatthanakul-Srisuriyawongse",
+  orgs: [
+    { id: "org-long", name: "HarborMarineSupplyProcurementAndLogisticsServicesInternational" },
+  ],
+  activeOrgId: "org-long",
+};
+
+/** Wider than the panel is at 1024px, and told apart from its neighbour by its end alone. */
+const unbrokenProduct =
+  "SelfAligningSphericalRollerBearingTaperedBoreReinforcedCageLowFrictionSealsStainlessSteelHousingUnit22230CCKW33C3";
+
+/** The reader first, whose own button is the longest one: then one on the Item, and one not. */
+const unbrokenMembers: Member[] = [
+  { id: "user-reader", name: "Wongsuwannakhetphattana" },
+  { id: "user-second", name: "WongsuwannakhetphatthanaratchakitcharoenphatthanakulSrisuriyawongse" },
+  { id: "user-third", name: "SrisuriyawongseWongsuwannakhetphatthanaratchakitcharoenphatthanakul" },
+];
 
 const members: Member[] = [
   { id: "user-somchai", name: "Somchai Prasertkul" },
@@ -1592,69 +1503,143 @@ const memberships: Membership[] = [
   },
 ];
 
-const rowBase = {
-  id: "",
-  dateReceived: "2026-08-01",
-  internalQuoteDeadline: "2026-08-20",
-  clientSubmissionDeadline: "2026-08-28",
-  expectedDecisionDate: null,
-  ownerUserId: "user-somchai",
-  notes: null,
-  submittedAt: null,
-  itemCount: 12,
-  progress: "sourcing",
-  dueDeadlines: ["internal_quote"],
-  status: { kind: "due", tone: "signal", deadline: "internal_quote", days: 1 },
-  notYetSourced: 0,
-  assigneeUserIds: [],
-  reference: "",
-  clientName: "",
-  title: "",
-  ownerName: "",
-  // A worklist row states two dates and a Progress and no money at all, so the currency
-  // rides along on the shape without being drawn. It is the Tender's all the same.
-  reportingCurrency: "THB",
-} satisfies WorklistRow;
+/**
+ * The day the list and the page of a client request are read against.
+ *
+ * **Fixed, and it has to be.** Both say "late", and leave the year off a day of this year,
+ * depending on the day they are asked, and a fixture that asked the real clock would
+ * photograph different words every morning and change the width of the thing the layout guard
+ * is measuring. ADR-0010 already bans a bare `new Date()` under `src/` and says why; a
+ * fixture has a boundary too, and this is it.
+ */
+export const fixtureToday = "2026-08-19";
 
-const ordinaryRow: WorklistRow = {
-  ...rowBase,
-  id: "8f14e45f-ceea-4d67-b4a7-4c5e2f6a1b90",
-  reference: "TR-2026-0142",
-  clientName: "Bangkok Metropolitan Administration",
-  title: "Medical consumables, Q3 2026",
-  ownerName: "Somchai P.",
-};
+/** One Item of a row, as the reader of the list may know it. */
+const asked = (over: Partial<StepItem> = {}): StepItem => ({
+  id: "item",
+  outcome: null,
+  finders: ["user-nok", "user-wei"],
+  priced: false,
+  noSupplier: false,
+  ...over,
+});
 
-/** Nothing invented: Thai procurement references run this long without a break. */
-const unbrokenRow: WorklistRow = {
-  ...rowBase,
-  id: "1c9d3b77-0a52-4c1e-9f88-2b6d4e7a5c31",
+const times = (count: number, over: Partial<StepItem> = {}) =>
+  Array.from({ length: count }, (_unused, index) => ({ ...asked(over), id: `item-${index}` }));
+
+/**
+ * One row, its group, step, count and date worked out by the app's own rule, so that a row here
+ * cannot say something no row in the app could.
+ */
+function row(
+  over: Partial<WorklistRow> & { id: string; clientName: string },
+  stepItems: StepItem[],
+  readerId = "user-somchai",
+): WorklistRow {
+  const summary = {
+    reference: "T-1042",
+    title: "Medical consumables, Q3 2026",
+    dateReceived: "2026-08-01",
+    internalQuoteDeadline: "2026-08-20",
+    clientSubmissionDeadline: "2026-08-28",
+    expectedDecisionDate: null,
+    ownerUserId: "user-somchai",
+    ownerName: "Somchai Prasertkul",
+    notes: null,
+    submittedAt: null,
+    reportingCurrency: "THB",
+    progress: "sourcing" as const,
+    notYetSourced: 0,
+    finishedAt: null,
+    ...over,
+  };
+  const isOwner = summary.ownerUserId === readerId;
+
+  return {
+    ...summary,
+    itemCount: stepItems.length,
+    assigneeUserIds: [...new Set(stepItems.flatMap((item) => item.finders))],
+    isOwner,
+    state: requestState(
+      { ...summary, items: stepItems },
+      { id: readerId, isOwner, priceSheet: "yes" },
+      fixtureToday,
+    ),
+  };
+}
+
+/** Nothing invented: the references typed in before the app numbered them ran this long. */
+const unbrokenWords = {
   reference: "TR20260142MOPHDMSCENTRALPROCUREMENT0098",
   clientName: "ChulalongkornMemorialHospitalProcurementDepartment",
   title: "NitrileExaminationGlovesPowderFreeSizeMediumNonSterile",
-  ownerName: "Somchai Prasertkul",
 };
 
-/** The pinned group's one row, carrying the longest sentence the list ever says. */
-const deadRow: WorklistRow = {
-  ...rowBase,
-  id: "2b7a1c05-6e39-4f21-8a4d-9c0e3f5b7d12",
-  reference: "TR20260142MOPHDMSCENTRALPROCUREMENT0098",
-  clientName: "ChulalongkornMemorialHospitalProcurementDepartment",
-  title: "NitrileExaminationGlovesPowderFreeSizeMediumNonSterile",
-  ownerName: "Somchai Prasertkul",
-  progress: "new",
-  dueDeadlines: [],
-  status: { kind: "submission_missed", tone: "alarm", days: 128 },
-};
+const unbrokenRow = row({ id: "row-unbroken", ...unbrokenWords }, times(12));
+
+/** The pinned group's one row, carrying the longest words the list ever says. */
+const deadRow = row(
+  {
+    id: "row-missed",
+    ...unbrokenWords,
+    internalQuoteDeadline: "2026-04-01",
+    clientSubmissionDeadline: "2026-04-13",
+  },
+  times(12, { finders: [] }),
+);
+
+/** One row for each thing the list can ask, and for each place a client request can be. */
+const everyRow: WorklistRow[] = [
+  deadRow,
+  row({ id: "row-ask", clientName: "Bangkok Metropolitan Administration" }, times(3, { finders: [] })),
+  row(
+    { id: "row-late", clientName: "Siriraj Hospital, Faculty of Medicine", internalQuoteDeadline: "2026-08-14" },
+    [...times(140, { priced: true, chosen: true }), ...times(60)],
+  ),
+  row({ id: "row-choose", ...unbrokenWords }, times(200, { priced: true })),
+  row(
+    { id: "row-unfound", clientName: "Phuket Marina Services" },
+    [asked({ noSupplier: true }), asked({ id: "b", priced: true, chosen: true, sold: true })],
+  ),
+  row(
+    { id: "row-sheet", clientName: "Chao Phraya Dredging" },
+    times(4, { priced: true, chosen: true, sold: true }),
+  ),
+  row(
+    { id: "row-add", clientName: "Laem Chabang Port Authority", ownerUserId: "user-wei", ownerName: "Wei Zhang" },
+    times(6, { finders: ["user-somchai"] }),
+  ),
+  unbrokenRow,
+  row(
+    { id: "row-owner", ...unbrokenWords, ownerUserId: "user-gone", ownerName: "Napatsorn Rattanakosin" },
+    times(2),
+  ),
+  row(
+    { id: "row-sent", clientName: "Rayong Refinery", submittedAt: "2026-08-10T03:00:00Z" },
+    [asked({ priced: true, chosen: true }), asked({ id: "b", outcome: "won", priced: true, chosen: true })],
+  ),
+  row(
+    {
+      id: "row-won",
+      ...unbrokenWords,
+      submittedAt: "2025-12-20T03:00:00Z",
+      finishedAt: "2025-12-29T03:00:00Z",
+    },
+    [asked({ outcome: "won" }), asked({ id: "b", outcome: "lost" })],
+  ),
+  row(
+    { id: "row-cancelled", clientName: "Hat Yai Water Works", finishedAt: "2026-08-02T03:00:00Z" },
+    times(2, { outcome: "cancelled" }),
+  ),
+];
 
 /**
  * The Tender's Items — several of them, because a Tender with one on it is not the case
  * the Assignee's reduced screens are for (#94).
  *
  * Everything below that is about an Item is derived from these rather than written out
- * again beside them: a `SourcingItem` is one of these carrying one reader's own work, and
- * the outstanding band names two of them. Held once, they cannot come to disagree about
+ * again beside them: a `SourcingItem` is one of these carrying one reader's own work. Held
+ * once, they cannot come to disagree about
  * what the client asked for.
  */
 /**
@@ -1663,7 +1648,7 @@ const deadRow: WorklistRow = {
  * Two non-Owner Assignees are what make ADR-0020's reduction visible at all — it hides
  * a colleague's price, and an Item with one Assignee has no colleague to hide — and the
  * Owner is here because only an Assignee may enter a Quote (`CONTEXT.md`, **Assignee**).
- * Without that, the Owner's sourcing screen draws a form the page would have refused
+ * Without that, the Owner's panel draws a form the page would have refused
  * them, and precedence is settled: a user who is both sees everything.
  */
 const itemAssignees = [
@@ -1718,8 +1703,8 @@ const items: TenderItem[] = [
 
      The client's line is explicit about two things — sterile, and wrapped one to a pad —
      and that is what makes ruling out on **fit** plausible here rather than an Owner
-     being difficult. Sourced by all three Assignees, so the outstanding band is unchanged
-     by it: they went and found offers, and what the Item needs now is more of them. That
+     being difficult. Sourced by all three Assignees, so nobody owes a price on
+     it: they went and found offers, and what the Item needs now is more of them. That
      nothing on their screens says so is ADR-0032's accepted silence and #168's. */
   {
     id: "item-pads",
@@ -1752,7 +1737,7 @@ const markedList = [
   "Gauze swab\t50\tbox\tGS-1",
 ].join("\n");
 
-/** The Item both sourcing screens are about, named rather than indexed at five sites. */
+/** The Item every panel in the record is about, named rather than indexed at each site. */
 const gloves = items[0];
 
 /**
@@ -1760,7 +1745,7 @@ const gloves = items[0];
  * the row can carry.
  *
  * Built from `items` rather than written out again, so the product names here and the
- * ones the sourcing screens draw cannot come to disagree. Two of the three are the
+ * ones the panels draw cannot come to disagree. Two of the three are the
  * unbroken runs a client really supplies — a row that has to break a 53-character product
  * name *and* a reference with no space in it is the case that pushes this screen sideways
  * at 390px, and it is the ordinary case rather than the invented one.
@@ -1800,49 +1785,8 @@ const myWorkRows: MyWorkRow[] = [
   },
 ];
 
-/**
- * The day the Tender detail's two deadlines are read against.
- *
- * **Fixed, and it has to be.** `TenderDeadlines` states "Quotes due tomorrow" or "Quotes
- * were due 20 Aug" depending on the day it is asked, and a fixture that asked the real
- * clock would photograph a different sentence every morning and change the width of the
- * thing the layout guard is measuring. ADR-0010 already bans a bare `new Date()` under
- * `src/` and says why; a fixture has a boundary too, and this is it.
- *
- * **2026-08-19 is chosen so the pair is not one tone twice.** The Tender's Internal Quote
- * Deadline is the 20th — one day out, inside the rolling window, so that line is lit and
- * reads "Quotes due tomorrow" — and its Client Submission Deadline is the 28th, nine days
- * out and therefore hollow. A day on which both were calm would photograph half the
- * component and let a signal-on-card contrast fault through unmeasured.
- */
-export const fixtureToday = "2026-08-19";
-
-/**
- * The Tender detail's parts, as its page composes the list for each of the two readers.
- *
- * Written out here rather than imported from the page, because the page is an `async`
- * Server Component behind `currentUser` and is reachable by no browser test — the same
- * reason every other screen in this file is assembled by hand. What keeps the two honest
- * is that both name the parts by **message key**, so a section renamed in `en.json` is
- * renamed on the bar in the app and in the photograph together.
- */
-const ownerSections = [
-  { id: "items", label: "tenders.sections.items" },
-  { id: "outcome", label: "tenders.outcome.title" },
-  { id: "assignees", label: "tenders.assignees.title" },
-];
-
-/**
- * Two entries since ADR-0033 turned the Assignees into a Section, which is exactly the
- * floor {@link TenderSections} draws a bar for — so the Assignee's screen gains the bar
- * it used to be one part short of. Their screen also stopped being short in the same
- * change: the per-Item assignee blocks put real distance under the bar, which is what a
- * jump link is for.
- */
-const assigneeSections = [
-  { id: "items", label: "tenders.yourItems.title" },
-  { id: "assignees", label: "tenders.assignees.title" },
-];
+/** The day those three are read against. */
+const myWorkToday = "2026-08-12";
 
 /** Two files: one with a name that has nothing in it to break at. */
 const ownerFiles: TenderFile[] = [
@@ -1950,7 +1894,7 @@ export const tender: Tender = {
  * one place in this record where five Quotes cost the screen almost nothing, which is the
  * whole of what ruling out is for.
  *
- * More than one person's on the Item both sourcing screens draw, because that is the only
+ * More than one person's on the first Item, because that is the only
  * arrangement in which the reduction is a visible thing at all: the Owner's copy of the
  * gloves screen lists five, and an Assignee's lists the two that are theirs. A fixture
  * with one Quote on it would photograph the same screen twice.
@@ -2155,7 +2099,7 @@ const everyQuote: Quote[] = [
     ruledOut: null,
   },
   /* The Owner's own, and the only Item they have priced — which is what leaves them
-     owing the two the outstanding band names on their screen.
+     owing the others.
 
      It is also **priced by the box against an Item the client buys by the piece**, which
      is the one thing the comparison sheet refuses to rank rather than quietly dividing by
@@ -2259,14 +2203,11 @@ const everyQuote: Quote[] = [
     sourcedByName: "Wei Zhang",
     ruledOut: null,
   },
-  /* **Ruled out** (ADR-0032), and so the one Quote in this record the sheet draws as a
-     stub rather than a card — which is the whole of what that decision buys and cannot be
-     judged from a fixture that has none. A card is 232-350px and this is a line, and the
-     contact sheet is where the difference is looked at on a device.
+  /* **Ruled out** (ADR-0032), and so the one price under this Item that stands last, in
+     grey, with Reopen in place of Choose.
 
-     On the syringes rather than the gloves, for two reasons. The gloves are the Item both
-     sourcing screens draw, and a Quote added there lengthens two screens that are about
-     something else. And the syringes keep their `stop` banner this way: they are
+     On the syringes rather than the gloves, for two reasons. The gloves are the Item every
+     panel is about, and a Quote added there lengthens screens that are about something else. And the syringes keep their `stop` banner this way: they are
      unrankable because `q3a` is priced by the box, so ruling *that* one out would take the
      app's only `--destructive` surface out of the record. Five still compete here, which is
      the count the note above is about. */
@@ -2289,8 +2230,8 @@ const everyQuote: Quote[] = [
     quotedAt: "2026-08-13",
     sourcedByUserId: "user-somchai",
     sourcedByName: "Somchai Prasertkul",
-    // The run with nowhere to break, on the line that has least room for one: a stub is a
-    // chip and a name, and `Button`'s `whitespace-nowrap` would take the page sideways.
+    // The run with nowhere to break, on the line that has least room for one: it stands
+    // beside "Ruled out" and a button.
     ruledOut: {
       byUserId: "user-somchai",
       at: "2026-08-15T02:30:00Z",
@@ -2299,15 +2240,14 @@ const everyQuote: Quote[] = [
   },
   /* The pads: five offers, three Assignees, and the Owner judged none of them fit.
 
-     Ordinary rows on purpose — no Stale Rate, no Alternative, no odd unit. A stub draws a
-     chip and a supplier name and nothing else, so a mark on any of these would be a mark
-     nobody can see, and the awkward rows are meant to stay the minority. What each one
+     Ordinary rows on purpose — no Stale Rate, no Alternative, no odd unit. The awkward rows
+     are meant to stay the minority. What each one
      carries instead is its own reason, in the note, on **fit** every time: the two things
      the client's line is explicit about are the two things these suppliers got wrong.
      None is ruled out on price, which is the constraint ADR-0032 pins.
 
-     Entry order is what the sheet draws them in, because a stub has left the ordering the
-     rows above are in. */
+     Entry order is what the sheet draws them in, because a price ruled out has left the
+     ordering the rows above are in. */
   {
     id: "q4a",
     tenderItemId: "item-pads",
@@ -2444,23 +2384,6 @@ function quotesOn(tenderItemId: string): Quote[] {
 const gloveQuotes = quotesOn(gloves.id);
 
 /**
- * The Item's Selected Quote: the Owner picked Wei's, neither of Nok's.
- *
- * Which is why the reduced screen is handed `null` in its place —
- * `loadItemSourcingScreen` drops a selection naming a Quote the reader was not given,
- * because an id pointing into a list it is not in is a dangling reference and the row it
- * warns about is not on the screen.
- */
-const selectedGloveQuoteId = "q1c";
-
-/**
- * The same Item narrowed to one Assignee, asked through the predicate the loaders narrow
- * with rather than written out by hand — so this fixture cannot draw somebody a row the
- * real screen would have taken away.
- */
-const yourGloveQuotes = yourQuotes(gloveQuotes, "user-nok");
-
-/**
  * Who said they could not source what.
  *
  * Keyed by Item because a `NoSupplierFound` does not carry one: it is read per Item and is
@@ -2482,28 +2405,14 @@ const refusals = new Map<string, NoSupplierFound[]>([
   ],
 ]);
 
+/** Two people who answered "No supplier found" for one Item, the reader first. */
+const givenUpTwice: NoSupplierFound[] = [
+  ...refusals.get("item-masks")!,
+  { userId: "user-wei", name: "Wei Zhang", note: null, createdAt: "2026-08-14T04:00:00Z" },
+];
+
 function refusalsOn(tenderItemId: string): NoSupplierFound[] {
   return refusals.get(tenderItemId) ?? [];
-}
-
-/**
- * What one reader still owes on this Tender: an Item they have neither Quoted nor given
- * up on, which is what an {@link OutstandingItem} is.
- *
- * Worked out here rather than listed, because the band and the sourcing below it are two
- * views of the same facts: a band naming an Item whose Quotes are drawn a few inches
- * under it is a screen the loader would never hand anybody. Nothing on this fixture is
- * decided and nothing is submitted, so the two conditions `outstandingFor` also applies
- * are not asked here.
- */
-function yourOutstanding(callerId: string): OutstandingItem[] {
-  return items
-    .filter(
-      (item) =>
-        yourQuotes(quotesOn(item.id), callerId).length === 0 &&
-        !refusalsOn(item.id).some((refusal) => refusal.userId === callerId),
-    )
-    .map((item) => ({ id: item.id, productName: item.productName }));
 }
 
 /**
@@ -2536,7 +2445,7 @@ function yourSourcing(callerId: string): SourcingItem[] {
  * drawn at all.
  *
  * Built from the same `items` and the same Quotes as everything else here, through
- * {@link sheetItem}, so the sheet and the sourcing screens cannot come to disagree about
+ * {@link sheetItem}, so the sheet and the panels cannot come to disagree about
  * what the client asked for or what anybody quoted. What is stated below is only the four
  * facts a `SheetItem` carries that a `TenderItem` does not: whether the Item is decided,
  * and the two prices with the confirmation between them.
@@ -2561,7 +2470,7 @@ function yourSourcing(callerId: string): SourcingItem[] {
  *   they cost, so the Margin is a **loss**, and therefore the other hue of the pair on the
  *   same screen as the gain.
  * - **Every offer on the pads is ruled out**, so that Item has no quote table at all: the
- *   `all_ruled_out` banner, five stubs under it, and empty pricing fields — which is the
+ *   `all_ruled_out` banner, five prices in grey under it, and empty pricing fields — which is the
  *   only place in this record the pricing half is drawn with nothing typed into it, and
  *   the honest state for an Item with no offer left to cost. It is also the Item that does
  *   **not** fold despite having no decision to make on it, which is the rule ADR-0032
@@ -2608,19 +2517,12 @@ const sheetItems: SheetItem[] = [
 ];
 
 /** Shut, as the page draws it. */
-const priceSheet: PriceSheetSummary = { priced: 2, total: 2, leftOut: 0, alternatives: [] };
-
-/** Open, showing priced, unpriced, left-out Items and an Alternative in both languages. */
-const openPriceSheet: PriceSheetSummary = {
+const priceSheet: PriceSheetSummary = {
   priced: 3,
   total: 4,
-  leftOut: 1,
-  alternatives: [
-    {
-      productName: items[1].productName,
-      offeredInstead: "Three-ply medical mask, earloop, Type IIR",
-    },
-  ],
+  leftOut: 0,
+  alternatives: [],
+  mark: "a-mark",
 };
 
 /**
@@ -2655,6 +2557,32 @@ function sheetItem(
   };
 }
 
+/** One Item still to decide and one decided, in a unit and by a name with nowhere to break. */
+const unbrokenSheetItems: SheetItem[] = items.slice(0, 2).map((item, index) => {
+  const quotes = quotesOn(item.id).map((quote) => ({
+    ...quote,
+    quotedUnit: unbrokenProduct,
+    sourcedByName: unbrokenMembers[1].name,
+  }));
+
+  return {
+    ...sheetItem(item, {
+      selectedQuoteId: index === 0 ? null : quotes[0].id,
+      landedCostPerUnit: null,
+      landedCostConfirmedAt: null,
+      sellingPricePerUnit: null,
+    }),
+    productName: unbrokenName(index),
+    unit: unbrokenProduct,
+    quotes,
+  };
+});
+
+/** Two of them that differ only at the end. */
+function unbrokenName(index: number): string {
+  return `${unbrokenProduct}-${index === 0 ? "LEFT" : "RIGHT"}`;
+}
+
 /**
  * Three photos on one of this reader's own Quotes, so the badge draws a count rather than
  * nothing — and none on the others, which is the map the loader really answers: a Quote
@@ -2672,6 +2600,13 @@ const quotePhotos = new Map<string, QuotePhoto[]>([
   ],
 ]);
 
+/** Two rows of My work that nothing but the end of the name tells apart, one of them late. */
+const unbrokenWorkRows: MyWorkRow[] = myWorkRows.slice(0, 2).map((row, index) => ({
+  ...row,
+  productName: unbrokenName(index),
+  clientName: unbrokenProduct,
+}));
+
 /** The client's own pictures for one Item, as both loaders hand them over. */
 function imagesOn(tenderItemId: string): ReferenceImage[] {
   return referenceImages.filter((image) => image.tenderItemId === tenderItemId);
@@ -2687,3 +2622,178 @@ const referenceImages: ReferenceImage[] = [
     uploadedByName: "Somchai Prasertkul",
   },
 ];
+
+const unbrokenQuotedItem: QuotedItemFacts = {
+  ...quotedItem(),
+  clientName: unbrokenProduct,
+  productName: unbrokenName(0),
+  unit: unbrokenProduct,
+  materialCode: unbrokenProduct,
+};
+
+const ownersView: Extract<RequestView, { screen: "comparison" }> = {
+  screen: "comparison",
+  tender,
+  members,
+  timezone: "Asia/Bangkok",
+  // One of them linked to nothing yet, which the Details band says without being opened.
+  referenceImages: [...referenceImages, { ...referenceImages[0], id: "ref-2", tenderItemId: null }],
+  pictureAllowance: null,
+  files: ownerFiles,
+  // The paid shape: the money is what makes this the densest screen in the app, and a fixture
+  // without it would measure a shorter page than any Owner on a plan with it ever sees.
+  moneyLayer: true,
+  sheet: { reportingCurrency: "THB", items: sheetItems, photos: quotePhotos },
+  priceSheet,
+};
+
+/** The same Items, each with the Owner on it and no price of theirs. */
+const ownPricesOwedView: Extract<RequestView, { screen: "comparison" }> = {
+  ...ownersView,
+  tender: {
+    ...tender,
+    items: tender.items.map((item) => ({ ...item, assignees: members.slice(0, 2) })),
+  },
+  sheet: {
+    ...ownersView.sheet,
+    items: sheetItems.map((item) => ({
+      ...item,
+      quotes: item.quotes.map((quote) => ({
+        ...quote,
+        sourcedByUserId: members[1].id,
+        sourcedByName: members[1].name,
+      })),
+      sourcing: { ...item.sourcing, noSupplierFound: [] },
+    })),
+  },
+};
+
+const readyItems = sheetItems.map((item) => {
+  const quotes = item.quotes.map((quote) => ({
+    ...quote,
+    ruledOut: null,
+    // The mask that is chosen is another one than was asked for.
+    ...(quote.id === "q2a"
+      ? {
+          matchType: "alternative" as const,
+          alternativeProductName: "Three-ply medical mask, earloop, Type IIR",
+        }
+      : {}),
+  }));
+
+  return {
+    ...item,
+    quotes,
+    // One of them sold by the box and asked for by the piece.
+    selectedQuoteId: item.id === "item-syringes" ? "q3b" : rankQuotes(item, quotes)[0].quote.id,
+    landedCostPerUnit: item.landedCostPerUnit ?? 0.7,
+    sellingPricePerUnit: item.sellingPricePerUnit ?? 0.9,
+  };
+});
+
+/** The last Item is the one left out of the price sheet. */
+const readyOutcome = (index: number) => (index === 3 ? ("cancelled" as const) : null);
+
+/**
+ * Every Item on offer with its cheapest chosen, a cost and a selling price: the sheet is to be
+ * made, with an Item left out and an Alternative. It is counted from the Items themselves,
+ * because a sheet that says something else than the page is not called ready. One with a price
+ * missing is `price-sheet-step.layout.test.tsx`'s.
+ */
+const readyView: Extract<RequestView, { screen: "comparison" }> = {
+  ...ownersView,
+  tender: {
+    ...tender,
+    items: tender.items.map((item, index) =>
+      readyOutcome(index) === null
+        ? item
+        : { ...item, outcome: readyOutcome(index), outcomeAt: "2026-08-14T02:00:00Z" },
+    ),
+  },
+  sheet: { ...ownersView.sheet, items: readyItems },
+  priceSheet: priceSheetSummary(
+    readyItems.map((item, index) => ({
+      ...item,
+      outcome: readyOutcome(index),
+      offeredInstead: offeredInstead(
+        item.quotes.find(({ id }) => id === item.selectedQuoteId) ?? null,
+      ),
+    })),
+  ),
+};
+
+const sentView: RequestView = {
+  ...readyView,
+  tender: {
+    ...tender,
+    submittedAt: "2026-08-18T03:00:00Z",
+    items: tender.items.map((item, index) => ({
+      ...item,
+      outcome: ([null, "won", "lost", "cancelled"] as const)[index],
+      outcomeAt: index === 0 ? null : "2026-08-19T02:00:00Z",
+    })),
+  },
+};
+
+/** The same client request, handed to one of the people finding prices for it. */
+const colleaguesView: RequestView = {
+  screen: "sourcing",
+  // Not on the last Item, which is the row with the button that adds them to it.
+  tender: {
+    ...tender,
+    items: tender.items.map((item) =>
+      item.id === "item-pads" ? { ...item, assignees: [itemAssignees[2]] } : item,
+    ),
+  },
+  members,
+  timezone: ownersView.timezone,
+  referenceImages: ownersView.referenceImages,
+  pictureAllowance: null,
+  files: assigneeFiles,
+  items: yourSourcing("user-nok").map((item) =>
+    item.id === "item-pads" ? { ...item, yourQuotes: [] } : item,
+  ),
+  photos: quotePhotos,
+};
+
+/** The Owner's page with names and a unit that have nowhere to break, one Item decided. */
+const unbrokenView: RequestView = {
+  ...ownersView,
+  members: [...unbrokenMembers, ...members],
+  tender: {
+    ...tender,
+    ownerName: unbrokenMembers[1].name,
+    items: tender.items.slice(0, 2).map((item, index) => ({
+      ...item,
+      productName: unbrokenName(index),
+      unit: unbrokenProduct,
+      assignees: unbrokenMembers.slice(0, 2),
+    })),
+  },
+  sheet: { ...ownersView.sheet, items: unbrokenSheetItems },
+};
+
+const unbrokenSentView: RequestView = {
+  ...unbrokenView,
+  tender: {
+    ...unbrokenView.tender,
+    submittedAt: "2026-08-20T09:15:00Z",
+    items: unbrokenView.tender.items.map((item, index) => ({
+      ...item,
+      outcome: ([null, "won"] as const)[index],
+      outcomeAt: index === 0 ? null : "2026-08-25T09:15:00Z",
+    })),
+  },
+};
+
+const unbrokenColleaguesView: RequestView = {
+  ...colleaguesView,
+  members: unbrokenView.members,
+  tender: unbrokenView.tender,
+  items: colleaguesView.items.slice(0, 2).map((item, index) => ({
+    ...item,
+    productName: unbrokenName(index),
+    unit: unbrokenProduct,
+    yourQuotes: unbrokenSheetItems[index].quotes,
+  })),
+};

@@ -4,14 +4,17 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import {
-  clearSubmissionAction,
   recordSubmissionAction,
   setItemOutcomeAction,
   type TenderFormState,
 } from "@/app/actions/tenders";
+import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
+import { KeepingSelect, useKeptChoice } from "@/components/ui/keeping-select";
 import { NativeSelect } from "@/components/ui/native-select";
+import { orNoAnswer } from "@/lib/lost-reply";
 import { itemOutcomes, type ItemOutcome } from "@/lib/tenders/outcome";
 
 /**
@@ -20,77 +23,38 @@ import { itemOutcomes, type ItemOutcome } from "@/lib/tenders/outcome";
  *
  * Both are facts rather than plans, and both are revisable. Nothing here confirms
  * anything before writing it — a wrong Outcome is corrected by picking another, and a
- * submission recorded in error is taken back with the button beside it.
+ * submission recorded in error is taken back from the page's own menu.
  */
 
 const initialState: TenderFormState = {};
 
 /** "The Bid went out." One button, and the date it stamps comes from the server. */
-export function RecordSubmissionButton({ tenderId }: { tenderId: string }) {
-  const t = useTranslations("tenders.outcome");
-
-  return (
-    <SubmissionForm
-      tenderId={tenderId}
-      action={recordSubmissionAction}
-      label={t("record")}
-      pendingLabel={t("recording")}
-    />
-  );
-}
-
-/**
- * "It did not, after all."
- *
- * The undo is load-bearing, not a nicety. No column says a submission was missed — its
- * absence is what says so (ADR-0003) — so a submission recorded against the wrong Tender
- * quietly takes that Tender out of the one block on the list that exists to be loud.
- */
-export function ClearSubmissionButton({ tenderId }: { tenderId: string }) {
-  const t = useTranslations("tenders.outcome");
-
-  return (
-    <SubmissionForm
-      tenderId={tenderId}
-      action={clearSubmissionAction}
-      label={t("clear")}
-      pendingLabel={t("clearing")}
-      // Quieter than the button that records one: taking the submission off is the rarer
-      // act and the more destructive, and should not sit there inviting a press.
-      variant="ghost"
-    />
-  );
-}
-
-/**
- * The two of them are one form: a Tender id, a button, and whatever it refused.
- *
- * Each carries its own pending word rather than sharing one, because the two acts are
- * opposites and *Recording…* over the button that takes a submission back would say the
- * wrong thing at the one moment somebody is watching to see whether it worked (#144).
- */
-function SubmissionForm({
+export function RecordSubmissionButton({
   tenderId,
-  action,
-  label,
-  pendingLabel,
   variant = "default",
 }: {
   tenderId: string;
-  action: (previous: TenderFormState, formData: FormData) => Promise<TenderFormState>;
-  label: string;
-  /** What it says for as long as the write is in flight. */
-  pendingLabel: string;
-  variant?: "default" | "ghost";
+  /** Outlined where the page's filled button is another one. */
+  variant?: "default" | "outline";
 }) {
-  const [state, formAction, isPending] = useActionState(action, initialState);
+  const t = useTranslations("tenders.outcome");
+  const [state, formAction, isPending] = useActionState(
+    orNoAnswer(recordSubmissionAction),
+    {},
+  );
+  // Sent, it gives way to the next step's own button, and the keyboard goes on from there.
+  const form = useHandsOnFocus<HTMLFormElement>((gone) => {
+    const step = gone.closest("section");
+
+    return () => step?.querySelector<HTMLElement>("a, button");
+  });
 
   return (
-    <form action={formAction} className="flex flex-col items-start gap-1">
+    <form ref={form} action={formAction} className="flex flex-col items-start gap-1">
       <input type="hidden" name="tenderId" value={tenderId} />
 
-      <Button type="submit" variant={variant} disabled={isPending} className="h-11">
-        {isPending ? pendingLabel : label}
+      <Button type="submit" variant={variant} focusableWhenDisabled disabled={isPending}>
+        {t(isPending ? "recording" : "record")}
       </Button>
 
       <TenderProblemNotice error={state.error} />
@@ -124,35 +88,37 @@ export function ItemOutcomePicker({
     setItemOutcomeAction,
     initialState,
   );
+  useUnfoldsWhenRefused(state);
+  const choice = useKeptChoice(outcome ?? "", state);
 
   return (
     <form action={formAction} className="flex flex-col items-end gap-1.5">
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="itemId" value={itemId} />
 
-      <NativeSelect
+      <KeepingSelect
+        as={NativeSelect}
         // Keyed on the stored Outcome, so the control is rebuilt whenever the server's
         // answer moves. React resets a form after every action, and a reset puts a
         // `<select>` back to the option it was *mounted* with — which is the Outcome as
         // it stood before the save. Rebuilding it is what makes the reset land on the new
-        // value instead of undoing it, whichever order the two arrive in. The cost is the
-        // focus, which a rebuilt control cannot keep; picking is a finished act, unlike
-        // the half-typed prices next door, which is why `ItemPricing` does the opposite.
-        key={outcome ?? ""}
+        // value instead of undoing it, whichever order the two arrive in. `KeepingSelect`
+        // hands the keyboard to the rebuilt one. After a refusal it is what was picked.
+        key={choice.value}
         name="outcome"
         aria-label={t("pick", { item: productName })}
-        className="h-11 w-56"
+        className="h-11 lg:h-8 w-56"
         // Never disabled for the beat the write takes: a disabled control loses the focus
         // of somebody working down the Items from the keyboard, and picking again before
         // the first save lands simply writes the second answer over it. Since #144 this is
         // the app's one answer for a `<select>` that submits itself, rather than this
         // control's alone — `ReferenceImageGallery`'s assign-to picker used to disable and
         // now agrees.
-        defaultValue={outcome ?? ""}
+        defaultValue={choice.value}
         // Two taps rather than three. A Save beside the picker is one more thing to miss
         // on a phone, and an Outcome has no draft state worth keeping — it is either
         // right or corrected by picking again.
-        onChange={(event) => event.currentTarget.form?.requestSubmit()}
+        onChange={choice.pick}
       >
         <option value="">{t("undecided")}</option>
         {itemOutcomes.map((value) => (
@@ -160,11 +126,16 @@ export function ItemOutcomePicker({
             {t(`value.${value}`)}
           </option>
         ))}
-      </NativeSelect>
+      </KeepingSelect>
 
       {/* For a browser running no JavaScript, where changing a select submits nothing.
-          Out of the way of everybody else, the way the price fields do it. */}
-      <button type="submit" className="sr-only">
+          Out of the way of everybody else, the way the price fields do it, until a choice
+          is refused: it still stands there, and picking what is picked saves nothing. */}
+      <button
+        type="submit"
+        className={state.error ? buttonVariants({ variant: "outline", size: "sm" }) : "sr-only"}
+        {...whileBusy(isPending)}
+      >
         {isPending ? t("saving") : t("save")}
       </button>
 

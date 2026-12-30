@@ -5,10 +5,14 @@ import type { Locale } from "@/i18n/config";
 
 import {
   escapeRegex,
+  itemRow,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openListTools,
+  pricePanel,
   signInInBrowser,
+  waitHidden,
   waitVisible,
   withPhoneSession,
 } from "./browser";
@@ -20,12 +24,12 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  *
  * Breaks in the app that would turn this journey red:
  * - Self-assignment (`addAssigneeAction` / "Add me") failing to enrol the colleague or
- *   reveal the Quote form on the Item sourcing screen.
+ *   reveal the Quote form in the panel over the client request.
  * - `createQuoteAction` failing to persist or revalidate the entered supplier and price.
- * - The "Edit" link or `updateQuoteAction` failing to save the corrected price, failing
- *   to redirect back to the Item sourcing screen, or leaving the old price visible.
- * - The Tender detail screen's `SourcingList` failing to show the corrected Quote on the
- *   Item.
+ * - "Correct price" or `updateQuoteAction` failing to save the corrected price, the panel
+ *   failing to close onto the page it was opened from, or the old price staying visible.
+ * - The browser's Back leaving the client request instead of closing the panel.
+ * - The page of the client request failing to show the corrected Quote on the Item.
  */
 
 const fixturesByLocale: Record<
@@ -39,7 +43,6 @@ const fixturesByLocale: Record<
     productName: string;
     unit: string;
     supplierName: string;
-    oneOwnQuoteHeading: string;
   }
 > = {
   en: {
@@ -51,7 +54,6 @@ const fixturesByLocale: Record<
     productName: "Sterile gauze swabs",
     unit: "pack of 100",
     supplierName: "Harborline MedTech",
-    oneOwnQuoteHeading: "1 quote from you",
   },
   "zh-Hans": {
     orgName: "荆棘商贸有限公司",
@@ -62,7 +64,6 @@ const fixturesByLocale: Record<
     productName: "无菌纱布片",
     unit: "100 片/包",
     supplierName: "港湾医疗器械",
-    oneOwnQuoteHeading: "你的 1 条报价",
   },
 };
 
@@ -128,7 +129,9 @@ describe.each<Locale>(["en", "zh-Hans"])(
         });
 
         // Not yet assigned, so the Tender is under Everything rather than Mine.
-        await page.getByRole("button", { name: t.tenders.filter.everything }).click();
+        await (await openListTools(page, t))
+          .getByRole("link", { name: t.tenders.filter.everything })
+          .click();
         const tenderRow = page.getByRole("link", {
           name: new RegExp(escapeRegex(data.clientName)),
         });
@@ -137,47 +140,66 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await tenderRow.click();
 
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
-        await page.getByRole("button", { name: t.tenders.sourcing.source }).click();
+        // Not one of the people finding its price: the row says "Add me", and opened it says "Add price".
+        await waitVisible(
+          itemRow(page, data.productName).getByRole("button", { name: t.tenders.assignees.addMe }),
+        );
+        await page.getByRole("link", { name: t.tenders.sourcing.source }).click();
 
         // Take the Item by enrolling as an Assignee; only then does the Quote form appear.
-        await waitVisible(page.getByText(t.quotes.notAssignee));
-        await page.getByRole("button", { name: t.tenders.assignees.addMe }).click();
-        await waitVisible(page.getByRole("heading", { level: 2, name: t.quotes.add }));
+        const adding = pricePanel(page, t.quotes.addTitle);
+
+        await waitVisible(adding.getByText(t.quotes.notAssignee));
+        await adding.getByRole("button", { name: t.tenders.assignees.addMe }).click();
+
+        const price = t.quotes.priceForOne.replace("{unit}", data.unit);
+
+        await waitVisible(adding.getByLabel(price));
+
+        // Back closes the panel and leaves the reader on the client request.
+        const request = new URL(page.url()).pathname.split("/items/")[0];
+
+        await page.goBack();
+        await waitHidden(adding);
+        expect(new URL(page.url()).pathname).toBe(request);
+        await itemRow(page, data.productName)
+          .getByRole("button", { name: t.tenders.sourcing.source })
+          .click();
 
         // Enter a Quote in the Tender's Reporting Currency (THB — no FX call).
         // Verify the currency defaults to THB before submitting so a default-currency
         // regression is caught here rather than hitting Frankfurter.
-        await expect
-          .poll(() => page.getByLabel(t.quotes.currency).inputValue())
-          .toBe("THB");
-        await page.getByLabel(t.quotes.supplier).fill(data.supplierName);
-        await page.getByLabel(t.quotes.unitPrice).fill("145");
-        await page.getByRole("button", { name: t.quotes.save }).click();
+        await expect.poll(() => adding.getByRole("radio", { name: /^THB/ }).isChecked()).toBe(true);
+        await adding.getByLabel(t.quotes.supplier, { exact: true }).fill(data.supplierName);
+        await adding.getByLabel(price).fill("145");
+        await adding
+          .getByRole("button", { name: t.quotes.saveAmount.replace("{amount}", "THB 145.00") })
+          .click();
 
+        // Saved: the panel goes, and says so.
+        await waitHidden(adding);
         await waitVisible(page.getByRole("status").filter({ hasText: t.quotes.saved }));
-        await waitVisible(
-          page.getByRole("heading", { level: 2, name: data.oneOwnQuoteHeading }),
-        );
+        expect(new URL(page.url()).pathname).toBe(request);
         await waitVisible(page.getByText(data.supplierName).first());
         await waitVisible(page.getByText(/145\.00/).first());
 
         // Correct the Quote from 145 to 132.
-        await page.getByRole("button", { name: t.quotes.edit }).click();
-        await waitVisible(
-          page.getByRole("heading", { level: 1, name: t.quotes.editTitle }),
-        );
+        await page
+          .getByRole("button", {
+            name: t.tenders.request.morePrice.replace("{supplier}", data.supplierName),
+          })
+          .click();
+        await page.getByRole("link", { name: t.quotes.edit }).click();
 
-        await page.getByLabel(t.quotes.unitPrice).fill("132");
-        await page.getByRole("button", { name: t.quotes.saveCorrection }).click();
+        const correcting = pricePanel(page, t.quotes.editTitle);
 
-        // Back on the Item sourcing screen: corrected price is shown, old price is gone.
-        await waitVisible(page.getByRole("heading", { level: 2, name: t.quotes.add }));
-        await waitVisible(page.getByText(data.supplierName).first());
-        await waitVisible(page.getByText(/132\.00/).first());
-        expect(await page.getByText(/145\.00/).count()).toBe(0);
+        await correcting.getByLabel(price).fill("132");
+        await correcting
+          .getByRole("button", { name: t.quotes.saveAmount.replace("{amount}", "THB 132.00") })
+          .click();
 
-        // Return to the Tender detail and confirm the Item shows the corrected Quote.
-        await page.getByRole("button", { name: t.nav.back }).click();
+        // Back on the client request: the corrected price is on the Item, the old one is gone.
+        await waitHidden(correcting);
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
         await waitVisible(page.getByText(data.supplierName).first());
         await waitVisible(page.getByText(/132\.00/).first());

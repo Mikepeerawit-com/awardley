@@ -41,6 +41,16 @@ export function isItemOutcome(value: string): value is ItemOutcome {
 }
 
 /**
+ * Whether the client is offered this Item: not one we declined, nor one they took back.
+ *
+ * **The one rule for what is counted.** The next step, the totals under the Items and the
+ * price sheet all ask it here, so none of them can add up another set of Items than the rest.
+ */
+export function isOffered({ outcome }: DecidedItem): boolean {
+  return outcome !== "no_bid" && outcome !== "cancelled";
+}
+
+/**
  * What a Tender came to, or null while it is still open.
  *
  * Three rules, in this order, and the order is the whole of it:

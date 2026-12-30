@@ -6,7 +6,10 @@ import {
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openListTools,
+  pricePanel,
   signInInBrowser,
+  waitHidden,
   waitVisible,
   withPhoneSession,
 } from "./browser";
@@ -19,9 +22,9 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * Breaks in the app that would turn this journey red:
  * - `recordNoSupplierFoundAction` failing to persist the Assignee's refusal or update the
  *   Item sourcing screen to the recorded state.
- * - `isSourcingOverdue` or `notYetSourcedCount` counting only Quotes and ignoring
- *   `no_supplier_found` records, leaving `"1 of 1 items unsourced"` on the worklist row
- *   or keeping the Tender inside the `"Not yet sourced"` worklist view.
+ * - `requestState` or `notYetSourcedCount` counting only Quotes and ignoring
+ *   `no_supplier_found` records, leaving "Add price" and "Late" on the worklist row or keeping
+ *   the Tender inside the "Needs prices" view.
  * - `listMyWork` failing to clear the Item from `"My work"` once No Supplier Found is
  *   recorded.
  */
@@ -42,7 +45,7 @@ afterAll(async () => {
 });
 
 describe("Journey 7: recording 'no supplier found' clears the Item from unanswered counts", () => {
-  it("clears the overdue unsourced count, the Not yet sourced view, and My work at 390×844", async () => {
+  it("clears the overdue unsourced count, the view of items that need an answer, and My work at 390×844", async () => {
     const t = messagesFor("en");
     const { daysFromNow } = relativeDates();
 
@@ -59,7 +62,7 @@ describe("Journey 7: recording 'no supplier found' clears the Item from unanswer
     const refusalNote = "Discontinued by regional distributors";
 
     // Internal quote deadline in the past, client submission deadline still ahead:
-    // the worklist marks this Tender Sourcing Overdue ("1 of 1 items unsourced").
+    // the worklist asks this reader, who owns it and finds its price, for that price.
     const tender = await world.createTender(owner, {
       clientName,
       title: "Respiratory consumables Q4",
@@ -80,65 +83,87 @@ describe("Journey 7: recording 'no supplier found' clears the Item from unanswer
         locale: "en",
       });
 
-      // Before: worklist row explicitly counts "1 of 1 items unsourced".
-      const rowBefore = page.getByRole("link", {
-        name: new RegExp(escapeRegex(clientName)),
-      });
+      const row = page
+        .getByRole("listitem")
+        .filter({
+          has: page.getByRole("link", {
+            name: t.tenders.rowName
+              .replace("{client}", clientName)
+              .replace("{title}", tender.title)
+              .replace("{reference}", tender.reference),
+            exact: true,
+          }),
+        });
+      const needsPrices = async () =>
+        (await openListTools(page, t))
+          .getByRole("navigation", { name: t.tenders.filter.viewsLabel })
+          .getByRole("link", { name: t.tenders.filter.notYetSourced })
+          .click();
 
-      await waitVisible(rowBefore);
-      expect((await rowBefore.textContent()) ?? "").toContain("1 of 1 items unsourced");
+      // Before: the row is late, and its next step is to add the price.
+      await waitVisible(row.getByRole("button", { name: "Add price" }));
+      expect((await row.textContent()) ?? "").toContain(t.tenders.due.late);
 
-      // Before: "Not yet sourced" worklist view includes this Tender.
-      await page.getByRole("button", { name: t.tenders.filter.notYetSourced }).click();
+      // Before: the "Needs prices" view includes this Tender.
+      await needsPrices();
       await waitVisible(
         page.getByRole("link", { name: new RegExp(escapeRegex(clientName)) }),
       );
 
-      // Open My work via the bottom navigation bar and follow the Item to its quote page.
+      // Open My work via the bottom navigation bar and answer for the Item right there.
       const bottomNav = page.getByRole("navigation", { name: t.nav.destinations });
 
       await bottomNav.getByRole("link", { name: t.myWork.title }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.myWork.title }));
 
-      const myWorkRow = page.getByRole("link", {
-        name: new RegExp(escapeRegex(productName)),
-      });
-
-      await waitVisible(myWorkRow);
-      await myWorkRow.click();
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: productName })
+        .getByRole("button", { name: new RegExp(escapeRegex(t.tenders.sourcing.source)) })
+        .click();
 
       // Record "no supplier found" on the Item.
-      await waitVisible(
-        page.getByRole("heading", { level: 3, name: t.quotes.noSupplier.title }),
-      );
-      await page.getByLabel(t.quotes.noSupplier.note, { exact: true }).fill(refusalNote);
-      await page.getByRole("button", { name: t.quotes.noSupplier.record }).click();
+      await pricePanel(page, t.quotes.addTitle)
+        .getByRole("button", { name: t.quotes.noSupplier.title })
+        .click();
 
-      await waitVisible(
-        page.getByText(
-          `You have recorded that you could not source this: ${refusalNote}`,
-        ),
-      );
-      await waitVisible(page.getByRole("button", { name: t.quotes.noSupplier.clear }));
+      const answering = pricePanel(page, t.quotes.noSupplier.title);
 
-      // After: My work is empty — this Item is answered.
-      await bottomNav.getByRole("link", { name: t.myWork.title }).click();
+      await answering.getByRole("textbox", { name: t.quotes.noSupplier.note }).fill(refusalNote);
+      await answering.getByRole("button", { name: t.quotes.noSupplier.record }).click();
+
+      // After: the panel is gone and My work is empty — this Item is answered.
+      await waitHidden(answering);
+      expect(new URL(page.url()).pathname).toBe("/my-work");
       await waitVisible(page.getByText(t.myWork.empty));
 
-      // After: worklist row no longer counts it as unsourced.
+      // The address a reminder carries opens the same panel, and says what was answered.
+      await page.goto(
+        `${journeyBaseUrl()}/tenders/${tender.id}/items/${tender.items[0].id}/quote`,
+      );
+
+      const reminded = pricePanel(page, t.quotes.addTitle);
+
+      await waitVisible(
+        reminded.getByText(`You found no supplier for this item: ${refusalNote}`),
+      );
+      await waitVisible(reminded.getByRole("button", { name: t.quotes.noSupplier.clear }));
+
+      // There is nothing to go back to, so closing it leads to the client request.
+      await reminded.getByRole("button", { name: t.app.panel.close }).click();
+      await waitHidden(reminded);
+      expect(new URL(page.url()).pathname).toBe(`/tenders/${tender.id}`);
+
+      // After: the row says nobody sells it, and is late no longer.
       await bottomNav.getByRole("link", { name: t.tenders.title }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.tenders.title }));
 
-      const rowAfter = page.getByRole("link", {
-        name: new RegExp(escapeRegex(clientName)),
-      });
+      await waitVisible(row.getByText("No supplier for 1 item"));
+      expect((await row.textContent()) ?? "").not.toContain(t.tenders.due.late);
 
-      await waitVisible(rowAfter);
-      expect((await rowAfter.textContent()) ?? "").not.toContain("unsourced");
-
-      // After: "Not yet sourced" worklist view drops this Tender altogether.
-      await page.getByRole("button", { name: t.tenders.filter.notYetSourced }).click();
-      await waitVisible(page.getByText(/Nothing matches this filter/));
+      // After: the "Needs prices" view drops this Tender altogether.
+      await needsPrices();
+      await waitVisible(page.getByText(t.tenders.filter.noMatch));
       expect(
         await page
           .getByRole("link", { name: new RegExp(escapeRegex(clientName)) })

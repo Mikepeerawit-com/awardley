@@ -41,7 +41,7 @@ export async function chooseLocale(
  * Record how a user wants the app painted.
  *
  * `users.theme` is `not null default 'system'`, so unlike `locale` there is never a
- * moment where the answer is missing — a member who has never opened Preferences follows
+ * moment where the answer is missing — a member who has never chosen a theme follows
  * their device, and this is only ever the record of somebody changing their mind
  * (ADR-0024).
  *

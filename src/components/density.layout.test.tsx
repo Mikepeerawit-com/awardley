@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { column, controlRows, phone } from "@/test/layout";
+import { column, controlRows, drawWideLetters, phone } from "@/test/layout";
 import { locales, type Locale, Screen, screens } from "@/test/screens";
 
 /**
@@ -47,7 +47,7 @@ import { locales, type Locale, Screen, screens } from "@/test/screens";
  *
  * The diagnosis in `docs/simplification-scope.md` named three screens as carrying nearly
  * all of the density. These are the two the reduction touched: the Tender detail as an
- * Assignee who does not own it reads it (ADR-0020), and the sourcing screen where that
+ * Assignee who does not own it reads it (ADR-0020), and the panel where that
  * Assignee records a price — what #98 calls *the quote form*. The third, the tender edit
  * screen, is the Owner's and was left alone.
  *
@@ -67,7 +67,7 @@ import { locales, type Locale, Screen, screens } from "@/test/screens";
  * number — controls that share a row at a desk take two on a phone — so the count is the
  * phone's, which is the one a person actually has in front of them.
  *
- * **`main`, not the whole page.** The app bar's row and the bottom bar's are outside it,
+ * **`main`, not the whole page.** The top line's row and the bottom bar's are outside it,
  * deliberately: they are the same on every screen, they have their own suites holding each
  * to one row, and counting them here would move these numbers when the shell moved rather
  * than when the screen did.
@@ -84,11 +84,9 @@ import { locales, type Locale, Screen, screens } from "@/test/screens";
  *
  * Two numbers rather than one wherever the locales disagree. A single budget covering both
  * would have to be the larger, and would hand the other locale a row of headroom — and a
- * budget above what the screen renders is not a check. The sourcing screen is the pair that
- * differs: on a saved Quote's row at 390px, *Take a photo* and *Choose photos* wrap onto
- * two rows where 拍照 and 从相册选择 fit on one. A Han glyph is about twice the width of a
- * Latin letter and this pair is still the narrower, which is exactly the reason #56 gives
- * for measuring both scripts instead of assuming English is the worst case.
+ * budget above what the screen renders is not a check. None differs today. The page a price
+ * was typed on did, where two photo buttons wrapped in English and fitted on one row in
+ * Chinese, which is the reason #56 gives for measuring both scripts.
  *
  * Typed rather than inferred: `Locale` is the union `@/test/screens` derives from the
  * locales it lists, so a third one added there is a failure here at `tsc` rather than a
@@ -126,23 +124,22 @@ const budget = {
   // Thirteen became seventeen when a Tender got its files, and all four are that section:
   // *Add files*, one row to open each of the fixture's two files, and *Remove* on the one
   // this reader added. A file somebody else added costs one row and not two.
-  tenderDetail: { en: 17, "zh-Hans": 17 },
-  sourcingScreen: { en: 10, "zh-Hans": 9 },
-  quoteForm: { en: 2, "zh-Hans": 2 },
+  //
+  // **Nine since ADR-0045**, where the screen became one row an Item and everything looked up now
+  // and then went behind Details. What is left is the row of each Item with its one button,
+  // the next step, the way to add an Item, and the one Item that stands open.
+  tenderDetail: { en: 9, "zh-Hans": 9 },
+  // Ten and two until ADR-0045 made it a panel over the page: the reader's own prices, and
+  // what could be pressed on each of them, stand in the request behind it.
+  addingAPrice: { en: 4, "zh-Hans": 4 },
+  everythingOpen: { en: 5, "zh-Hans": 5 },
 } satisfies Record<string, Record<Locale, number>>;
 
 describe(`the control-row budgets at ${phone.width}×${phone.height}`, () => {
   /**
    * **The Tender detail, read by an Assignee who does not own the Tender.**
    *
-   * ADR-0020's screen: the comparison sheet and the Outcome panel are gone, and in their
-   * place is a list of this reader's own work on each Item. What is left, on a Tender of
-   * four Items and two files, is seventeen rows — the jump bar, the header's own control, the one Item
-   * the outstanding band still names for them, two image-count badges, one *Source this
-   * item* per Item, and — since ADR-0033 put assignment on the Item — one *Take me off
-   * this item* per Item in the Assignees section, which stopped being a fold when an
-   * Item nobody is sourcing became a fact this screen must state. The last four are the
-   * files: adding, opening each of two, and removing the reader's own.
+   * ADR-0020's screen: no choice, no money and nobody else's work, on a Tender of four Items.
    *
    * The fixture is the several-Item, several-Quote one #94 built, so the number is the
    * answer to a real Tender rather than to a Tender with one thing on it.
@@ -158,42 +155,69 @@ describe(`the control-row budgets at ${phone.width}×${phone.height}`, () => {
 
       // The Items are really drawn, so a fixture that had quietly stopped reaching this
       // screen would fail here rather than pass by counting an empty column.
-      expect(screen.getAllByText(m.tenders.sourcing.source)).toHaveLength(4);
+      expect(document.querySelectorAll("#items .item-row")).toHaveLength(4);
 
       expect(controlRows(column())).toBe(budget.tenderDetail[locale]);
     },
   );
 
   /**
-   * **The sourcing screen, where an Assignee records a price** — #98's *quote form*, and
-   * one of the three `docs/simplification-scope.md` counted at 25 to 40 controls.
+   * **The panel where an Assignee records a price** — #98's *quote form*, and one of the three
+   * screens `docs/simplification-scope.md` counted at 25 to 40 controls.
    *
-   * **Two budgets, because either alone has a hole.** The screen's ten rows in English are
-   * the client's picture on the brief; this reader's two own Quotes, each carrying its
-   * photo controls and its Edit and Delete, one of them with three photographs to remove;
-   * the form's own two; and the refusal box's one. A change that added a row to the form
-   * while taking one off a Quote would leave that total exactly where it is and the form
-   * denser, so the form is measured again on its own.
+   * **Two budgets, because either alone has a hole.** The first is what everybody meets: the
+   * cross, the client's picture, Save and the other answer. The second is the same panel with
+   * More opened, which is where a control would go to be out of the first one's sight.
    *
-   * Two is a small number and it is the whole of what `controlRows` can see here: the photo
-   * pickers, and Save. Everything else on the form is a field, and a field has no place in
-   * a count of links and buttons. As the only budget on this screen it would be a number
-   * almost no change could move — the check that cannot fail wearing a smaller root
-   * element — which is why it is the tighter half of a pair rather than a budget on its own.
+   * Everything else in it is a field, and a field has no place in a count of links and buttons.
    */
-  it.each(locales)(`holds the sourcing screen to its budgets: in %s`, (locale, m) => {
+  it.each(locales)(`holds the panel for a price to its budgets: in %s`, (locale, m) => {
+    for (const [name, held] of [
+      ["adding a price", budget.addingAPrice],
+      ["adding a price, with everything open", budget.everythingOpen],
+    ] as const) {
+      const { unmount } = render(
+        <Screen locale={locale} messages={m}>
+          {screens(m)[name].body}
+        </Screen>,
+      );
+
+      expect(controlRows(screen.getByRole("dialog")), name).toBe(held[locale]);
+      unmount();
+    }
+  });
+
+  it.each(locales)(`keeps the Tender detail's rows with wider letters: in %s`, (locale, m) => {
     render(
       <Screen locale={locale} messages={m}>
-        {screens(m)["sourcing an item on a tender somebody else owns"].body}
+        {screens(m)["a tender somebody else owns"].body}
       </Screen>,
     );
 
-    // Throws on none and on more than one, so the form is really on this screen — it is
-    // drawn only for somebody the page would accept a Quote from — and the row below is
-    // measured against the form it is actually in rather than the first one in the markup.
-    const save = screen.getByText(m.quotes.save);
+    drawWideLetters(column());
+    expect(controlRows(column())).toBe(budget.tenderDetail[locale]);
+  });
 
-    expect(controlRows(column())).toBe(budget.sourcingScreen[locale]);
-    expect(controlRows(save.closest("form")!)).toBe(budget.quoteForm[locale]);
+  /**
+   * **The same rows where letters are wider.** A row that fits on a Mac by a few pixels can
+   * stand on two on the runner, which an Android phone's own face can do as well. The budgets
+   * are the same ones.
+   */
+  it.each(locales)(`keeps the rows of the panel for a price with wider letters: in %s`, (locale, m) => {
+    for (const [name, held] of [
+      ["adding a price", budget.addingAPrice],
+      ["adding a price, with everything open", budget.everythingOpen],
+    ] as const) {
+      const { unmount } = render(
+        <Screen locale={locale} messages={m}>
+          {screens(m)[name].body}
+        </Screen>,
+      );
+      const panel = screen.getByRole("dialog");
+
+      drawWideLetters(panel);
+      expect(controlRows(panel), name).toBe(held[locale]);
+      unmount();
+    }
   });
 });

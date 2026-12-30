@@ -429,6 +429,31 @@ describe("a quantity and a unit in one cell", () => {
     expect(checkLines(list.lines)).toEqual([problems]);
   });
 
+  it.each(["boxes of 50", "boxes of 50 pcs", "盒（每盒50个）", "กล่อง (50 ชิ้น)"])(
+    "are taken apart with a pack size, %s",
+    (unit) => {
+      const list = readRows([["Product", "Qty"], ["Gloves", `10 ${unit}`]]);
+
+      expect(list.lines).toMatchObject([{ quantity: "10", unit }]);
+      expect(checkLines(list.lines)).toEqual([[]]);
+    },
+  );
+
+  it.each([
+    "10 boxes of 50 or 20 boxes", "10 boxes of 50 pcs and 5 packs", "10 boxes (50 pcs or 20 packs)",
+    "10盒（50个或20盒）", "10 กล่อง (50 ชิ้น หรือ 20 กล่อง)",
+  ])("stay together, and marked, when there is a second amount: %s", (cell) => {
+    const headed = readRows([["Product", "Qty", "Unit"], ["Gloves", cell, "box"], ["Caps", "5 boxes", "box"]]);
+    const bare = readRows([["Gloves", cell], ["Caps", "5 boxes"]]);
+
+    // Only its own line, headings or none: the column is still the one that says how many.
+    for (const list of [headed, bare]) {
+      expect(list.lines.map((entry) => entry.quantity)).toEqual([cell, "5"]);
+      expect(checkLines(list.lines)[0]).toContain("unreadable_quantity");
+      expect(checkLines(list.lines)[1]).toEqual([]);
+    }
+  });
+
   it("stay together, and marked, when the word is not one for a unit", () => {
     const list = readRows([["Product", "Qty"], ["Blue gloves", "50 or so"]]);
 
@@ -537,6 +562,16 @@ describe("plain lines", () => {
     ["- 5 boxes of gloves", "gloves", "5", "boxes"],
     ["Gloves size 8, 50 boxes", "Gloves size 8", "50", "boxes"],
     ["Gloves, 2 boxes of 50", "Gloves", "2", "boxes of 50"],
+    ["Gloves, 2 boxes of 50 pcs", "Gloves", "2", "boxes of 50 pcs"],
+    ["Gloves, 2 cartons of 1 000 pcs", "Gloves", "2", "cartons of 1 000 pcs"],
+    ["Gloves, 2 cartons of 10 boxes of 50 pcs", "Gloves", "2", "cartons of 10 boxes of 50 pcs"],
+    ["Gloves, 2 cartons of 10 x 50 pcs", "Gloves", "2", "cartons of 10 x 50 pcs"],
+    ["Gloves, 2 boxes (blue or white, 50 pcs)", "Gloves", "2", "boxes (blue or white, 50 pcs)"],
+    ["Dressing, 10 sets (1 gown + 2 towels)", "Dressing", "10", "sets (1 gown + 2 towels)"],
+    ["手套，10盒（每盒50个，共500个）", "手套", "10", "盒（每盒50个，共500个）"],
+    ["ถุงมือ 10 กล่อง (50 ชิ้น)", "ถุงมือ", "10", "กล่อง (50 ชิ้น)"],
+    ["1.5 boxes of gloves", "gloves", "1.5", "boxes"],
+    ["1,200 boxes of gloves", "gloves", "1,200", "boxes"],
     ["0.5 ml syringe, 20 pcs", "0.5 ml syringe", "20", "pcs"],
     ["50 boxes of nitrile gloves", "nitrile gloves", "50", "boxes"],
     ["1、丁腈手套 M码，50盒", "丁腈手套 M码", "50", "盒"],
@@ -576,6 +611,31 @@ describe("plain lines", () => {
     ["a least", "Gloves, at least 20 boxes"],
     ["one of two, in brackets", "Gloves, 20 boxes (or 30)"],
     ["a point that may be a comma", "Gloves, 1.200 boxes"],
+    ["the same point with the count first", "1.200 boxes of gloves"],
+    ["the same point before a comma", "1.200 boxes, gloves"],
+    ["the same point in Chinese", "手套，1.200盒"],
+    ["the same point in Chinese, count first", "1.200盒 丁腈手套"],
+    ["the same point in full-width figures", "１．２００盒 丁腈手套"],
+    ["the same point in Thai", "ถุงมือ 1.200 กล่อง"],
+    ["the same point in Thai, count first", "๑.๒๐๐ กล่อง ถุงมือ"],
+    ["a count beside another after a pack size", "Gloves, 10 boxes of 50 or 20 boxes"],
+    ["a count beside another in words", "Gloves, 10 boxes of 50 gloves or twenty boxes"],
+    ["a count with two pack sizes", "Gloves, 10 boxes of 50 or 100"],
+    ["a count with two pack sizes, count first", "10 boxes of 50 or 100 gloves"],
+    ["a count and more after a pack size", "Gloves, 10 boxes of 50 and 5 packs"],
+    ["a count and more after a pack size in pieces", "Gloves, 10 boxes of 50 pcs + 20 boxes"],
+    ["a count and other goods after a pack size", "Gloves, 10 boxes of 50 and 8 masks"],
+    ["two counts and nothing between", "Gloves, 10 boxes of 50 20 boxes"],
+    ["two counts and a stroke between", "Gloves, 10 boxes of 50 / 20 boxes"],
+    ["two counts and a dash between", "Gloves, 10 boxes of 50 - 20 boxes"],
+    ["a count beside another in brackets", "Gloves, 10 boxes (50 pcs or 20 packs)"],
+    ["a count beside another in Chinese", "手套，10盒（50个或20盒）"],
+    ["a count beside another in Chinese words", "手套，10盒（50个或二十盒）"],
+    ["a count beside another outside Chinese brackets", "手套，10盒（每盒50个）或20盒"],
+    ["a count and more in Chinese brackets", "手套，10盒（50个和20包）"],
+    ["a count beside another in Thai", "ถุงมือ 10 กล่อง (50 ชิ้น หรือ 20 กล่อง)"],
+    ["a count and more in Thai", "ถุงมือ 10 กล่อง (50 ชิ้น และ 20 ห่อ)"],
+    ["a count beside another after a mixed pack size", "手套，10 boxes of 50或20盒"],
     ["a minus for a bullet", "-5 boxes of gloves"],
     ["a minus for a dash", "Gloves, −5 boxes"],
     ["a minus and a space", "Gloves, - 5 boxes"],
@@ -607,6 +667,78 @@ describe("plain lines", () => {
     const result = readGrid(grid);
 
     expect(result.ok && result.lines.map((entry) => entry.productName)).toEqual(["Gloves", "Caps"]);
+  });
+});
+
+/** One amount to order, or two: what stands behind the first unit, in a line and in a cell. */
+describe("what follows the unit of an amount", () => {
+  const goods = "Gloves";
+  const inLine = (amount: string) => read(`${goods}, ${amount}`);
+  const inCell = (amount: string) => readRows([["Product", "Qty"], [goods, amount]]);
+
+  it.each([
+    // What is in a pack, or how many go in another one.
+    "10 boxes of 50 pcs or equivalent", "10 boxes of 50 or more", "10 boxes of 50-60 pcs",
+    "10 boxes of 50 pcs size 7 or 8", "10 boxes of 12 2-0 or 3-0 sutures",
+    "10 boxes (50 pcs / 5 packs)", "5 cartons (500 pcs / 10 boxes)", "10 boxes (50 pcs/1 box)",
+    "100 boxes (10 boxes/carton)", "100 boxes (1 carton = 10 boxes)", "100 boxes (10 boxes per week)",
+    "10盒（每盒50个或同等品）", "10盒（每盒50个，共500个）", "10盒（1盒50个）", "10箱（50个*20盒）",
+    "100盒（50个/盒，20盒/箱）", "100盒（20盒一箱）", "100个（包装：50个）",
+    "10 กล่อง (50 ชิ้น หรือเทียบเท่า)", "100 กล่อง (ลังละ 20 กล่อง)", "100 กล่อง (1 ลัง 20 กล่อง)",
+    // Which one, and not how many.
+    "10 boxes (size 7 or 8)", "10 boxes (sizes 7, 8 or 9)", "10 boxes (7.5 or 8)",
+    "10 boxes (REF 1204 or 1205)", "10 boxes (14 or 16 Fr)", "10 boxes (5 ml / 100 pcs)",
+    "10盒（尺码7或8）", "10盒（7号或8号）", "10 กล่อง (เบอร์ 7 หรือ 8)",
+    // What a set holds.
+    "10 sets (1 gown + 2 pairs of gloves)", "10 sets (1 syringe + 2 vials)",
+    "10 sets of 1 gown + 2 towels", "10套（1支注射器+2瓶）", "10 ชุด (1 ชิ้น + 2 คู่)",
+    // The same order over again.
+    "100 boxes (M 60 boxes, L 40 boxes)", "10盒（S码3盒、M码4盒、L码3盒）",
+    "1000 pcs (20 boxes x 50 pcs)", "100 pcs (60 + 40 pcs)", "10件（50个）",
+  ])("is part of the unit when it names no second amount: %s", (amount) => {
+    const [, quantity, unit] = /^(\d+)\s*(.+)$/.exec(amount)!;
+
+    for (const list of [inLine(amount), inCell(amount)]) {
+      expect(fieldsOf(list)).toEqual([line({ productName: goods, quantity, unit })]);
+      expect(checkLines(list.lines)).toEqual([[]]);
+    }
+  });
+
+  it.each([
+    "10 boxes (50 pcs / 20 boxes)", "10 boxes（50 pcs/20 boxes）", "10 boxes (50 pcs / 20 bx)",
+    "10 boxes (50 pcs / 20 packs)", "10 boxes (50 pcs, 20 boxes)", "10 boxes (50 pcs x 20 boxes)",
+    "10 boxes (50 pcs or 20 small packs)", "10 boxes (50 pcs/box or 20 boxes)", "10 boxes (20 boxes)",
+    "10 boxes of 50 gloves and 20 packs", "10 boxes of 50 or 2 cartons", "10 boxes of 50 - 20 boxes",
+    "10 sets (1 gown / 20 sets)", "10 bags (25 kg / 20 bags)",
+    "10盒（50个/20盒）", "10盒（50个，20盒）", "10盒（50个20盒）", "10盒（每盒50个/20盒）",
+    "10盒（50个或者二十盒）", "10盒（50个/20 boxes）",
+    "10 กล่อง (50 ชิ้น / 20 กล่อง)", "10 กล่อง (50 ชิ้น และ 20 กล่อง)",
+    "10 กล่อง (กล่องละ 50 ชิ้น หรือ 20 กล่อง)", "10 กล่อง (50 ชิ้น หรือ ยี่สิบ กล่อง)",
+  ])("marks the line when it names a second amount: %s", (amount) => {
+    expect(fieldsOf(inLine(amount))).toEqual([line({ productName: `${goods}, ${amount}` })]);
+    expect(fieldsOf(inCell(amount))).toEqual([line({ productName: goods, quantity: amount })]);
+    expect(checkLines(inCell(amount).lines)[0]).toContain("unreadable_quantity");
+  });
+
+  it.each([
+    "Gloves x10 boxes of 50 gloves and 20 packs", "Gloves × 10 boxes of 50 gloves 20 packs",
+    "手套 x10盒（50个/20盒）", "ถุงมือ x 10 กล่อง (50 ชิ้น / 20 กล่อง)",
+    "10 boxes or 20 of gloves", "10 boxes (or 20) of gloves", "10 boxes or twenty boxes of gloves",
+    "10 boxes of 50 gloves and 20 masks",
+  ])("never takes the second amount in place of the first: %s", (written) => {
+    expect(fieldsOf(read(written))).toEqual([line({ productName: written })]);
+  });
+
+  it.each([
+    ["10 boxes of gloves (size 7 or 8)", "gloves (size 7 or 8)"],
+    ["10 boxes of gloves, blue or white", "gloves, blue or white"],
+    ["10 boxes 3 or 4 ply masks", null],
+  ])("still reads a count that comes first: %s", (written, productName) => {
+    expect(fieldsOf(read(written))).toEqual([
+      productName === null
+        ? line({ productName: written })
+        : line({ productName, quantity: "10", unit: "boxes" }),
+    ]);
   });
 });
 

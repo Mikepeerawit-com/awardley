@@ -1,10 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
-import { UserMinus, UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { setMembershipDisabledAction, type MembershipState } from "@/app/actions/admin";
+import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 
 const initialState: MembershipState = {};
@@ -44,19 +44,14 @@ export function MembershipControls({
 
   return (
     <form action={formAction} className="flex flex-wrap items-center gap-2">
+      <ShownOrgField />
       <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="intent" value={readmitting ? "readmit" : "disable"} />
       <Button
         type="submit"
-        variant="outline"
+        variant="ghost"
         disabled={isPending}
-        className="h-11"
       >
-        {readmitting ? (
-          <UserPlus className="size-4" aria-hidden />
-        ) : (
-          <UserMinus className="size-4" aria-hidden />
-        )}
         {readmitting
           ? isPending
             ? t("restoring")

@@ -4,7 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Locale } from "@/i18n/config";
 
 import {
-  escapeRegex,
+  goBack,
+  itemRow,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
@@ -24,7 +25,7 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  *   while a line still has no unit, or refusing valid dates/quantities.
  * - The Tender detail screen failing to display both saved Items after redirect.
  * - `listWorklist` or the default `Mine` view failing to include a newly created Tender
- *   under the `Not started` group with the two-Item count.
+ *   under the group that needs the reader, with none of its two Items priced.
  *
  * Accessibility / role-locator note (not changed in the app):
  * - Navigation controls wrapped in `<Button nativeButton={false} render={<Link />} />`
@@ -46,7 +47,7 @@ const fixturesByLocale: Record<
     twoItemsFound: string;
     oneLineNeedsALook: string;
     quantified: [string, string];
-    twoItemsText: string;
+    nonePriced: string;
   }
 > = {
   en: {
@@ -59,8 +60,8 @@ const fixturesByLocale: Record<
     typedList: "Nitrile examination gloves, 500\nThree-ply surgical masks, 2000 piece",
     twoItemsFound: "2 items found",
     oneLineNeedsALook: "1 line needs a look",
-    quantified: ["500 × box of 50", "2,000 × piece"],
-    twoItemsText: "2 items",
+    quantified: ["500 box of 50", "2,000 piece"],
+    nonePriced: "0 of 2",
   },
   "zh-Hans": {
     orgName: "隼翼医疗贸易",
@@ -72,8 +73,8 @@ const fixturesByLocale: Record<
     typedList: "丁腈检查手套，500\n三层医用外科口罩，2000 个",
     twoItemsFound: "找到 2 个产品项",
     oneLineNeedsALook: "1 行需要检查",
-    quantified: ["500 × 50 支/盒", "2,000 × 个"],
-    twoItemsText: "2 个产品项",
+    quantified: ["500 50 支/盒", "2,000 个"],
+    nonePriced: "0 / 2",
   },
 };
 
@@ -115,7 +116,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
           locale,
         });
 
-        await page.getByRole("button", { name: t.tenders.record }).click();
+        await page.getByRole("link", { name: t.tenders.record }).click();
         await waitVisible(
           page.getByRole("heading", { level: 1, name: t.tenders.record }),
         );
@@ -158,30 +159,34 @@ describe.each<Locale>(["en", "zh-Hans"])(
 
         // Redirected to the new Tender's detail screen showing both recorded Items.
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
-        await waitVisible(page.getByText(data.item1.product).first());
-        await waitVisible(page.getByText(data.item2.product).first());
-        await waitVisible(page.getByText(data.quantified[0], { exact: true }));
-        await waitVisible(page.getByText(data.quantified[1], { exact: true }));
+        for (const [index, { product }] of [data.item1, data.item2].entries()) {
+          await waitVisible(itemRow(page, product));
+          expect(await itemRow(page, product).innerText()).toContain(data.quantified[index]);
+        }
 
-        // Return to the worklist and find the recorded Tender under Not started.
-        await page.getByRole("button", { name: t.nav.back }).click();
+        // Return to the worklist and find the recorded Tender under what needs this reader.
+        await goBack(page, t);
         await waitVisible(
           page.getByRole("heading", { level: 1, name: t.tenders.title }),
         );
         await waitVisible(
-          page.getByRole("heading", { level: 2, name: t.tenders.group.new.title }),
+          page.getByRole("heading", { level: 2, name: t.tenders.group.needs_you.title }),
         );
 
-        const row = page.getByRole("link", {
-          name: new RegExp(escapeRegex(data.clientName)),
-        });
+        const listed = t.tenders.rowName
+          .replace("{client}", data.clientName)
+          .replace("{title}", data.title)
+          .replace("{reference}", "");
+        const row = page
+          .getByRole("listitem")
+          .filter({ has: page.getByRole("link", { name: listed }) });
 
         await waitVisible(row);
 
         const rowText = (await row.textContent()) ?? "";
 
         expect(rowText).toContain(data.title);
-        expect(rowText).toContain(data.twoItemsText);
+        expect(rowText).toContain(data.nonePriced);
       });
     });
   },

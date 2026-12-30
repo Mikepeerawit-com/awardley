@@ -1,5 +1,7 @@
 # The Tender detail has parts, and what is looked up folds away
 
+> **28 December 2026.** The parts, the folds and the jump bar are replaced by [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md): a head, one next step, Details and the Items, one open at a time. Standing: what is looked up is out of the way of the work, and nothing was removed.
+
 > **Amends [ADR-0022](0022-one-region-one-left-edge.md) with nothing, and settles what it
 > left open.** That decision gave every screen one region and one left edge and made the
 > *measure* the only per-screen width. It says nothing about what a screen is divided into

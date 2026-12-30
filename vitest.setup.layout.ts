@@ -54,9 +54,9 @@ vi.mock("@/app/actions/admin", () => ({
 // actions there end at Stripe rather than at a row of ours, which is a boundary of a
 // different kind from everything in `admin` (#180).
 vi.mock("@/app/actions/billing", () => ({
-  startTrialAction: async () => ({}),
+  beginTrialAction: async () => ({}),
   startCheckoutAction: async () => ({}),
-  openPortalAction: async () => ({}),
+  manageBillingAction: async () => ({}),
 }));
 vi.mock("@/app/actions/locale", () => ({ switchLocale: async () => ({}) }));
 // Reached by the app bar's menu, on every screen in the record. The switcher it belongs
@@ -73,9 +73,11 @@ vi.mock("@/app/actions/tenders", () => ({
   removeTenderItemAction: async () => ({}),
   addAssigneeAction: async () => ({}),
   removeAssigneeAction: async () => ({}),
+  recordSubmissionAction: async () => ({}),
+  clearSubmissionAction: async () => ({}),
+  setItemOutcomeAction: async () => ({}),
 }));
-// The Owner's edit screen alone: nothing else in the record uploads a picture against a
-// Tender or places one on an Item.
+// The Owner's edit screen, and the Details of a client request.
 vi.mock("@/app/actions/reference-images", () => ({
   signReferenceImageUploadsAction: async () => ({}),
   recordReferenceImagesAction: async () => ({}),

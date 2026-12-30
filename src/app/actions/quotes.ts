@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 
 import {
   refusedQuote,
@@ -63,19 +62,16 @@ export async function createQuoteAction(
 }
 
 /**
- * A correction to a Quote already written, ending back on the Item's sourcing screen.
+ * A correction to a Quote already written.
  *
- * A redirect rather than an id, which is the opposite of what the create action does and
- * for the opposite reason: this form is a page of its own, opened from a Quote's row, so
- * the thing to do after a correction lands is to put somebody back where they pressed
- * Edit. Nothing is uploaded against the result, so there is no id for a caller to need.
+ * It answers like the create action, with the id and not with a redirect: the form is a panel
+ * over whatever page Edit was pressed on, and only the browser knows which page that was.
  */
 export async function updateQuoteAction(
   _previous: QuoteFormState,
   formData: FormData,
 ): Promise<QuoteFormState> {
   const tenderId = text(formData, "tenderId");
-  const tenderItemId = text(formData, "tenderItemId");
   const result = await updateQuote(
     { quoteId: text(formData, "quoteId"), ...correctableFields(formData) },
     await cookies(),
@@ -86,7 +82,7 @@ export async function updateQuoteAction(
   revalidatePath(`/tenders/${tenderId}`, "layout");
   revalidatePath("/tenders");
 
-  redirect(`/tenders/${tenderId}/items/${tenderItemId}/quote`);
+  return savedQuote(text(formData, "quoteId"));
 }
 
 /**
@@ -114,7 +110,7 @@ export async function deleteQuoteAction(
 }
 
 /**
- * The Owner's judgement that a Quote is unsuitable, from the working sheet's card.
+ * The Owner's judgement that a Quote is unsuitable, from the menu of its price.
  *
  * The Quote boundary rather than the sheet's, because this is a write on a `quotes` row and
  * everything under `@/lib/quotes` is reached from here — which is also what lets the card
@@ -149,7 +145,7 @@ export async function ruleOutQuoteAction(
 }
 
 /**
- * The stub pressed: the Quote rejoins the ranking and the sheet gets longer again.
+ * "Reopen" pressed: the Quote rejoins the ranking.
  *
  * Nothing to confirm and nothing to carry — `clearRuledOut` argues why, and why the Item
  * does not get its selection back on the way through.

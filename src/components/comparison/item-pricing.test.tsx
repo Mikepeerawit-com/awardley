@@ -56,8 +56,8 @@ function renderRow(item: SheetItem) {
   );
 }
 
-const landedCostField = () => screen.getByLabelText(/cost to us \/ unit for/i);
-const sellingField = () => screen.getByLabelText(/selling \/ unit for/i);
+const landedCostField = () => screen.getByLabelText(/cost to us, each, for/i);
+const sellingField = () => screen.getByLabelText(/selling price, each, for/i);
 
 describe("pricing inline in the Item's row", () => {
   // The stubs are shared, so what one test saved must not read as another test's write.
@@ -147,6 +147,22 @@ describe("pricing inline in the Item's row", () => {
     renderRow(anItem({ landedCostPerUnit: null }));
 
     expect(screen.getAllByText("—")).toHaveLength(2);
+  });
+
+  it("calls the margin provisional, and not absent, for a selling price with no cost", () => {
+    renderRow(anItem({ landedCostPerUnit: null, sellingPricePerUnit: 100 }));
+
+    expect(screen.getAllByText("Provisional")).toHaveLength(2);
+    expect(screen.queryByText("—")).toBeNull();
+  });
+
+  it("says the profit on one unit with the decimals its two prices have", () => {
+    renderRow(anItem({ quantity: 1000, landedCostPerUnit: 0.004, sellingPricePerUnit: 0.0055 }));
+
+    const [perUnit, onLine] = screen.getAllByText(/THB/, { selector: "dd *" });
+
+    expect(perUnit.textContent).toMatch(/0\.0015$/);
+    expect(onLine.textContent).toMatch(/1\.50$/);
   });
 
   it("follows a landed cost the server has re-prefilled", async () => {

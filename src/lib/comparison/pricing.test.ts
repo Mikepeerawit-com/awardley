@@ -20,6 +20,7 @@ function aStoredItem(overrides: Partial<Parameters<typeof sheetTotals>[0][number
     landedCostPerUnit: 620,
     landedCostConfirmedAt: "2026-08-22T09:00:00Z",
     sellingPricePerUnit: 700,
+    outcome: null,
     ...overrides,
   };
 }
@@ -171,12 +172,65 @@ describe("the totals bar under the Item rows", () => {
     });
   });
 
+  it("calls neither the cost nor the Margin final while a priced Item has no cost", () => {
+    // What an Unconfirmed cost leaves behind when the Quote it followed is ruled out.
+    const gone = { landedCostPerUnit: null, landedCostConfirmedAt: null };
+
+    for (const rows of [[aStoredItem(gone)], [aStoredItem(), aStoredItem(gone)]]) {
+      expect(sheetTotals(rows)).toMatchObject({
+        landedCostProvisional: true,
+        marginProvisional: true,
+      });
+    }
+    // Nothing is waited for where the client is not told a price, or is not offered the Item.
+    for (const over of [
+      { sellingPricePerUnit: null },
+      { outcome: "no_bid" as const },
+      { outcome: "cancelled" as const },
+    ]) {
+      expect(sheetTotals([aStoredItem(), aStoredItem({ ...gone, ...over })])).toMatchObject({
+        landedCostProvisional: false,
+        marginProvisional: false,
+      });
+    }
+  });
+
+  it("takes a Confirmed cost of nothing for what it is", () => {
+    expect(sheetTotals([aStoredItem({ landedCostPerUnit: 0 })])).toMatchObject({
+      landedCostTotal: 0,
+      landedCostProvisional: false,
+      marginTotal: 350_000,
+      marginProvisional: false,
+    });
+  });
+
+  it("has an Item we do not offer, or the client cancelled, in none of its figures", () => {
+    const offered = aStoredItem({ quantity: 1, landedCostPerUnit: 80, sellingPricePerUnit: 100 });
+    const out = {
+      ...aStoredItem({ quantity: 1, landedCostPerUnit: 700, sellingPricePerUnit: 900 }),
+      landedCostConfirmedAt: null,
+    };
+
+    for (const outcome of ["no_bid", "cancelled"] as const) {
+      expect(sheetTotals([offered, { ...out, outcome }])).toEqual(sheetTotals([offered]));
+      expect(sheetTotals([{ ...out, outcome }])).toEqual(sheetTotals([]));
+    }
+    // One already answered is still what the client was offered.
+    for (const outcome of ["won", "lost"] as const) {
+      expect(sheetTotals([offered, { ...out, outcome }])).toMatchObject({
+        itemCount: 2,
+        bidTotal: 1_000,
+      });
+    }
+  });
+
   it("says nothing is priced on a Tender nobody has priced yet", () => {
     expect(sheetTotals([])).toEqual({
       itemCount: 0,
       pricedCount: 0,
       bidTotal: 0,
       landedCostTotal: 0,
+      landedCostProvisional: false,
       marginTotal: 0,
       marginProvisional: false,
     });

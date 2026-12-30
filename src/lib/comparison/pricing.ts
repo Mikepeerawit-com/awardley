@@ -1,4 +1,5 @@
 import { sameUnit } from "@/lib/comparison/ranking";
+import { isOffered, type DecidedItem } from "@/lib/tenders/outcome";
 
 /**
  * The money on the comparison working sheet: what a Margin is, when it is allowed to be
@@ -81,6 +82,17 @@ export function marginOf(item: PricedItem): Margin | null {
 }
 
 /**
+ * Priced to the client with no cost to set against it, which is what an Item is left with when
+ * the Quote behind an Unconfirmed cost goes. There is a Margin, and nobody can say it yet: it
+ * reads as provisional, never as nothing and never as zero.
+ */
+export function isUncosted(
+  item: Pick<PricedItem, "landedCostPerUnit" | "sellingPricePerUnit">,
+): boolean {
+  return item.sellingPricePerUnit !== null && item.landedCostPerUnit === null;
+}
+
+/**
  * What selecting a Quote does to the Landed Cost — or `null` for "leave it alone".
  *
  * The rule is one sentence and the reasoning is the whole of it: **selecting a different
@@ -96,6 +108,12 @@ export function marginOf(item: PricedItem): Margin | null {
  * A Quote priced in a unit the Item is not counted in fills nothing, for the reason
  * `rankQuotes` refuses to rank one: the pack size is a guess at what the supplier meant,
  * and a Landed Cost out by a factor of fifty is worse than an empty field.
+ *
+ * **The database applies it**, as `prefilled_landed_cost`, and a test holds the two to the same
+ * answer on which units are the same: change one, change the other. The exact amount is the
+ * database's alone. It rounds the stored decimal to the four places a cost has, and fills
+ * nothing for a price too long for a cost or a unit of more than 1,000 bytes. This hands the
+ * price on as a JavaScript number and does none of that.
  */
 export function prefillLandedCost(
   item: { unit: string; landedCostConfirmedAt: string | null },
@@ -113,6 +131,7 @@ export function prefillLandedCost(
 
 /** What the totals bar under the Item rows says, and nothing more. */
 export type SheetTotals = {
+  /** The Items offered to the client: the only ones in any figure here. */
   itemCount: number;
   /** How many Items carry a selling price — the coverage the three money figures cover. */
   pricedCount: number;
@@ -122,13 +141,18 @@ export type SheetTotals = {
    */
   bidTotal: number;
   landedCostTotal: number;
+  /** True when an Item with a selling price has no cost, so the cost is not all there. */
+  landedCostProvisional: boolean;
   marginTotal: number;
-  /** True when any Item feeding the margin still has an Unconfirmed Landed Cost. */
+  /** True when any Item with a selling price has an Unconfirmed Landed Cost, or none. */
   marginProvisional: boolean;
 };
 
 /**
  * The whole Tender's money, added up.
+ *
+ * **An Item we do not offer, or the client cancelled, is in none of it** ({@link isOffered}).
+ * It keeps the prices it had, and the client's file leaves it out by the same rule.
  *
  * **Every total is per-unit × quantity.** The per-unit figures are what the rows hold and
  * what people type, so a bar that summed them would read as a plausible total while being
@@ -143,23 +167,25 @@ export type SheetTotals = {
  * The three money figures are three sums, not one subtraction: an Item with a selling
  * price and no landed cost is counted as covered and joins the Bid total, but adds
  * nothing to the cost or the Margin, so the bar only reads as Bid less cost equals Margin
- * once every covered Item carries both figures. Deriving the Margin total by subtraction
+ * once every covered Item carries both figures. Until then both are marked provisional. Deriving the Margin total by subtraction
  * instead would report an unknown cost as no cost at all — the one arithmetic here that
  * flatters us.
  */
-export function sheetTotals(rows: StoredPricing[]): SheetTotals {
-  const items = rows.map(pricedItem);
+export function sheetTotals(rows: (StoredPricing & DecidedItem)[]): SheetTotals {
+  const items = rows.filter(isOffered).map(pricedItem);
   const margins = items.map(marginOf);
+  const uncosted = items.some(isUncosted);
 
   return {
     itemCount: items.length,
     pricedCount: items.filter((item) => item.sellingPricePerUnit !== null).length,
     bidTotal: sum(items.map((item) => onLine(item, item.sellingPricePerUnit))),
     landedCostTotal: sum(items.map((item) => onLine(item, item.landedCostPerUnit))),
+    landedCostProvisional: uncosted,
     marginTotal: sum(margins.map((margin) => margin?.onLine ?? null)),
     // One understated cost understates the whole bar: the total is no more final than the
     // least final figure in it.
-    marginProvisional: margins.some((margin) => margin?.provisional ?? false),
+    marginProvisional: uncosted || margins.some((margin) => margin?.provisional ?? false),
   };
 }
 

@@ -35,8 +35,7 @@ import { Measure } from "@/components/ui/screen-body";
  * a product name with no space in it would otherwise hold this column wider than the
  * phone and push the page sideways — the failure #56 was raised for. `min-w-0` lets the
  * column shrink and `break-words` gives the word somewhere to break, which is the same
- * structural hold `working-sheet.tsx` puts on its own cells rather than trusting the
- * arithmetic of the columns.
+ * structural hold the rows of a client request put on their own cells.
  */
 export function ScreenHeader({
   eyebrow,

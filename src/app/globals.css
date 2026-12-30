@@ -44,31 +44,23 @@
 }
 
 /**
- * The visual system ADR-0019 records.
+ * **The visual system: one ink, one accent, one colour for late** (ADR-0045).
  *
- * Four hues and what each one is allowed to say. **Signal** — something is expected of
- * you: primary actions, the Selected Quote, rank 1, the outstanding-for-you band.
- * **Alarm** — time, and only time: a missed submission, a passed deadline, an unsourced
- * Item after the internal date. **It still never touches a money figure**, and the money
- * hues below are its own tokens rather than an alias of it, so that urgency and good news
- * cannot be repainted by one edit. **Flag** — a property of a Quote or a figure rather
- * than a state: an Alternative, a provisional Landed Cost. **Ink** — everything else,
- * over a warm paper ground.
+ * The owner chose these values from drawings, and this file is the only place they are
+ * written. Everything a screen says is ink on a plain ground, in three strengths, and lines
+ * hold things apart instead of boxes. Two hues are left and each says one thing:
  *
- * And two hues that carry direction on a *change* figure — a Margin, and nothing that is
- * merely an amount of money. They are named by hue rather than by meaning because which
- * meaning each one carries is decided by the language the screen is rendered in: red is a
- * gain in `zh-Hans` and a loss in `en` (ADR-0023). Every other token in this file says
- * what it means and leaves its value free; these two are the inverse, and deliberately.
+ * - **signal** (`--brand` for a filled button, `--signal` for a link, a ring and focus):
+ *   something you can act on, or where you are.
+ * - **alarm** (`--late`): time that has run out, and what could not be saved.
  *
- * The values were repainted whole in #130 and every one of them is free to move again.
- * What is *not* free to move is the list above: a hue may change, and what it is allowed
- * to say may not.
+ * **Flag** is still named, because a property of a Quote is still a thing a screen says; it
+ * is said in words and ink now rather than in amber. The two **money** hues carry direction
+ * on a *change* figure and nothing else, and which one means a gain is the reader's
+ * language's to decide (ADR-0023).
  *
- * The shadcn token *names* survive and only their values move, so nothing that already
- * consumes them breaks. The meaning-carrying hues are additionally exposed under their
- * own names, because `--primary` does not say *signal* and a screen reaching for a hue
- * should have to name what it means by it.
+ * The shadcn token names survive and only their values move, so nothing that already
+ * consumes them breaks.
  */
 
 @theme inline {
@@ -76,30 +68,26 @@
   --color-foreground: var(--foreground);
 
   /*
-   * Fira for Latin and numerals, and the CJK stack declared rather than inherited.
-   * No CJK webfont is fetched: a Han face cannot be subset, so it is megabytes over a
-   * phone network inside the WeCom webview — on the exact path a reminder link takes.
-   * The device draws it, which is why the stack is named in full rather than left to
-   * `sans-serif`.
+   * Inter for Latin and numerals, and the CJK stack declared rather than inherited. No CJK
+   * webfont is fetched: a Han face cannot be subset, so it is megabytes over a phone
+   * network inside the WeCom webview, on the exact path a reminder link takes. The device
+   * draws it, which is why the stack is named in full rather than left to `sans-serif`.
    *
-   * The `var()` fallbacks are load-bearing, not belt-and-braces. `next/font` defines
-   * `--font-fira-*` on the `html` element, and anything rendering these styles *without*
-   * it — a browser layout test, which is how this app's 390px guard works — would
-   * otherwise hit an undefined variable, invalidate the whole declaration at
-   * computed-value time and fall all the way back to the default serif. Naming the family
-   * in the fallback keeps the rest of the stack, and the CJK half of it in particular,
-   * reachable either way. `type.layout.test.tsx` is that condition, asserted.
+   * The `var()` fallback is load-bearing. `next/font` defines `--font-inter` on the `html`
+   * element, and anything rendering these styles *without* it (a browser layout test) would
+   * otherwise hit an undefined variable, invalidate the whole declaration and fall back to
+   * the default serif. `type.layout.test.tsx` is that condition, asserted.
+   *
+   * **`--font-mono` is the same face.** Figures line up by `tabular-nums` on `.money`, not
+   * by a second typeface.
    */
   --font-sans:
-    var(--font-fira-sans, "Fira Sans"), "PingFang SC", "Hiragino Sans GB",
+    var(--font-inter, "Inter"), "PingFang SC", "Hiragino Sans GB",
     "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-mono:
-    var(--font-fira-code, "Fira Code"), "SF Mono", ui-monospace, "PingFang SC",
-    "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans SC", "Microsoft YaHei",
-    monospace;
+  --font-mono: var(--font-sans);
   --font-heading: var(--font-sans);
 
-  /* The three hues, each with the ink and the wash it needs to be legible on the ground. */
+  /* Each hue with the ink and the wash it needs to be legible on the ground. */
   --color-signal: var(--signal);
   --color-signal-ink: var(--signal-ink);
   --color-signal-wash: var(--signal-wash);
@@ -125,6 +113,21 @@
   --color-hairline: var(--border);
   --color-hairline-soft: var(--hairline-soft);
   --color-surface: var(--card);
+  --color-scrim: var(--scrim);
+
+  /* A button that is not the main one, the thing chosen in a set, and what is under a pointer. */
+  --color-key: var(--key);
+  --color-key-line: var(--key-line);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-band: var(--band);
+  --color-field: var(--field);
+  --color-icon: var(--icon);
+
+  /* The ring at the head of a row: what is left, a request at rest, and one that is over. */
+  --color-ring-track: var(--ring-track);
+  --color-ring-rest: var(--ring-rest);
+  --color-ring-done: var(--ring-done);
 
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -151,6 +154,7 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--brand-hover);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -164,39 +168,18 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 
   /*
-   * **The form vocabulary: a corner says what kind of thing it is** (ADR-0028).
-   *
-   * The scale above has existed since the app was scaffolded and nothing ever assigned a
-   * meaning to a step of it, so 68 of the 84 rounded corners in the app were `rounded-lg`
-   * — a submit button, a text field, a filter chip, a banner and a Tender row all drawn
-   * as the same 10px rectangle behind the same hairline. On a screen whose only remaining
-   * hierarchy is colour, that reads as a wireframe of the app rather than the app.
-   *
-   * Three steps, named for what wears them rather than for how big they are, so that the
-   * rule is legible at the call site and a fourth reading has to be argued for:
-   *
-   * - **`rounded-full`** — you pick it out of a set. A filter chip, a rank pill, a count.
-   * - **`rounded-control`** — you operate it. A button, an input, a select, a textarea.
-   * - **`rounded-surface`** — it contains other things. A card, a banner, a fold, a panel.
-   *
-   * They are aliases of `md` and `xl` rather than new values: the visual system did not
-   * need more numbers, it needed the numbers to mean something.
+   * **A corner says what kind of thing it is** (ADR-0028), in the drawings' sizes: a thing
+   * you operate is `rounded-control`, a thing that contains others is `rounded-surface`, and
+   * `rounded-full` is for something round, never for a button.
    */
-  --radius-control: calc(var(--radius) * 0.8);
-  --radius-surface: calc(var(--radius) * 1.4);
+  --radius-control: var(--control-radius);
+  --radius-surface: var(--radius);
 
   /*
-   * **What a container is separated from its ground by, now that it is not a hairline.**
-   *
-   * A card is `--card` on `--background`, and in the light theme those are two percent
-   * apart — near enough that the hairline was doing the whole job of saying where the card
-   * ended, which is why every container in the app had one. Two percent plus a shadow is
-   * a surface; two percent plus a hairline is a box drawn on paper.
-   *
-   * Deliberately weak. This is the shadow of a sheet lying on a desk, not of a dialog
-   * floating over one — `--shadow-raised` is that, and there is at most one raised thing
-   * on a screen.
+   * **A container is a hairline, a button has a hair of shadow, and only what floats has a
+   * real one.** `surface` is drawn as a ring rather than a border so that it costs no width.
    */
+  --shadow-key: var(--key-shadow);
   --shadow-surface: var(--surface-shadow);
   --shadow-raised: var(--raised-shadow);
 }
@@ -218,34 +201,28 @@
  *
  * | step               | separates                                              | px |
  * | ------------------ | ------------------------------------------------------ | -- |
- * | `label`    | a label from the field it names — inside one control           |  8 |
- * | `field`    | one field from the next, and a heading from what it names      | 14 |
+ * | `label`    | a label from the field it names — inside one control           |  6 |
+ * | `field`    | one field from the next, and a heading from what it names      | 15 |
  * | `group`    | one group from the next, inside one part of a screen           | 24 |
  * | `landmark` | one landmark from the next, and the last one from the page's end | 40 |
  *
  * **A landmark is not a taste, it is what the accessibility tree already says it is.** The
- * region's own children are the screen's `header`, the jump `nav`, and every `Section` —
- * each a named landmark a screen reader lists and `TenderSections` links to (ADR-0026). A
+ * region's own children are the screen's `header` and every `Section` —
+ * each a named landmark a screen reader lists (ADR-0026). A
  * group is a thing *inside* one: a card, a `<fieldset>`, a run of rows. So the four steps
  * are the four levels of nesting a screen really has, one distance per level, and nothing
  * has to remember which of two numbers the middle of a screen wanted.
  *
- * **They are steps the numeric scale already had** — 8, 14, 24 and 40 are `2`, `3.5`, `6`
- * and `10` — which is ADR-0028's line about the radius scale, true of a third scale now:
- * *the visual system did not need more numbers, it needed the numbers to mean something.*
- * What has changed is which of them get used. The old rhythm sat inside 8–16 and used three
- * steps of it; this one spends the whole range and every rung is 1.7× the one below, which
- * is the ratio at which a reader can see that two distances are different distances.
+ * **Every rung is at least 1.6x the one below**, which is the ratio at which a reader can see
+ * that two distances are different distances. On a computer the label step closes to 4px
+ * (ADR-0045), which only widens the first of those ratios.
  *
- * **One scale, and not two.** #153 split the type scale per script because Han fills its em
+ * **One scale, and not two.** The type scale is split per script because Han fills its em
  * box and every tier that carries a sentence has to open its leading up in `zh-Hans`. A gap
- * has no glyphs in it: what the script changes is the rhythm *inside* the blocks, and that
- * is already answered where it lives. The margin is arithmetic and
- * `spacing.layout.test.tsx` holds it — the most `zh-Hans` moves a line of type by is
- * smaller than the closest two of these steps are apart, so a gap that separates in Fira
- * Sans separates in PingFang. Four more numbers would be four more things to keep in step
- * for a difference nobody could see. The day the type scale closes that margin, that suite
- * goes red and this becomes two scales.
+ * has no glyphs in it. The margin is arithmetic and `spacing.layout.test.tsx` holds it: the
+ * most `zh-Hans` moves a line of type by is smaller than the closest two of these steps are
+ * apart. The day the type scale closes that margin, that suite goes red and this becomes two
+ * scales.
  *
  * **The scale starts at `label` and nothing below it is a grouping distance.** The 4px and
  * 6px gaps in the app hold an icon beside its word or a chip beside a count — they are
@@ -253,149 +230,147 @@
  * fifth step to choose from.
  */
 @theme {
-  --spacing-label: 8px;
-  --spacing-field: 14px;
+  --spacing-label: 6px;
+  --spacing-field: 15px;
   --spacing-group: 24px;
   --spacing-landmark: 40px;
+  /* The side menu's width, and the height of a page's own top line. */
+  --spacing-side: 216px;
+  --spacing-top: 52px;
 }
 
 :root {
-  /*
-   * A warm paper ground with a blue-black ink over it, and the sheets a shade lighter
-   * than the desk they lie on.
-   *
-   * The ground was a cool near-white until the repaint, and the reason it moved is the
-   * hue below it: signal is blue now, and blue over a cool near-white is the ground every
-   * dashboard has. Warm paper under blue ink is a working sheet, which is what this app
-   * is, and it is the half of the repaint a reader notices before any control.
-   */
-  --background: oklch(0.975 0.007 90);
-  --foreground: oklch(0.225 0.015 265);
-  /*
-   * The faintest tier of ink, and the darkest it has ever been: at its old value it drew
-   * 10.5px field labels and reference codes at 3.1:1, which is under the floor for text
-   * that size and was the worst legibility fault in the old palette. It is now the
-   * lightest ink that clears 4.5:1 on **every** surface it is drawn on.
-   *
-   * There are three, and the third is why this moved again in #135. The paper and a
-   * sheet were the two anybody had counted; the working sheet's header and its totals bar
-   * are drawn on a `muted/40` wash, which is darker than either, and the field labels on
-   * that bar measured 4.48:1 — under the floor, on the one screen no shared guard could
-   * see. The sheet is in `@/test/screens` now, so the surface is measured rather than
-   * remembered.
-   */
-  --ink-faint: oklch(0.535 0.018 265);
-  --hairline-soft: oklch(0.935 0.008 90);
+  /* The ground is what the side menu and the phone's tabs lie on; everything else is panel. */
+  --ground: #f5f5f6;
+  --panel: #fff;
+  --band: #f9f9fa;
+  --hover: rgba(18, 19, 24, 0.035);
+  --selected: rgba(18, 19, 24, 0.06);
+  --field: rgba(18, 19, 24, 0.04);
+  --line: rgba(18, 19, 24, 0.085);
+  --hairline-soft: rgba(18, 19, 24, 0.055);
 
-  /*
-   * Signal was teal and is blue, decided against the money hues that arrive next: a gain
-   * drawn in green beside a rank-1 chip drawn in teal is two greens on one screen meaning
-   * two different things. Blue is unambiguous against both green and red, and it keeps
-   * signal reading as *act on this* rather than as *good news*.
-   */
-  --signal: oklch(0.5 0.17 259);
-  --signal-ink: oklch(0.44 0.17 262);
-  --signal-wash: oklch(0.5 0.17 259 / 0.1);
-  --signal-edge: oklch(0.5 0.17 259 / 0.3);
-  --alarm: oklch(0.52 0.2 27);
-  --alarm-ink: oklch(0.46 0.165 27);
-  --alarm-wash: oklch(0.52 0.2 27 / 0.09);
-  --alarm-edge: oklch(0.52 0.2 27 / 0.32);
-  --flag: oklch(0.7 0.15 70);
-  --flag-ink: oklch(0.48 0.1 65);
-  --flag-wash: oklch(0.7 0.15 70 / 0.16);
-  --flag-edge: oklch(0.7 0.15 70 / 0.34);
+  /* Three inks. The faintest still clears 4.5:1 on the ground, the band and a wash. */
+  --ink: #1a1b1e;
+  --ink-2: #53555b;
+  --ink-faint: #686a71;
+  --icon: #7c7e86;
+  --ring-track: #cdced3;
+  --ring-rest: #8a8c94;
+  --ring-done: #8e9098;
 
-  /*
-   * The direction pair, at ink weight rather than at the weight of a warning.
-   *
-   * **Money red is deliberately not alarm red**, and the comparison that matters is
-   * against `--alarm-ink` rather than `--alarm`: a passed deadline reaches the reader as
-   * a *sentence* in the ink tone, which is the thing a healthy `zh-Hans` Margin sits a
-   * few centimetres from on the Tender detail. What separates them first is form — a
-   * tabular figure carrying a triangle and a sign, against a line of prose beside a lamp
-   * — and the hue is the second line of defence rather than the first. It is a real one
-   * all the same: alarm ink is the warmer, more orange red at hue 27, money red the
-   * colder crimson at 12. They were within five degrees of each other in the first cut of
-   * this, which is to say they were the same colour.
-   *
-   * Sharing alarm's value outright would have been the cheap way to draw it, and would
-   * have made a future re-hue of alarm silently repaint every gain in the app — the exact
-   * fallback ADR-0023 leaves open if two reds on one screen prove to be one too many.
-   */
+  --brand: #2d5bd7;
+  /* Darker in both themes, so that the white on it gains contrast under a pointer. */
+  --brand-hover: #2650c4;
+  --on-brand: #fff;
+  --late: #b4311c;
+
+  --key: #fff;
+  --key-line: rgba(18, 19, 24, 0.13);
+  --key-shadow: 0 1px 1px rgba(18, 19, 24, 0.045);
+
+  --seg-on: #fff;
+
+  --signal: #2d5bd7;
+  --signal-ink: #2d5bd7;
+  --signal-wash: rgba(45, 91, 215, 0.06);
+  --signal-edge: rgba(45, 91, 215, 0.24);
+  --alarm: var(--late);
+  --alarm-ink: var(--late);
+  --alarm-wash: rgba(180, 49, 28, 0.05);
+  --alarm-edge: rgba(180, 49, 28, 0.24);
+  --flag: var(--icon);
+  --flag-ink: var(--ink-2);
+  --flag-wash: var(--field);
+  --flag-edge: var(--key-line);
   --money-red: oklch(0.44 0.165 12);
   --money-green: oklch(0.45 0.11 152);
 
-  /* Cards and popovers are the sheets: a shade lighter than the paper, not pure white. */
-  --card: oklch(0.995 0.003 90);
-  --card-foreground: var(--foreground);
-  --popover: oklch(0.995 0.003 90);
-  --popover-foreground: var(--foreground);
-
-  /* Primary *is* signal: a primary action is the definition of something expected of you. */
-  --primary: var(--signal);
-  --primary-foreground: oklch(0.985 0.006 259);
-  --secondary: oklch(0.945 0.008 90);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.945 0.008 90);
-  --muted-foreground: oklch(0.47 0.02 265);
-  --accent: oklch(0.945 0.008 90);
-  --accent-foreground: var(--foreground);
+  --background: var(--panel);
+  --foreground: var(--ink);
+  --card: var(--panel);
+  --card-foreground: var(--ink);
+  --popover: #fff;
+  --scrim: rgba(18, 19, 24, 0.32);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: var(--on-brand);
+  /* Solid, because half of it is asked for by name (`bg-muted/60`). */
+  --secondary: #f1f1f2;
+  --secondary-foreground: var(--ink);
+  --muted: #f1f1f2;
+  --muted-foreground: var(--ink-2);
+  --accent: #f1f1f2;
+  --accent-foreground: var(--ink);
+  /* What was refused, and what removes something. Its own name, though the red is late's. */
+  --destructive: #b4311c;
+  --border: var(--line);
   /*
-   * The refusal hue: a write that was rejected, a control that destroys something, a
-   * banner saying the sheet cannot rank this Item. Red, and the same red as alarm today.
-   *
-   * **Deliberately its own token rather than `var(--alarm)`.** ADR-0019 reserves alarm for
-   * *time, and only time*, and none of these is time — so aliasing them would make a
-   * future change to alarm silently repaint every error surface in the app, and would
-   * leave the ADR's rule looking broken in the token file. They are two meanings that
-   * happen to share a value; a reader changing one should have to decide about the other.
+   * **A field's edge is darker than the lines that merely divide things**, and darker than
+   * the drawings have it: the line round a field is how a reader knows it is one, so it is
+   * held to 3:1 (WCAG 1.4.11) as it was before the drawings (ADR-0045).
    */
-  --destructive: oklch(0.52 0.2 27);
-  --border: oklch(0.885 0.012 90);
-  /*
-   * **A field's edge is darker than the rules that merely divide things**, and it is the
-   * one hairline held to a contrast floor: the line round an input is how a reader knows
-   * it is an input, which makes it information rather than decoration (WCAG 1.4.11, 3:1).
-   * `--border` separates what position already separates and is not held to it.
-   */
-  --input: oklch(0.635 0.02 90);
+  --input: #8f9097;
+  --field-ground: #fff;
   --ring: var(--signal);
   --chart-1: var(--signal);
-  --chart-2: var(--flag);
-  --chart-3: oklch(0.47 0.02 265);
-  --chart-4: oklch(0.545 0.018 265);
-  --chart-5: oklch(0.225 0.015 265);
-  --radius: 0.625rem;
-  /*
-   * **Elevation is a light-theme device, and the dark block says so by turning it off.**
-   *
-   * A shadow works by darkening the ground, and on a dark ground there is nothing left to
-   * darken — every dark UI that ships a light UI's shadows ends up with cards that look
-   * smudged rather than raised. Dark separates surfaces by lightness instead, which this
-   * palette already does: `--card` is 0.225 against a 0.185 ground, twice the separation
-   * the light theme has.
-   *
-   * Cast in the ink hue rather than in black, so the shade over warm paper stays the
-   * paper's own colour rather than turning it grey.
-   */
-  --surface-shadow:
-    0 1px 2px -1px oklch(0.225 0.015 265 / 0.07), 0 2px 6px -2px oklch(0.225 0.015 265 / 0.05);
+  --chart-2: var(--icon);
+  --chart-3: var(--ink-2);
+  --chart-4: var(--ink-faint);
+  --chart-5: var(--ink);
+
+  --radius: 8px;
+  --control-radius: 8px;
+  --surface-shadow: 0 0 0 1px var(--line);
   --raised-shadow:
-    0 2px 4px -2px oklch(0.225 0.015 265 / 0.1), 0 6px 16px -6px oklch(0.225 0.015 265 / 0.12);
-  --sidebar: oklch(0.995 0.003 90);
-  --sidebar-foreground: var(--foreground);
-  --sidebar-primary: var(--signal);
-  --sidebar-primary-foreground: oklch(0.985 0.006 259);
-  --sidebar-accent: oklch(0.945 0.008 90);
-  --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: oklch(0.885 0.012 90);
+    0 0 0 1px rgba(18, 19, 24, 0.1), 0 1px 2px rgba(18, 19, 24, 0.05),
+    0 6px 20px rgba(18, 19, 24, 0.1);
+
+  --sidebar: var(--ground);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--on-brand);
+  --sidebar-accent: var(--selected);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--line);
   --sidebar-ring: var(--signal);
+
+  /*
+   * The sizes a phone reads at. A computer's are below: smaller, because it is read from
+   * further away with a pointer, and the difference is stated here once instead of at every
+   * call site.
+   */
+  --text-xs: 13px;
+  --text-xs--line-height: 18px;
+  --text-sm: 15px;
+  --text-sm--line-height: 22px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  /* Inter is one variable file, so a weight is any number; a Han face has 500 and 600. */
+  --font-weight-medium: 510;
+}
+
+:root:lang(zh) {
+  --font-weight-medium: 500;
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --text-xs: 12px;
+    --text-xs--line-height: 16px;
+    --text-sm: 13px;
+    --text-sm--line-height: 20px;
+    --text-base: 13px;
+    --text-base--line-height: 20px;
+    --spacing-label: 4px;
+    --spacing-top: 44px;
+    --control-radius: 6px;
+  }
 }
 
 /*
  * The theme a reader chose, and the one the token file has answered since #130 without
- * anything ever turning it on. #133 is the switch: Preferences offers System, light or
+ * anything ever turning it on. #133 is the switch: Settings offers System, light or
  * dark, the choice is remembered on `users.theme`, and the server writes the class below
  * onto `<html>` from its first byte (ADR-0024).
  *
@@ -424,79 +399,86 @@
 .dark,
 .theme-system {
   @variant dark {
-    --background: oklch(0.185 0.015 265);
-    --foreground: oklch(0.945 0.006 90);
-    --ink-faint: oklch(0.665 0.018 265);
-    --hairline-soft: oklch(0.285 0.014 265);
+    --ground: #0b0b0c;
+    --panel: #111113;
+    --band: #151517;
+    --hover: rgba(255, 255, 255, 0.03);
+    --selected: rgba(255, 255, 255, 0.065);
+    --field: rgba(255, 255, 255, 0.045);
+    --line: rgba(255, 255, 255, 0.075);
+    --hairline-soft: rgba(255, 255, 255, 0.05);
 
-    --signal: oklch(0.7 0.14 259);
-    --signal-ink: oklch(0.8 0.09 259);
-    --signal-wash: oklch(0.7 0.14 259 / 0.16);
-    --signal-edge: oklch(0.7 0.14 259 / 0.4);
-    --alarm: oklch(0.685 0.17 27);
-    --alarm-ink: oklch(0.81 0.1 27);
-    --alarm-wash: oklch(0.685 0.17 27 / 0.16);
-    --alarm-edge: oklch(0.685 0.17 27 / 0.4);
-    --flag: oklch(0.78 0.13 72);
-    --flag-ink: oklch(0.86 0.1 78);
-    --flag-wash: oklch(0.78 0.13 72 / 0.18);
-    --flag-edge: oklch(0.78 0.13 72 / 0.4);
+    --ink: #ededef;
+    --ink-2: #a6a7ad;
+    --ink-faint: #8b8c93;
+    --icon: #72737a;
+    --ring-track: #34353a;
+    --ring-rest: #6c6d75;
+    --ring-done: #6c6d75;
 
-    /* The same pair, lifted off a dark ground — and still well clear of alarm's ink. */
+    --brand: #3f6be3;
+    --brand-hover: #3661d6;
+    --late: #f08571;
+
+    --key: #1b1b1e;
+    --key-line: rgba(255, 255, 255, 0.11);
+    --key-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+
+    --seg-on: #2c2c31;
+
+    --signal: #7c9cf6;
+    --signal-ink: #7c9cf6;
+    --signal-wash: rgba(124, 156, 246, 0.09);
+    --signal-edge: rgba(124, 156, 246, 0.3);
+    --alarm-wash: rgba(240, 133, 113, 0.08);
+    --alarm-edge: rgba(240, 133, 113, 0.3);
     --money-red: oklch(0.72 0.165 12);
     --money-green: oklch(0.775 0.12 155);
 
-    --card: oklch(0.225 0.016 265);
-    --card-foreground: var(--foreground);
-    --popover: oklch(0.225 0.016 265);
-    --popover-foreground: var(--foreground);
-    --primary: var(--signal);
-    --primary-foreground: oklch(0.19 0.05 259);
-    --secondary: oklch(0.275 0.016 265);
-    --secondary-foreground: var(--foreground);
-    --muted: oklch(0.275 0.016 265);
-    --muted-foreground: oklch(0.745 0.016 265);
-    --accent: oklch(0.275 0.016 265);
-    --accent-foreground: var(--foreground);
-    /*
-     * Its own value here too, for the reason the light block gives. It was `var(--alarm)`
-     * in this block alone, which left the token file stating a rule and breaking it four
-     * lines later depending on which theme you read.
-     */
-    --destructive: oklch(0.685 0.17 27);
-    /*
-     * A stated hairline rather than white at 12%, so that the two themes are answered the
-     * same way and a rule does not change weight with the surface it happens to cross.
-     */
-    --border: oklch(0.345 0.014 265);
-    --input: oklch(0.545 0.016 265);
-    --ring: var(--signal);
-    /*
-     * **Off, rather than softened.** A shadow separates by darkening the ground, and a
-     * dark ground has nothing left to darken — the light theme's shadows on this palette
-     * read as a smudge under the card rather than as a card above the desk. Dark
-     * separates surfaces by lightness instead, and this palette already does: `--card` at
-     * 0.225 against a 0.185 ground is twice the separation the light theme has, which is
-     * why the hairline could come off a container in both themes for one reason.
-     *
-     * `none` rather than a re-tuned value, so that a container carrying `shadow-surface`
-     * is one declaration in both themes and there is no second shadow to keep in step.
-     */
-    --surface-shadow: none;
+    --popover: #19191c;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --secondary: #202022;
+    --muted: #202022;
+    --accent: #202022;
+    --destructive: #f08571;
+    --input: #66676e;
+    --field-ground: #131315;
     --raised-shadow:
-      0 2px 4px -2px oklch(0 0 0 / 0.4), 0 8px 20px -8px oklch(0 0 0 / 0.5);
+      0 0 0 1px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.3),
+      0 6px 20px rgba(0, 0, 0, 0.5);
+    /*
+     * Restated, not inherited: an alias declared on the document keeps the light value it
+     * was computed with, and this block may be on an element further in.
+     */
+    --background: var(--panel);
+    --foreground: var(--ink);
+    --card: var(--panel);
+    --card-foreground: var(--ink);
+    --popover-foreground: var(--ink);
+    --primary: var(--brand);
+    --secondary-foreground: var(--ink);
+    --muted-foreground: var(--ink-2);
+    --accent-foreground: var(--ink);
+    --border: var(--line);
+    --alarm: var(--late);
+    --alarm-ink: var(--late);
+    --flag: var(--icon);
+    --flag-ink: var(--ink-2);
+    --flag-wash: var(--field);
+    --flag-edge: var(--key-line);
+    --ring: var(--signal);
+    --surface-shadow: 0 0 0 1px var(--line);
     --chart-1: var(--signal);
-    --chart-2: var(--flag);
-    --chart-3: oklch(0.745 0.016 265);
-    --chart-4: oklch(0.665 0.018 265);
-    --chart-5: oklch(0.945 0.006 90);
-    --sidebar: oklch(0.225 0.016 265);
-    --sidebar-foreground: var(--foreground);
-    --sidebar-primary: var(--signal);
-    --sidebar-primary-foreground: oklch(0.19 0.05 259);
-    --sidebar-accent: oklch(0.275 0.016 265);
-    --sidebar-accent-foreground: var(--foreground);
-    --sidebar-border: oklch(0.345 0.014 265);
+    --chart-2: var(--icon);
+    --chart-3: var(--ink-2);
+    --chart-4: var(--ink-faint);
+    --chart-5: var(--ink);
+    --sidebar: var(--ground);
+    --sidebar-foreground: var(--ink);
+    --sidebar-primary: var(--brand);
+    --sidebar-accent: var(--selected);
+    --sidebar-accent-foreground: var(--ink);
+    --sidebar-border: var(--line);
     --sidebar-ring: var(--signal);
   }
 }
@@ -506,237 +488,568 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground text-sm;
+    letter-spacing: -0.005em;
+  }
+  :lang(zh) {
+    letter-spacing: 0;
   }
   html {
     @apply font-sans;
   }
 
+  /* Every icon in one stroke width, on one 16px grid. */
+  .lucide {
+    stroke-width: 1.5;
+  }
+
   /**
-   * **The focus ring for everything that does not draw its own** (#135).
-   *
-   * The fields and the buttons carry a ring of their own and turn this off with
-   * `outline-none`; a link does not, and until #135 a link's ring was whatever the browser
-   * drew, tinted by an `outline-ring/50` on `*` and never asked whether a reader could see
-   * it. It could not: at half strength the ring measured 2.3:1 on the dark ground and
-   * 2.6:1 on the light one, against the 3:1 that SC 1.4.11 asks of anything carrying
-   * information. It was under the floor in *both* themes, which is why this is stated here
-   * rather than adjusted in the dark block.
-   *
-   * **Solid, not a wash.** Half of signal over a card is a ring you can see if you already
-   * know where it is. Signal is the hue that means *something is expected of you*
-   * (ADR-0019), and a control holding the caret is the clearest case of that in the app —
-   * so it is drawn at the strength that says so, and the offset is what keeps it off the
-   * control's own edge rather than merged into it.
+   * **One focus ring for everything** (#135): solid, in the accent, and clear of the
+   * control's own edge. It has to be seen at 3:1 in both themes, which is why it is never a
+   * wash. A field takes it with no offset, because its edge *is* the field.
    */
   :focus-visible {
     outline: 2px solid var(--ring);
-    outline-offset: 2px;
+    outline-offset: 1px;
   }
 }
 
 @layer components {
   /**
-   * **The type scale, stated once and split per script** (ADR-0019, #153).
+   * **The type scale, stated once and split per script** (ADR-0019, #153), in the sizes the
+   * owner chose (ADR-0045). The tiers are named for the job, so a call site says what a line
+   * *is* and how loud that makes it is decided here:
    *
-   * ADR-0026 gave the app three tiers so a screen could be *navigated* — `text-2xl` over
-   * `text-base` over a 10.5px field label — and that is all they were ever asked to do.
-   * Three tiers is not enough to give a screen a voice: a 24px title over a 16px heading
-   * over 14px body, with every weight in the app between 400 and 600, is one voice at
-   * several volumes, and it leaves nothing loud and nothing quiet.
+   * | tier             | what wears it                          | phone | computer |
+   * | ---------------- | -------------------------------------- | ----- | -------- |
+   * | `.type-display`  | the name of the thing on the screen    | 20px  | 20px     |
+   * | `.type-section`  | a named part of a screen (`Section`)   | 17px  | 14px     |
+   * | `.type-subhead`  | a labelled block inside a part         | 15px  | 13px     |
+   * | *(body)*         | `text-sm`: everything a screen says    | 15px  | 13px     |
+   * | `.type-group`    | the name of a run of rows, or a fold   | 14px  | 13px     |
+   * | `.type-quiet`    | prose that supports the line above it  | 13px  | 13px     |
+   * | `.field-label`   | the name of a field or a figure        | 12.5px | 12px    |
    *
-   * The tiers are named for the job rather than for the size, so a call site says what a
-   * line *is* and how loud that makes it is decided here:
+   * **The display tier alone is semibold**; every other heading is medium. A Han face has
+   * nothing above 600, so `zh-Hans` reads 600 / 500 / 400.
    *
-   * | tier             | what wears it                          | Latin        | CJK          |
-   * | ---------------- | -------------------------------------- | ------------ | ------------ |
-   * | `.type-display`  | the screen's own name — one per screen | 30px / 700   | 27px / 600   |
-   * | `.type-section`  | a named part of a screen (`Section`)   | 17px / 600   | 17px / 500   |
-   * | `.type-subhead`  | a labelled block inside a part         | 14px / 600   | 14px / 500   |
-   * | *(body)*         | `text-sm` — everything a screen says   | 14px / 400   | 14px / 400   |
-   * | `.type-group`    | the name of a run of rows, or a fold   | 13px / 600   | 13px / 500   |
-   * | `.type-quiet`    | prose that supports the line above it  | 13px / 400   | 13px / 400   |
-   * | `.field-label`   | the name of a field or a figure        | 10.5px / 500 | 11.5px / 500 |
+   * **Han needs fewer pixels at the top and more at the bottom**: a Han glyph fills its em
+   * box, so the display tier comes down a pixel, and a label goes up a little because its
+   * strokes have to survive being drawn at all. Tracking is Latin's alone, and every tier
+   * that carries a sentence opens its leading in `zh-Hans`.
    *
-   * **Body is `text-sm` and deliberately not a class of its own.** It is the tier the
-   * others are measured against rather than a decision anybody makes, it is what a
-   * component gets for writing nothing, and naming it would mean editing a hundred and
-   * thirty call sites to say what they already say.
-   *
-   * **Each script's ladder is the top three weights its own face really has, with the
-   * display tier alone at the top.** Fira Sans gives Latin 700 / 600 / 400; PingFang has a
-   * Semibold and nothing above it, so `zh-Hans` reads 600 / 500 / 400 and the 600 is spent
-   * on the display tier and nowhere else. Asking Han for 700 gets either the same face
-   * back or a synthesised bold that smears the strokes on an Android handset. Going the
-   * *other* way, into a Light for the quiet tier, is rejected in the ADR rather than here:
-   * it is a second Latin font file on the WeCom webview's phone network, and a 300 on
-   * PingFang at 13px is a stroke that disappears.
-   *
-   * **Han needs fewer pixels at the top of a scale and more at the bottom**, which is why
-   * the two columns disagree in both directions. A Han glyph fills its em box where a
-   * Latin one spends most of its size above the x-height, so 30px of PingFang is
-   * optically larger and the display tier comes *down* to 27 — which also buys back the
-   * width a 50-character product name needs at 390px. At the other end a stroke has to
-   * survive being drawn at all, which is the 11.5px floor `.field-label` has had since
-   * ADR-0019 and which nothing here goes below in `zh-Hans`.
-   *
-   * **Tracking and leading are the other half of the split.** Negative tracking closes up
-   * Latin caps and only crowds glyphs already sitting on a fixed body, so every CJK rule
-   * takes it to zero. Leading goes the other way: Han is denser per line, so every tier
-   * that carries a sentence opens up in `zh-Hans`.
-   *
-   * `:lang(zh)` matches `lang="zh-Hans"` on the `html` element — CSS language matching is
-   * by prefix — so the switch follows the locale the app is already rendering in with
-   * nothing to pass down. `type.layout.test.tsx` is what holds the shape of this table:
-   * the order, the weight ladders, and that every tier really does read differently in the
-   * two scripts.
-   *
-   * **Components rather than utilities on purpose.** A `@theme` entry would generate a
-   * `text-display` utility carrying a size, a weight and a leading, and it could not carry
-   * the second rule per script — which is the half ADR-0019 says is load-bearing. Being a
-   * component also means a call site can overrule one tier with a Tailwind utility, since
-   * utilities win the cascade, which is the escape hatch `.field-label` has always had.
+   * `:lang(zh)` matches `lang="zh-Hans"` by prefix, so the switch follows the locale the app
+   * renders in. `type.layout.test.tsx` holds the shape of this table.
    */
 
-  /**
-   * The screen's own name, and the tier this scale was opened to add.
-   *
-   * One per screen: `ScreenHeader`'s `<h1>` on the screens that draw a header, and the
-   * product name in `ItemBrief` on the one screen whose name *is* the thing being priced.
-   * A second one on a screen is a screen with two names.
-   */
   .type-display {
-    font-size: 30px;
-    line-height: 1.15;
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+    letter-spacing: -0.017em;
   }
 
   :lang(zh) .type-display {
-    font-size: 27px;
-    line-height: 1.3;
-    font-weight: 600;
+    font-size: 19px;
     letter-spacing: 0;
   }
 
-  /** A named part of a long screen: what `Section` draws, and what the jump bar links to. */
   .type-section {
     font-size: 17px;
-    line-height: 1.35;
-    font-weight: 600;
+    line-height: 24px;
+    font-weight: 510;
     letter-spacing: -0.01em;
   }
 
   :lang(zh) .type-section {
-    line-height: 1.55;
     font-weight: 500;
     letter-spacing: 0;
   }
 
-  /**
-   * A labelled block *inside* a part — Invite, Members, Add a quote, Language, and the two
-   * `<legend>`s that name a group of fields.
-   *
-   * It existed before it was named: twelve places writing `text-sm font-medium` for
-   * themselves, which is one tier of the scale chosen per component and the thing this
-   * block is here to stop. Named, it is also the tier that carries weight alone — it is
-   * body size, and the step above body's 400 is the whole of what makes it a heading.
-   */
   .type-subhead {
-    font-size: 14px;
-    line-height: 1.45;
-    font-weight: 600;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 510;
   }
 
   :lang(zh) .type-subhead {
-    line-height: 1.6;
+    line-height: 24px;
     font-weight: 500;
   }
 
-  /**
-   * The name of a run of rows, or of a fold that contains them — a progress band on the
-   * tender list, *Outstanding for you*, an Item on the edit screen.
-   *
-   * **The one tier smaller than body that is still a heading**, which is why it is named
-   * rather than folded into `.type-subhead`. It labels a run of rows from beside them
-   * rather than from above a block, so it has to stay out of the way of the rows it is
-   * counting; what makes it a heading is the weight step and the position, not the size.
-   * It was `text-[13px] font-semibold` written four times over in three components.
-   */
   .type-group {
-    font-size: 13px;
-    line-height: 1.35;
-    font-weight: 600;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 510;
   }
 
   :lang(zh) .type-group {
-    line-height: 1.55;
+    line-height: 22px;
     font-weight: 500;
   }
 
-  /**
-   * Prose that supports the line above it: the sentence under a screen's name, the hint
-   * under a field, the empty state where a list would be, the line under a group heading.
-   *
-   * It carries its own ink, which is the half that already existed — most of these were
-   * `text-muted-foreground text-sm` — and the size and the leading, which are the half
-   * that did not. It also swallowed a second, smaller supporting-prose tier that had grown
-   * up beside it at `text-xs`: two sizes for one job, chosen per component, with no CJK
-   * reading between them.
-   *
-   * Not `--ink-faint`: that is the field labels' tier and the lightest ink that clears
-   * 4.5:1 anywhere in this app (#135). A sentence is read along rather than glanced at, so
-   * it takes the darker of the two quiet inks. The three call sites that carry a hue of
-   * their own — a hint inside a signal or alarm band — overrule this with a utility, which
-   * is what utilities winning the cascade is for.
-   */
   .type-quiet {
     font-size: 13px;
-    line-height: 1.55;
+    line-height: 20px;
     font-weight: 400;
     color: var(--muted-foreground);
   }
 
   :lang(zh) .type-quiet {
-    line-height: 1.75;
+    line-height: 22px;
   }
 
-  /**
-   * A field label — the bottom of the scale, and the split that was here first.
-   *
-   * Latin is uppercase with 0.055em tracking at 10.5px. Chinese has no case to change and
-   * tracking hurts a script whose glyphs are already on a fixed body, so the CJK reading
-   * is sentence case at 11.5px with no tracking.
-   */
   .field-label {
-    font-size: 10.5px;
-    line-height: 1.45;
-    font-weight: 500;
-    letter-spacing: 0.055em;
-    text-transform: uppercase;
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 400;
     color: var(--ink-faint);
   }
 
   :lang(zh) .field-label {
-    font-size: 11.5px;
-    letter-spacing: 0;
-    text-transform: none;
+    font-size: 13px;
+  }
+
+  @media (min-width: 64rem) {
+    .type-section {
+      font-size: 14px;
+      line-height: 20px;
+    }
+    .type-subhead,
+    .type-group {
+      font-size: 13px;
+      line-height: 20px;
+    }
+    .field-label {
+      font-size: 12px;
+      line-height: 16px;
+    }
+    :lang(zh) .field-label {
+      font-size: 12.5px;
+      line-height: 18px;
+    }
   }
 
   /**
-   * A money figure, where money is the decision — the working sheet and the quote cards.
-   * Tabular so the digits line up and eight competing offers read down the column as a
-   * column of numbers.
-   *
-   * **Uncoloured by itself.** An absolute price is an amount of money, not a movement of
-   * one, and it takes ink like any other figure. A hue arrives only where the figure is a
-   * *change* — where `ChangeFigure` puts one there — so that colour on a number always
-   * means direction and never merely means money. Alarm never touches either.
+   * A money figure, where money is the decision. Tabular, so digits line up down a column
+   * and so do the decimal points. **Uncoloured by itself**: a hue arrives only where the
+   * figure is a *change*, which is `ChangeFigure`'s to put there.
    */
   .money {
-    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+  }
+
+  /**
+   * **The list's columns, stated once for the line that names them and for every row**
+   * (ADR-0045): the ring, the number, the client and what for, then the next step, the items
+   * with a price, the people and the date. Each is as wide as the longest words that go in it
+   * and carries its own air on the right. On a smaller computer the air goes first, then the
+   * people, then the count. A phone has no columns; its row is two lines.
+   */
+  .request-cols {
+    --air: 16px;
+    --w-next: 136px;
+    --w-count: 100px;
+    --w-people: 120px;
+    --w-due: 132px;
+  }
+
+  :lang(zh) .request-cols {
+    --w-next: 104px;
+    --w-count: 104px;
+    --w-people: 88px;
+    --w-due: 180px;
+  }
+
+  .request-cols > .col-count,
+  .request-cols > .col-people {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .request-cols {
+      display: grid;
+      align-items: center;
+      padding-inline: 20px;
+      grid-template-columns:
+        28px 56px fit-content(60%) minmax(0, 1fr)
+        calc(var(--w-next) + var(--air)) var(--w-due);
+    }
+  }
+
+  @media (min-width: 1141px) {
+    .request-cols {
+      grid-template-columns:
+        28px 56px fit-content(60%) minmax(0, 1fr)
+        calc(var(--w-next) + var(--air)) calc(var(--w-count) + var(--air)) var(--w-due);
+    }
+
+    .request-cols > .col-count {
+      display: block;
+    }
+  }
+
+  @media (min-width: 1276px) {
+    .request-cols {
+      grid-template-columns:
+        28px 56px fit-content(60%) minmax(0, 1fr)
+        calc(var(--w-next) + var(--air)) calc(var(--w-count) + var(--air))
+        calc(var(--w-people) + var(--air)) var(--w-due);
+    }
+
+    .request-cols > .col-people {
+      display: block;
+    }
+  }
+
+  @media (min-width: 1351px) {
+    .request-cols {
+      --air: 32px;
+    }
+  }
+
+  @media (min-width: 1421px) {
+    .request-cols {
+      --air: 48px;
+    }
+  }
+
+  /**
+   * **The items of one client request, and the prices under an opened one** (ADR-0045), on
+   * one set of columns: the arrow, the number, the item or the supplier, how many, who, the
+   * price, its supplier, how many prices, the row's own key, and More. So an amount in a row
+   * stands over the amounts under it, and their decimal points in one line.
+   *
+   * `--q`, `--amount` and `--no` are the widest quantity, amount and item number of the page,
+   * which the list states once; the columns grow by them and never cut a number.
+   *
+   * On a smaller computer the supplier's column narrows, then waits with the count of prices
+   * until the item is opened. A phone has no columns: an item is two lines, a price two or
+   * three, and what a wide screen puts in a column is said in the line under the name.
+   */
+  /* My work: the Item, the client request it is in, the day its price is needed, the key. */
+  .work-cols {
+    --air: 16px;
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 10px 16px;
+  }
+
+  @media (min-width: 64rem) {
+    .work-cols {
+      grid-template-columns:
+        minmax(0, 1fr) calc(232px + var(--air)) 132px
+        128px;
+      gap: 0;
+      min-height: 40px;
+      padding: 4px 20px 4px 48px;
+    }
+    .work-cols.h-8 {
+      min-height: 32px;
+    }
+    :lang(zh) .work-cols {
+      grid-template-columns: minmax(0, 1fr) calc(232px + var(--air)) 160px 128px;
+    }
+  }
+
+  @media (min-width: 1351px) {
+    .work-cols {
+      --air: 32px;
+    }
+  }
+
+  .items {
+    --air: 32px;
+    --w-who: 104px;
+    --w-supplier: 232px;
+    --w-found: 64px;
+  }
+  .item-cols,
+  .item-row,
+  .price-row {
+    display: grid;
+    align-items: center;
+  }
+  .item-cols {
+    display: none;
+  }
+  .item-row {
+    grid-template-columns: 16px auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(28px, auto);
+    gap: 4px 8px;
+    min-height: 68px;
+    padding: 8px 16px;
+  }
+  .item-row > .c-arrow {
+    grid-area: 1 / 1;
+    align-self: start;
+    margin-top: 2px;
+  }
+  .item-row > .c-no {
+    grid-area: 1 / 2;
+    align-self: start;
+    min-width: calc(var(--no) * 1ch);
+  }
+  .item-row > .c-name {
+    grid-area: 1 / 3;
+  }
+  .item-row > .c-price {
+    grid-area: 1 / 4;
+    align-self: start;
+  }
+  .item-row > .c-line {
+    grid-area: 2 / 2 / auto / 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    min-width: 0;
+  }
+  .item-row > .c-key {
+    grid-area: 2 / 4;
+  }
+  .item-row[data-open] > .c-key {
+    margin-right: 36px;
+  }
+  /* In the second row, whatever the first one holds: a price for another unit is two lines. */
+  .item-row > .c-more {
+    position: relative;
+    grid-area: 2 / 4;
+    justify-self: end;
+    margin: -8px -12px -8px 0;
+  }
+  .c-line > * + *::before {
+    content: "·";
+    margin-inline: 6px;
+  }
+  .c-line > .c-supplier {
+    display: none;
+  }
+  .item-prices {
+    position: relative;
+    padding-bottom: 8px;
+  }
+  .item-prices::before {
+    content: "";
+    position: absolute;
+    left: 23.5px;
+    top: 0;
+    bottom: 8px;
+    width: 1px;
+    background: var(--line);
+  }
+  .price-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(28px, auto);
+    gap: 2px 8px;
+    padding: 6px 16px 6px 40px;
+  }
+  .price-row > .c-supplier {
+    grid-area: 1 / 1;
+  }
+  .price-row > .c-price {
+    grid-area: 1 / 2 / auto / 4;
+    align-self: start;
+  }
+  .price-row > .c-who {
+    grid-area: 2 / 1;
+  }
+  .price-row > .c-means {
+    grid-area: 3 / 1 / auto / 4;
+  }
+  .price-row > .c-key {
+    grid-area: 2 / 2;
+  }
+  .price-row > .c-more {
+    grid-area: 2 / 3;
+    margin: -8px -12px -8px 0;
+  }
+  .price-row > .c-also {
+    grid-area: 4 / 1 / auto / 4;
+  }
+  .price-row > .c-problem {
+    grid-area: 5 / 1 / auto / 4;
+  }
+  .item-row > .c-problem {
+    position: relative;
+    grid-area: 4 / 2 / auto / 5;
+  }
+  .item-block {
+    padding: 6px 16px 6px 40px;
+  }
+  /* On the narrowest phone a long key has a line of its own: beside the rest it would leave the
+     name above it a few letters a line. */
+  @media (max-width: 379px) {
+    .item-row > .c-key[data-wide] {
+      grid-area: 3 / 2 / auto / 5;
+    }
+    .item-row[data-open] > .c-key[data-wide] {
+      margin-right: 0;
+    }
+  }
+  @media (min-width: 64rem) {
+    .items {
+      --air: 16px;
+      --w-supplier: 16px;
+      --w-found: 0px;
+    }
+    .item-cols,
+    .item-row,
+    .price-row {
+      display: grid;
+      grid-template-columns:
+        28px 28px minmax(0, 1fr)
+        calc(var(--q) + 48px + var(--air)) calc(var(--w-who) + var(--air))
+        max(96px, calc(var(--amount) + 34px)) var(--w-supplier) var(--w-found)
+        104px 32px;
+      grid-template-rows: none;
+      gap: 0;
+      padding: 0 12px 0 20px;
+    }
+    .item-row {
+      min-height: 40px;
+    }
+    .item-row > *,
+    .item-row > .c-line > *,
+    .price-row > * {
+      grid-row: 1;
+    }
+    .item-row > .c-arrow {
+      grid-area: 1 / 1;
+      align-self: center;
+      margin-top: 0;
+    }
+    .item-row > .c-no {
+      grid-area: 1 / 2;
+      align-self: center;
+      min-width: 0;
+    }
+    .item-row > .c-name,
+    .price-row > .c-supplier {
+      grid-area: 1 / 3;
+    }
+    .item-row > .c-price,
+    .price-row > .c-price {
+      grid-area: 1 / 6;
+      align-self: center;
+    }
+    .item-row > .c-price[data-words] {
+      grid-column: 6 / 9;
+    }
+    /* On two lines, clear of a key that is wider than its own column. */
+    .item-row > .c-price[data-words="narrow"] {
+      grid-column: 6;
+      padding-right: 12px;
+    }
+    .item-row > .c-line {
+      display: contents;
+    }
+    .c-line > * + *::before {
+      content: none;
+    }
+    .c-line > .c-quantity {
+      grid-column: 4;
+    }
+    .c-line > .c-who,
+    .price-row > .c-who {
+      grid-area: 1 / 5;
+    }
+    .c-line > .c-found {
+      display: none;
+    }
+    .item-row > .c-key,
+    .price-row > .c-key {
+      grid-area: 1 / 9;
+    }
+    .item-row[data-open] > .c-key {
+      margin-right: 0;
+    }
+    .price-row > .c-key[data-wide] {
+      grid-column: 7 / 10;
+    }
+    .item-row > .c-more {
+      position: absolute;
+      grid-area: auto;
+      top: 6px;
+      right: 12px;
+      margin: 0;
+    }
+    .price-row > .c-more {
+      grid-area: 1 / 10;
+      margin: 0;
+    }
+    .item-prices::before {
+      left: 27.5px;
+      bottom: 12px;
+    }
+    .price-row {
+      min-height: 32px;
+    }
+    .price-row > .c-means {
+      grid-area: 2 / 3 / auto / 7;
+      justify-self: end;
+      margin: -4px 0 6px;
+    }
+    .price-row > .c-also {
+      grid-area: 3 / 3 / auto / 10;
+    }
+    .price-row > .c-problem,
+    .item-row > .c-problem {
+      grid-area: 4 / 3 / auto / 10;
+    }
+    .item-row > .c-key[data-wide] {
+      grid-column: 7 / 10;
+    }
+    .item-block {
+      padding: 6px 44px 6px 76px;
+    }
+  }
+  @media (min-width: 1241px) {
+    .items {
+      --w-supplier: 184px;
+      --w-found: 64px;
+    }
+    .item-row > .c-price[data-words],
+    .item-row > .c-price[data-words="narrow"] {
+      grid-column: 6 / 8;
+    }
+    .c-line > .c-supplier {
+      display: block;
+      grid-column: 7;
+    }
+    .c-line > .c-found {
+      display: block;
+      grid-column: 8;
+    }
+    .price-row > .c-means {
+      grid-area: 1 / 7 / auto / 9;
+      justify-self: start;
+      margin: 0;
+    }
+  }
+  @media (min-width: 1351px) {
+    .items {
+      --air: 32px;
+      --w-supplier: 232px;
+    }
+  }
+
+  /* The arrow of a select, which is drawn without the browser's own. */
+  .select-arrow {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237c7e86' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.75 6.5L8 9.75l3.25-3.25'/%3E%3C/svg%3E");
+    background-position: right 10px center;
+    background-repeat: no-repeat;
+  }
+
+  /* A price is typed, never stepped up by one, so its field has no little arrows. */
+  .no-spinner {
+    appearance: textfield;
+  }
+  .no-spinner::-webkit-inner-spin-button,
+  .no-spinner::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
   }
 }
 

@@ -1,8 +1,8 @@
 import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
-import { prefillLandedCost } from "@/lib/comparison/pricing";
 import { listQuotePhotosByQuote, type QuotePhoto } from "@/lib/images/quote-photos";
+import { inOrg } from "@/lib/org/in-org";
 import { decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
 import {
   listItemSourcing,
@@ -32,7 +32,7 @@ import { ownsTender } from "@/lib/tenders/viewer";
  * rather than staged as Tenders.
  */
 
-/** One Tender Item as the sheet draws it: the row, and everything under the twisty. */
+/** One Tender Item as the sheet draws it: the row, and everything under it once opened. */
 export type SheetItem = {
   id: string;
   productName: string;
@@ -83,7 +83,21 @@ export type ComparisonSheet = {
  * Every reason selecting a Quote can be refused. Deliberately short: this is a decision,
  * not a workflow, and there is no confirm step for a refusal to interrupt.
  */
-export const selectionProblems = ["forbidden", "not_owner", "not_found", "failed"] as const;
+export const selectionProblems = [
+  "forbidden",
+  "not_owner",
+  "not_found",
+  /** Asked to take back a choice that is no longer the one. Nothing was changed. */
+  "changed",
+  /** Handed to somebody else while it was on its way. Nothing was changed. */
+  "handed_over",
+  "failed",
+] as const;
+
+/** What a button on the sheet asks for. The two never stand for each other. */
+export const selectionActs = ["choose", "take_back"] as const;
+
+export type SelectionAct = (typeof selectionActs)[number];
 
 export type SelectionProblem = (typeof selectionProblems)[number];
 
@@ -183,24 +197,31 @@ export async function getComparisonSheet(
 }
 
 /**
- * Select the winning Quote for one Tender Item — or, on the Quote already Selected, take
- * the selection back off it.
+ * Select the winning Quote for one Tender Item, or take that selection back.
  *
  * One click, no confirmation. Deciding is not a workflow: the person doing it is looking
  * at eight ranked prices and has already decided, and a dialog asking whether they meant
- * it is a step that only ever gets clicked through. Pressing the Selected row again is
- * the undo, which is why this toggles rather than only ever setting.
+ * it is a step that only ever gets clicked through. Taking the choice back is the undo.
+ *
+ * **What was pressed is what is asked for**, and not worked out from what stands when it
+ * arrives, which another device may have moved. `choose` of the Selected Quote leaves it
+ * Selected. `take_back` takes back this Quote and no other. A page from before the two were told
+ * apart says neither, and there the Selected Quote pressed again is the undo, as it was.
  *
  * **Only the Tender's Owner may.** ADR-0020 makes comparing the Owner's act and draws
- * the button for nobody else. It is refused here too, and by the database (ADR-0044). Being an Assignee, or an Org Admin, does not come into it.
+ * the button for nobody else. It is refused here too, and by the database (ADR-0044), which
+ * asks who the Owner is in the write itself. So every write here is the caller's own session's.
+ * Being an Assignee, or an Org Admin, does not come into it.
  *
- * Selecting also **pre-fills the Landed Cost**, in the same statement — see
- * `prefillLandedCost` for the rule and for why a hand-edited cost is never overwritten by
- * one. It is one statement rather than two because a selection the composite foreign key
- * refuses must not leave a cost behind from the Quote it refused.
+ * What is Selected is read just before the write and is not a condition in it: no session may
+ * ask about that column, not even the Owner's.
+ *
+ * Selecting also **pre-fills the Landed Cost**, and the database does that in the same
+ * statement, by `prefillLandedCost`'s rule (ADR-0014). Only the selection is sent. The
+ * database refuses a Quote that is Ruled Out (ADR-0032).
  */
 export async function selectQuote(
-  { tenderItemId, quoteId }: { tenderItemId: string; quoteId: string },
+  { tenderItemId, quoteId, act }: { tenderItemId: string; quoteId: string; act?: SelectionAct },
   store: SessionCookieStore,
 ): Promise<SelectionResult> {
   const caller = await currentUser(store);
@@ -208,50 +229,46 @@ export async function selectQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const item = await itemToDecide(tenderItemId, caller.id, supabase);
+  const item = await itemToDecide(tenderItemId, caller, supabase);
 
   if ("reason" in item) return { ok: false, reason: item.reason };
 
-  const { data: decision, error: unread } = await standingDecision({
-    tenderItemId,
-    tenderId: item.tender_id,
-    orgId: item.org_id,
-  });
+  const place = { tenderItemId, tenderId: item.tender_id, orgId: item.org_id };
 
-  // Refused rather than guessed at: read as undecided, it would put a pre-fill over a
-  // Landed Cost somebody typed.
-  if (unread !== null) return { ok: false, reason: "failed" };
-  if (decision === null) return { ok: false, reason: "not_found" };
+  let selection: string | null = quoteId;
 
-  const selection = decision.selected_quote_id === quoteId ? null : quoteId;
-  // The frozen converted price of the Quote being selected — never re-marked to today's rate,
-  // so the cost pre-filled here is the one the ranking was drawn from. A Quote on another
-  // Item is readable through RLS and is refused below by the composite foreign key, which
-  // rolls this pre-fill back with the selection that asked for it.
-  const quote = selection === null ? null : await readQuoteForPrefill(selection, store);
+  if (act !== "choose") {
+    const { data: decision, error: unread } = await standingDecision(place);
 
-  // Not there to read is not there to select.
-  if (selection !== null && quote === null) return { ok: false, reason: "not_found" };
+    // The selection comes off only the Selected Quote, so what is Selected has to be known.
+    if (unread !== null) return { ok: false, reason: "failed" };
+    if (decision === null) return { ok: false, reason: "not_found" };
+    if (decision.selected_quote_id === quoteId) selection = null;
+    else if (act === "take_back") return { ok: false, reason: "changed" };
+  }
 
-  const prefill = prefillLandedCost(
-    { unit: item.unit, landedCostConfirmedAt: decision.landed_cost_confirmed_at },
-    quote,
-  );
+  // Not there to read is not there to select. A Quote on another Item is readable, and is
+  // refused below by the composite foreign key.
+  if (selection !== null && !(await canReadQuote(selection, store))) {
+    return { ok: false, reason: "not_found" };
+  }
 
   const { data, error } = await supabase
     .from("tender_items")
-    .update({
-      selected_quote_id: selection,
-      // Absent, not null: a hand-edited cost is left exactly as it was found.
-      ...(prefill === null ? {} : { landed_cost_per_unit: prefill.landedCostPerUnit }),
-    })
+    .update({ selected_quote_id: selection })
     .eq("id", tenderItemId)
     .select("id")
     .maybeSingle();
 
+  // The Owner a moment ago, and no longer when it was written. A page from before that had words
+  // of its own is told what it can say.
+  if (error?.code === "42501") {
+    return { ok: false, reason: act === undefined ? "not_owner" : "handed_over" };
+  }
+
   // A Quote belonging to a *different* Item fails the composite foreign key rather than
   // being written, which is the schema doing what a check here would have had to. From
-  // this side it is the same thing as no such Quote, and says so.
+  // this side it is the same thing as no such Quote, and says so. So is one Ruled Out.
   if (error !== null) return { ok: false, reason: "not_found" };
 
   return data ? { ok: true } : { ok: false, reason: "failed" };
@@ -348,7 +365,7 @@ async function writePricing(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const item = await itemToDecide(tenderItemId, caller.id, supabase);
+  const item = await itemToDecide(tenderItemId, caller, supabase);
 
   if ("reason" in item) return { ok: false, reason: item.reason };
   if (!item.moneyLayer) return { ok: false, reason: "not_on_plan" };
@@ -379,7 +396,7 @@ async function writePricing(
  */
 async function itemToDecide(
   tenderItemId: string,
-  callerId: string,
+  caller: { id: string; orgId: string },
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<{ reason: "not_found" | "not_owner" } | ItemToDecide> {
   const { data: item } = await supabase
@@ -389,13 +406,13 @@ async function itemToDecide(
         "tender:tenders!tender_items_tender_id_fkey(owner_user_id), " +
         "org:orgs!tender_items_org_id_fkey(plan:plans(money_layer))",
     )
-    .eq("id", tenderItemId)
+    .match(inOrg(caller.orgId, tenderItemId))
     .maybeSingle()
     .overrideTypes<ItemToDecideDbRow, { merge: false }>();
 
   if (!item?.tender) return { reason: "not_found" };
 
-  if (!ownsTender({ ownerUserId: item.tender.owner_user_id, callerId })) {
+  if (!ownsTender({ ownerUserId: item.tender.owner_user_id, callerId: caller.id })) {
     return { reason: "not_owner" };
   }
 
@@ -428,25 +445,15 @@ type PricingPatch = {
   selling_price_per_unit?: number | null;
 };
 
-/** The Selected Quote's frozen converted price and the unit it was given in. */
-async function readQuoteForPrefill(
-  quoteId: string,
-  store: SessionCookieStore,
-): Promise<{ quotedUnit: string; unitPriceReporting: number } | null> {
-  const supabase = createSessionClient(store);
-  const { data } = await supabase
+/** Whether the caller can read this Quote now. */
+async function canReadQuote(quoteId: string, store: SessionCookieStore): Promise<boolean> {
+  const { data } = await createSessionClient(store)
     .from("quotes")
-    .select("quoted_unit, unit_price_reporting")
+    .select("id")
     .eq("id", quoteId)
     .maybeSingle();
 
-  if (!data) return null;
-
-  return {
-    quotedUnit: data.quoted_unit,
-    // `numeric` crosses the wire in a type wider than the column holds.
-    unitPriceReporting: Number(data.unit_price_reporting),
-  };
+  return data !== null;
 }
 
 type ItemToDecide = {

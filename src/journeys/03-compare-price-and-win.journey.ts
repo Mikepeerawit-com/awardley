@@ -5,6 +5,7 @@ import type { Locale } from "@/i18n/config";
 
 import {
   escapeRegex,
+  goBack,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
@@ -20,24 +21,15 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * the margin; then records the Item as won.
  *
  * Breaks in the app that would turn this journey red:
- * - The Working Sheet failing to show both Assignees' competing Quotes or failing to
- *   rank the cheaper Quote first (`lowest`).
- * - `selectQuoteAction` failing to persist the selection, mark all Items decided, or
+ * - The opened Item failing to show both Assignees' competing Quotes, or failing to put the
+ *   cheaper one first.
+ * - `selectQuoteAction` failing to persist the selection, move the next step on, or
  *   pre-fill Landed Cost from the Selected Quote.
  * - `ItemPricing` failing to keep Margin `Provisional` before Landed Cost is confirmed,
  *   miscalculating per-unit / line / totals-bar Margin once confirmed, or failing to
  *   persist both prices to the server-rendered totals bar.
  * - `setItemOutcomeAction` failing to record `won`, derive the Tender's won verdict, or
  *   remove the decided Tender from the open worklist.
- *
- * Accessibility / role-locator note (not changed in the app):
- * - On the Working Sheet at 390×844, `SelectQuoteButton` has accessible name `"Select"` /
- *   `"选定"` without naming the supplier (unlike `RuleOutQuoteButton`, which includes the
- *   supplier in `aria-label`), and `<table>`/`<tr>` use `max-md:block` / `max-md:grid`,
- *   which removes their implicit `table`/`row` ARIA roles in Chromium. A test therefore
- *   cannot target a supplier's button via `getByRole("row", { name: supplier })`; this
- *   journey verifies the cheaper supplier is rendered first above the dearer one and
- *   selects the first `"Select"` button.
  */
 
 const fixturesByLocale: Record<
@@ -57,6 +49,9 @@ const fixturesByLocale: Record<
     sellingLabel: string;
     outcomeLabel: string;
     coveragePriced: string;
+    /** The next step once a price is chosen, and once the client has said yes. */
+    sellNext: string;
+    won: string;
   }
 > = {
   en: {
@@ -70,10 +65,12 @@ const fixturesByLocale: Record<
     unit: "pack of 10",
     supplierA: "Pinecrest Disposables",
     supplierB: "Sunridge Healthcare",
-    landedCostPrefix: "Cost to us / unit for Disposable isolation gowns, in THB",
-    sellingLabel: "Selling / unit for Disposable isolation gowns, in THB",
-    outcomeLabel: "Outcome for Disposable isolation gowns",
-    coveragePriced: "1 of 1 item priced",
+    landedCostPrefix: "Cost to us, each, for Disposable isolation gowns, in THB",
+    sellingLabel: "Selling price, each, for Disposable isolation gowns, in THB",
+    outcomeLabel: "Client's answer for Disposable isolation gowns",
+    coveragePriced: "1 of 1 item with a selling price",
+    sellNext: "Fill in the selling price for item 1, then make the price sheet.",
+    won: "Won 1 of 1 item.",
   },
   "zh-Hans": {
     orgName: "椴木健康伙伴",
@@ -86,10 +83,12 @@ const fixturesByLocale: Record<
     unit: "10 件/包",
     supplierA: "松岭医材",
     supplierB: "朝阳医疗",
-    landedCostPrefix: "到岸成本 / 单位 — 一次性隔离衣（THB）",
-    sellingLabel: "售价 / 单位 — 一次性隔离衣（THB）",
-    outcomeLabel: "一次性隔离衣 的结果",
-    coveragePriced: "共 1 个产品项，已定价 1 个",
+    landedCostPrefix: "一次性隔离衣 的到岸成本，每单位（THB）",
+    sellingLabel: "一次性隔离衣 的售价，每单位（THB）",
+    outcomeLabel: "客户对 一次性隔离衣 的答复",
+    coveragePriced: "共 1 个产品项，1 个有售价",
+    sellNext: "请先填写第 1 项的售价，再制作价格表。",
+    won: "1 个产品项里中标 1 个。",
   },
 };
 
@@ -192,15 +191,18 @@ describe.each<Locale>(["en", "zh-Hans"])(
           .click();
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
 
-        // Both colleagues' Quotes appear on the open Working Sheet, cheapest first.
+        // Both colleagues' Quotes stand under the open Item, cheapest first.
         const cheaperSupplier = page.getByText(data.supplierB).first();
         const dearerSupplier = page.getByText(data.supplierA).first();
 
         await waitVisible(cheaperSupplier);
         await waitVisible(dearerSupplier);
-        await waitVisible(page.getByText(data.sourcerAName).first());
-        await waitVisible(page.getByText(data.sourcerBName).first());
-        await waitVisible(page.getByText(t.comparison.quote.lowest));
+        // Each with who found it, by the short name the page calls them.
+        const prices = page.locator(".price-row");
+
+        for (const name of [data.sourcerAName, data.sourcerBName]) {
+          await waitVisible(prices.getByText(name.split(" ")[0]));
+        }
 
         const cheaperBox = await cheaperSupplier.boundingBox();
         const dearerBox = await dearerSupplier.boundingBox();
@@ -209,10 +211,12 @@ describe.each<Locale>(["en", "zh-Hans"])(
         expect(dearerBox).not.toBeNull();
         expect(cheaperBox!.y).toBeLessThan(dearerBox!.y);
 
-        // Select the cheaper Quote (first in cheapest-first ranking; see file header note).
-        await page.getByRole("button", { name: t.comparison.select }).first().click();
-        await waitVisible(page.getByText(t.comparison.header.allDecided));
-        await waitVisible(page.getByText(data.supplierB).first());
+        await page
+          .getByRole("button", { name: `${t.comparison.select}: ${data.supplierB}` })
+          .click();
+        await waitVisible(prices.first().getByText(t.comparison.selected, { exact: true }));
+        await waitVisible(page.getByText(data.sellNext, { exact: true }));
+        await waitVisible(prices.first().getByText(data.supplierB));
 
         // Landed Cost is pre-filled at 100 (unconfirmed); typing a selling price of 150
         // shows Provisional until the Landed Cost is confirmed by editing/saving it.
@@ -290,10 +294,10 @@ describe.each<Locale>(["en", "zh-Hans"])(
         const outcomePicker = page.getByRole("combobox", { name: data.outcomeLabel });
 
         await outcomePicker.selectOption({ label: t.tenders.outcome.value.won });
-        await waitVisible(page.getByText(t.tenders.outcome.explain.won));
+        await waitVisible(page.getByText(data.won, { exact: true }));
 
         // Return to the worklist: a fully won Tender leaves the open list.
-        await page.getByRole("button", { name: t.nav.back }).click();
+        await goBack(page, t);
         await waitVisible(
           page.getByRole("heading", { level: 1, name: t.tenders.title }),
         );

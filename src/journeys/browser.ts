@@ -353,9 +353,55 @@ export async function signInInBrowser(
 export async function signOutInBrowser(page: Page, locale: Locale): Promise<void> {
   const t = messagesFor(locale);
 
-  await page.getByRole("button", { name: t.nav.menu }).click();
-  await page.getByRole("menuitem", { name: t.nav.signOut }).click();
+  // On a phone the way out is on Settings, which is one of the three tabs.
+  await openSettings(page, t);
+  await page.getByRole("button", { name: t.nav.signOut }).click();
   await waitVisible(page.getByRole("heading", { level: 1, name: t.login.title }));
+}
+
+/** Settings, from the bar at the bottom of a phone. */
+export async function openSettings(page: Page, t: Messages): Promise<void> {
+  await page
+    .getByRole("navigation", { name: t.nav.destinations })
+    .getByRole("link", { name: t.nav.settings })
+    .click();
+  await waitVisible(page.getByRole("heading", { level: 1, name: t.nav.settings }));
+}
+
+/** The way back in a page's top line, whatever it is back to. */
+export async function goBack(page: Page, t: Messages): Promise<void> {
+  await page.getByRole("navigation", { name: t.nav.here }).getByRole("link").click();
+}
+
+/** The list's views and finer choices, which a phone keeps behind the search in the top line. */
+export async function openListTools(page: Page, t: Messages): Promise<Locator> {
+  // A phone with a search in use has them beside the search, and the usual ones out of sight.
+  const tools = page
+    .locator("details")
+    .filter({ hasText: t.tenders.filter.progressLabel, visible: true });
+
+  await tools.locator("summary").click();
+
+  return tools;
+}
+
+/** One line of the "···" at the top of a client request. */
+export async function openRequestMenu(page: Page, t: Messages): Promise<Locator> {
+  await page.getByRole("button", { name: t.tenders.request.more, exact: true }).click();
+
+  return page.getByRole("dialog");
+}
+
+/** An Item's row on the client request, and whatever stands open under it. */
+export function itemRow(page: Page, productName: string): Locator {
+  return page
+    .locator("#items li.item")
+    .filter({ has: page.getByRole("button", { name: productName, exact: true }) });
+}
+
+/** The panel a price is added or corrected in, over the page it was opened from (ADR-0045). */
+export function pricePanel(page: Page, title: string): Locator {
+  return page.getByRole("dialog", { name: title, exact: true });
 }
 
 export function escapeRegex(value: string): string {

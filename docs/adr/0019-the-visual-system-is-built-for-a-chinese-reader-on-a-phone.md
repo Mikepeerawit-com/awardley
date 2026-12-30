@@ -1,5 +1,7 @@
 # The visual system is built for a Chinese reader on a phone
 
+> **28 December 2026.** The typeface is Inter and the hues are ink, one blue and one red since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), which also retires amber and the second typeface for figures. Standing: the Chinese stack is the device's own, colour never speaks alone, red never marks an amount, the 44px tap size and the spacing steps.
+
 The app shipped on stock shadcn tokens — every colour `oklch(… 0 0)`, pure greyscale — and on `Geist({ subsets: ["latin"] })`. Both are defaults nobody chose, and both are wrong for who actually reads this app: an Assignee who taps a Group Robot link and lands in the WeCom in-app webview on a phone, reading `zh-Hans`. This records the two decisions taken in the redesign of 29 August 2026, because both are pervasive, both look arbitrary from the code, and both had a real alternative.
 
 ## The CJK face is declared, and drawn by the device

@@ -202,6 +202,28 @@ const measured = new Set(
   ).split(" "),
 );
 
+/** Units that say one thing, whichever language or short form they are written in. */
+const kinds = new Map(
+  Object.entries({
+    piece: "pc pcs piece pieces ea 个 個 只 隻 ชิ้น อัน",
+    pack: "pack packs packet packets pkt pkts pk 包 แพ็ค แพค แพ็ก ห่อ",
+    box: "box boxes bx 盒 กล่อง",
+    carton: "carton cartons ctn ctns case cases 箱 ลัง",
+    bag: "bag bags 袋 ถุง",
+    bottle: "bottle bottles btl btls 瓶 ขวด",
+    roll: "roll rolls 卷 捲 ม้วน",
+    pair: "pair pairs 双 雙 对 對 คู่",
+    set: "set sets kit kits 套 组 組 ชุด",
+  }).flatMap(([kind, words]) => words.split(" ").map((word) => [word, kind] as const)),
+);
+
+/** What a unit counts in: `boxes`, `bx.`, `盒` and `กล่อง` are all "box". */
+export function unitKind(word: string): string {
+  const plain = plainForms(word).trim().toLowerCase().replace(/\.$/, "");
+
+  return kinds.get(plain) ?? plain.replace(/(?<=.)s$/, "");
+}
+
 /**
  * `box`, `box of 50`, `boxes (50 pcs)` and `pcs/box` are units; `box, blue` is not. Only a
  * known word counts, so that a catheter's "14 Fr" is never fourteen of something.

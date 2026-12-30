@@ -1,5 +1,5 @@
-import { AppHeader } from "@/components/app-header";
-import { ScreenSkeleton } from "@/components/ui/screen-skeleton";
+import { TopLine } from "@/components/frame/top-line";
+import { Bar, ScreenSkeleton } from "@/components/ui/screen-skeleton";
 
 /**
  * The Suspense boundary for everything behind the login.
@@ -19,16 +19,20 @@ import { ScreenSkeleton } from "@/components/ui/screen-skeleton";
  * the Next docs are explicit that a fallback is not shown for runtime data read in a
  * layout.
  *
- * **It draws the bar itself**, because since #73 the bar states where the reader is and
- * so belongs to the page rather than the layout — and a page being replaced by this
- * fallback takes its bar with it. The wordmark shape is the honest one to draw here: at
- * this moment nobody knows yet which record is coming — and since #132 the bar asks
- * nothing about the reader either, so this draws the same one every other screen does.
+ * **It draws the top line itself**, because that says where the reader is and so belongs to
+ * the page, and a page being replaced by this fallback takes its top line with it. Nobody
+ * knows yet which page is coming, so the line holds a grey bar rather than a name. The menu
+ * and the bar at the bottom are the layout's and stay where they are.
  */
 export default function Loading() {
   return (
     <>
-      <AppHeader />
+      <TopLine
+        top={{ kind: "title",
+          title: <Bar className="h-4 w-32" />,
+          heading: false,
+          mark: true, }}
+      />
       <ScreenSkeleton />
     </>
   );

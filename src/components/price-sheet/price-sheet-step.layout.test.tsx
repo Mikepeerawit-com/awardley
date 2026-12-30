@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -16,7 +16,7 @@ import {
   luminance,
 } from "@/test/colour";
 import { describeElement, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
-import { Body, locales, Screen, tender, type Theme, themes } from "@/test/screens";
+import { Body, locales, Screen, tenderTop, type Theme, themes } from "@/test/screens";
 
 /**
  * Layout, theme and keyboard checks for the price-sheet step at 390 px, in both
@@ -51,6 +51,7 @@ const ordinarySummary: PriceSheetSummary = {
   priced: 15,
   total: 18,
   leftOut: 2,
+  mark: "a-mark",
   alternatives: [
     { productName: "Surgical gown, sterile, size L", offeredInstead: "MediShield sterile gown L" },
   ],
@@ -60,6 +61,7 @@ const longAlternativesSummary: PriceSheetSummary = {
   priced: 16,
   total: 18,
   leftOut: 1,
+  mark: "a-mark",
   alternatives: Array.from({ length: 15 }, (_unused, index) => ({
     productName: `Examination glove lot ${index + 1}`,
     offeredInstead: `CarePlus alternative glove ${index + 1}`,
@@ -70,6 +72,7 @@ const unbrokenNamesSummary: PriceSheetSummary = {
   priced: 3,
   total: 4,
   leftOut: 1,
+  mark: "a-mark",
   alternatives: [
     {
       productName:
@@ -102,13 +105,18 @@ function expectControlsAtLeast44Px(root: HTMLElement, label: string): void {
   expect(tooSmall, `${label} at ${phone.width}px has controls under ${floor}px`).toEqual([]);
 }
 
-function shadowColour(boxShadow: string): string | null {
-  const colours =
-    boxShadow.match(
-      /(?:rgba?|hsla?|oklch|oklab|lch|lab|color|color-mix)\([^()]*(?:\([^()]*\)[^()]*)*\)|#[0-9a-fA-F]{3,8}/g,
-    ) ?? [];
+/**
+ * The colour of the outline this control is drawn with, or `null` where it has none: the one
+ * mark focus makes in this app (`:focus-visible` in `globals.css`).
+ */
+function outlineColour(element: HTMLElement): string | null {
+  const { outlineStyle, outlineWidth, outlineColor } = getComputedStyle(element);
 
-  return colours.find((colour) => alphaOf(colour) > 0) ?? null;
+  return outlineStyle !== "none" &&
+    Number.parseFloat(outlineWidth) >= 2 &&
+    alphaOf(outlineColor) > 0
+    ? outlineColor
+    : null;
 }
 
 function inkOver(element: HTMLElement | null, ink: string): [number, number, number] {
@@ -163,17 +171,10 @@ function expectStepContrast(stepRoot: HTMLElement, theme: Theme, label: string):
 }
 
 describe.each(locales)(`price-sheet step at ${phone.width}×${phone.height} in %s`, (locale, messages) => {
-  const location = {
-    kind: "record" as const,
-    backHref: "/tenders",
-    reference: tender.reference,
-    detail: tender.clientName,
-  };
-
   function renderStep(summary: PriceSheetSummary | "unreadable", defaultOpen = false) {
     return render(
       <Screen locale={locale} messages={messages}>
-        <Body location={location}>
+        <Body top={tenderTop(messages)}>
           <PriceSheetStep tenderId="a-tender" summary={summary} defaultOpen={defaultOpen} />
         </Body>
       </Screen>,
@@ -239,9 +240,9 @@ describe.each(locales)(`price-sheet step at ${phone.width}×${phone.height} in %
 
   const emptyStates: [string, PriceSheetSummary | "unreadable"][] = [
     ["unreadable", "unreadable"],
-    ["no priced items", { priced: 0, total: 18, leftOut: 0, alternatives: [] }],
-    ["every item no bid or cancelled", { priced: 0, total: 0, leftOut: 4, alternatives: [] }],
-    ["one item", { priced: 1, total: 1, leftOut: 0, alternatives: [] }],
+    ["no priced items", { priced: 0, total: 18, leftOut: 0, alternatives: [], mark: "a-mark" }],
+    ["every item no bid or cancelled", { priced: 0, total: 0, leftOut: 4, alternatives: [], mark: "a-mark" }],
+    ["one item", { priced: 1, total: 1, leftOut: 0, alternatives: [], mark: "a-mark" }],
   ];
 
   it.each(emptyStates)("holds in the %s state", (stateName, summary) => {
@@ -257,14 +258,7 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
     const user = userEvent.setup();
     const { container } = render(
       <Screen theme={theme} locale={locale} messages={messages}>
-        <Body
-          location={{
-            kind: "record",
-            backHref: "/tenders",
-            reference: tender.reference,
-            detail: tender.clientName,
-          }}
-        >
+        <Body top={tenderTop(messages)}>
           <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} defaultOpen />
         </Body>
       </Screen>,
@@ -310,36 +304,45 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
         className={`${theme === "dark" ? "dark " : ""}bg-background text-foreground min-h-screen p-4 font-sans`}
       >
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} defaultOpen />
+          <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} />
         </NextIntlClientProvider>
       </div>,
     );
 
     const toggle = screen.getByRole("button", { name: messages.priceSheet.open });
-    const vatBox = screen.getByRole("textbox", { name: messages.priceSheet.vat });
+
+    // Not ringed before anybody presses Tab, so the ring below is focus's own.
+    expect(outlineColour(toggle)).toBeNull();
+    await user.tab();
+    expectRing(toggle);
+
+    // Opened from the keyboard, the panel takes the focus to its first field.
+    await user.keyboard("{Enter}");
+
+    const vatBox = await screen.findByRole("textbox", { name: messages.priceSheet.vat });
     const downloadButton = screen.getByRole("button", { name: messages.priceSheet.download });
     const closeButton = screen.getByRole("button", { name: messages.priceSheet.close });
-    const expectedOrder = [toggle, vatBox, downloadButton, closeButton];
 
-    const restingShadows = new Map(
-      expectedOrder.map((control) => [control, getComputedStyle(control).boxShadow]),
-    );
-    const visited: Element[] = [];
+    expect([downloadButton, closeButton].map(outlineColour)).toEqual([null, null]);
+    await waitFor(() => expect(document.activeElement).toBe(vatBox));
+    expectRing(vatBox);
 
-    for (const expected of expectedOrder) {
+    for (const expected of [downloadButton, closeButton]) {
       await user.tab();
+      expectRing(expected);
+    }
+
+    // Pressing Enter on Close shuts the step and hands focus back to the toggle button.
+    await user.keyboard("{Enter}");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(document.activeElement).toBe(toggle));
+
+    function expectRing(expected: HTMLElement) {
       expect(document.activeElement).toBe(expected);
-      visited.push(document.activeElement!);
 
-      const afterShadow = getComputedStyle(expected).boxShadow;
+      const ringColour = outlineColour(expected);
 
-      expect(afterShadow, `no focus ring on ${describeElement(expected)}`).not.toBe(
-        restingShadows.get(expected),
-      );
-
-      const ringColour = shadowColour(afterShadow);
-
-      expect(ringColour, `transparent focus ring on ${describeElement(expected)}`).not.toBeNull();
+      expect(ringColour, `no focus ring on ${describeElement(expected)}`).not.toBeNull();
 
       const behind = groundUnder(expected.parentElement);
       const ratio = contrast(flatten([...backgrounds(expected.parentElement), ringColour!]), behind);
@@ -348,12 +351,5 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
         indicatorContrast,
       );
     }
-
-    expect(visited).toEqual(expectedOrder);
-
-    // Pressing Enter on Close shuts the step and hands focus back to the toggle button.
-    await user.keyboard("{Enter}");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(toggle);
   });
 });

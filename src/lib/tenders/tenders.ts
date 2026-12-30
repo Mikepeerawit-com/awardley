@@ -10,7 +10,9 @@ import {
   isStorableQuantity,
   listLimits,
 } from "@/lib/item-list/lines";
-import { getOrgSettings } from "@/lib/org/org";
+import { inOrg } from "@/lib/org/in-org";
+import { orgSettingsOf } from "@/lib/org/org";
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { rescheduleReminders, scheduleReminders } from "@/lib/reminders/reminders";
 import type { Deadlines } from "@/lib/reminders/schedule";
 import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
@@ -68,6 +70,7 @@ export type TenderFields = {
  */
 export const tenderProblems = [
   "forbidden",
+  "other_org",
   "not_found",
   "not_owner",
   "not_owner_outcome",
@@ -130,17 +133,20 @@ export type TenderSummary = TenderFields & {
  * fetching them per Tender would make the derivation depend on how many round trips the
  * caller made.
  */
-export type TenderListItem = { id: string; outcome: ItemOutcome | null };
+export type TenderListItem = {
+  id: string;
+  outcome: ItemOutcome | null;
+  /** Ids alone, as {@link TenderListRow.assigneeUserIds} is, and whose Item it is. */
+  assigneeUserIds: string[];
+};
 
 export type TenderListRow = TenderSummary & {
   items: TenderListItem[];
   /**
    * The user ids of everybody working this Tender — ids alone, never names.
    *
-   * The list needs to answer one question about people: *is this mine*. A name would
-   * answer a different one, cost a second embed on every row, and put a colleague's name
-   * in a payload the row never draws it in. `ownerName` is the exception and stays one:
-   * the row states who owns a Tender, and states nothing about who is sourcing it.
+   * The names are the page's to add, from the members it has already read (ADR-0045): a
+   * name embedded here would come back once for every Item its person holds.
    *
    * Assignment lives on the Item (ADR-0033), so this is the union across the Tender's
    * Items — kept at the Tender level because Mine's question did not move: holding any
@@ -219,22 +225,24 @@ type TenderDbRow = {
   owner: OwnerEmbed;
 };
 
-type TenderListItemDbRow = TenderListItem & {
+type TenderListItemDbRow = Omit<TenderListItem, "assigneeUserIds"> & {
   tender_id: string;
+  ordinal: number;
   assignees: { user_id: string }[];
 };
 
 export async function createTender(
-  input: TenderFields & { items: TenderItemFields[] },
+  input: TenderFields & { items: TenderItemFields[]; shownOrgId?: string },
   store: SessionCookieStore,
 ): Promise<TenderResult<{ tenderId: string; reference: string }>> {
   const caller = await currentUser(store);
 
   if (!caller) return { ok: false, reason: "forbidden" };
+  if (shownElsewhere(caller, input.shownOrgId)) return { ok: false, reason: "other_org" };
 
   const supabase = createSessionClient(store);
   const problem =
-    (await assignableProblem(input.ownerUserId, supabase)) ??
+    (await assignableProblem(input.ownerUserId, caller.orgId)) ??
     fieldProblem(input) ??
     listProblem(input.items);
 
@@ -245,7 +253,7 @@ export async function createTender(
   // must not be told it is — `incomplete` is the sentence that gets them moving. Before,
   // because a cap refuses the *next* act (ADR-0040): a Tender inserted and then deleted
   // would burn a reference from the org's counter, and the counter never goes back.
-  if (await openTenderCapReached(null, store, supabase)) {
+  if (await openTenderCapReached(null, caller.orgId)) {
     return { ok: false, reason: "plan_limit" };
   }
 
@@ -351,16 +359,17 @@ async function undoTender(tenderId: string, orgId: string): Promise<boolean> {
  */
 export async function mayHandOver(
   ownerUserId: string,
-  caller: Pick<SessionUser, "id" | "isOrgAdmin">,
-  store: SessionCookieStore,
+  caller: Pick<SessionUser, "id" | "orgId" | "isOrgAdmin">,
 ): Promise<boolean> {
   if (ownerUserId === caller.id) return true;
   if (!caller.isOrgAdmin) return false;
 
-  const { data: liveOwner } = await createSessionClient(store)
+  // Of the organisation they are an Org Admin of, whichever one is active by now (ADR-0037).
+  const { data: liveOwner } = await createServiceClient()
     .from("users")
     .select("id, memberships!inner(disabled_at)")
     .eq("id", ownerUserId)
+    .eq("memberships.org_id", caller.orgId)
     .is("disabled_at", null)
     .is("memberships.disabled_at", null)
     .maybeSingle();
@@ -400,7 +409,7 @@ export async function updateTender(
   const { data: existing } = await supabase
     .from("tenders")
     .select("owner_user_id")
-    .eq("id", tenderId)
+    .match(inOrg(caller.orgId, tenderId))
     .maybeSingle();
 
   if (!existing) return { ok: false, reason: "not_found" };
@@ -411,12 +420,12 @@ export async function updateTender(
   const newOwner = ownerUserId === existing.owner_user_id ? undefined : ownerUserId;
 
   // Before anything is said about who they chose: that is not their business either.
-  if (newOwner !== undefined && !(await mayHandOver(existing.owner_user_id, caller, store))) {
+  if (newOwner !== undefined && !(await mayHandOver(existing.owner_user_id, caller))) {
     return { ok: false, reason: "not_owner" };
   }
 
   const problem =
-    (newOwner === undefined ? null : await assignableProblem(newOwner, supabase)) ??
+    (newOwner === undefined ? null : await assignableProblem(newOwner, caller.orgId)) ??
     fieldProblem(input);
 
   if (problem) return { ok: false, reason: problem };
@@ -444,7 +453,7 @@ export async function updateTender(
   // and the Tender can go between them.
   if (data.length !== 1) return { ok: false, reason: "not_found" };
 
-  const { timezone } = await getOrgSettings(store);
+  const { timezone } = await orgSettingsOf(caller.orgId);
   // Unconditional rather than only when a deadline changed: the reconcile is idempotent,
   // and a comparison against the old row is one more thing to get wrong on the one path
   // whose failure is silent by construction.
@@ -487,7 +496,7 @@ export async function addTenderItems(
   const { data: tender } = await supabase
     .from("tenders")
     .select("id")
-    .eq("id", tenderId)
+    .match(inOrg(caller.orgId, tenderId))
     .maybeSingle();
 
   if (!tender) return { ok: false, reason: "not_found" };
@@ -704,12 +713,13 @@ export async function setItemOutcome(
   const supabase = createSessionClient(store);
   const { data: item, error: unread } = await supabase
     .from("tender_items")
-    .select("outcome, tender_id, tender:tenders(owner_user_id)")
+    .select("outcome, org_id, tender_id, tender:tenders(owner_user_id)")
     .eq("id", itemId)
     .maybeSingle()
     .overrideTypes<
       {
         outcome: ItemOutcome | null;
+        org_id: string;
         tender_id: string;
         tender: { owner_user_id: string } | null;
       },
@@ -739,7 +749,7 @@ export async function setItemOutcome(
   // ever lowers it, and is refused by nothing here however far over a cap the org is —
   // a plan that stopped somebody closing work would hold their data hostage, which is the
   // opposite of what "a cap refuses the next act and never destroys data" means.
-  if (outcome === null && (await reopeningCapReached(item.tender_id, store, supabase))) {
+  if (outcome === null && (await reopeningCapReached(item.tender_id, item.org_id, supabase))) {
     return { ok: false, reason: "plan_limit" };
   }
 
@@ -785,10 +795,10 @@ export async function addAssignee(
 
   const supabase = createSessionClient(store);
   const problem =
-    (await standingProblem({ tenderItemId, userId }, caller.id, supabase)) ??
+    (await standingProblem({ tenderItemId, userId }, caller, supabase)) ??
     // Only on the way in. Taking a Disabled colleague *off* an Item has to keep
     // working — that is exactly when somebody wants to.
-    (await assignableProblem(userId, supabase));
+    (await assignableProblem(userId, caller.orgId));
 
   if (problem) return { ok: false, reason: problem };
 
@@ -812,7 +822,7 @@ export async function removeAssignee(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const problem = await standingProblem({ tenderItemId, userId }, caller.id, supabase);
+  const problem = await standingProblem({ tenderItemId, userId }, caller, supabase);
 
   if (problem) return { ok: false, reason: problem };
 
@@ -826,14 +836,17 @@ export async function removeAssignee(
 }
 
 /**
- * Every Tender the caller's org has, soonest Client Submission Deadline first, and
+ * Every Tender `orgId`, the caller's own org, has, soonest Client Submission Deadline first, and
  * ties on that date broken rather than left to the heap.
  *
  * A plain list, and deliberately so: the worklist blocks that decide what a Tender is
  * *doing* need the Quotes and the No Supplier Found records they are derived from, which
  * are two more reads. `@/lib/tenders/worklist` is where that assembly lives, over this.
  */
-export async function listTenders(store: SessionCookieStore): Promise<TenderListRow[]> {
+export async function listTenders(
+  orgId: string,
+  store: SessionCookieStore,
+): Promise<TenderListRow[]> {
   // Signed out is an empty list rather than a read that fails.
   if (!(await currentUser(store))) return [];
 
@@ -842,6 +855,7 @@ export async function listTenders(store: SessionCookieStore): Promise<TenderList
     supabase
       .from("tenders")
       .select(`${tenderColumns}, owner:users!tenders_owner_user_id_fkey(name)`)
+      .eq("org_id", orgId)
       // The reader's screen states two dates on every row, and the client's is only the
       // first of them: two Tenders due to the client on the same day are told apart by
       // which one the office has to finish pricing first. `id` is not a fact about any
@@ -858,7 +872,7 @@ export async function listTenders(store: SessionCookieStore): Promise<TenderList
     (ids, from, to) =>
       supabase
         .from("tender_items")
-        .select("id, tender_id, outcome, assignees:tender_item_assignees(user_id)")
+        .select("id, tender_id, ordinal, outcome, assignees:tender_item_assignees(user_id)")
         .in("tender_id", ids)
         .order("id")
         .range(from, to)
@@ -869,11 +883,17 @@ export async function listTenders(store: SessionCookieStore): Promise<TenderList
   for (const item of items) byTender.get(item.tender_id)?.push(item);
 
   return rows.map((row) => {
-    const itsItems = byTender.get(row.id) ?? [];
+    // Read in the order of their ids, which is what pages safely, and handed over in the
+    // order the client gave them, which is what "the first one" means on a screen.
+    const itsItems = (byTender.get(row.id) ?? []).sort((a, b) => a.ordinal - b.ordinal);
 
     return {
       ...tenderSummary(row),
-      items: itsItems.map(({ id, outcome }) => ({ id, outcome })),
+      items: itsItems.map(({ id, outcome, assignees }) => ({
+        id,
+        outcome,
+        assigneeUserIds: assignees.map((assignee) => assignee.user_id),
+      })),
       // The union, deduplicated: under competing the same person holds every Item, and
       // Mine asks about them once.
       assigneeUserIds: [
@@ -885,16 +905,53 @@ export async function listTenders(store: SessionCookieStore): Promise<TenderList
   });
 }
 
-/** One Tender with its Items and their Assignees, or null if the caller cannot see it. */
+/**
+ * The day each of these Tenders was decided: when its last Outcome was recorded. The list puts
+ * every finished Tender in this order, and says the day only to its Owner.
+ */
+export async function decidedAt(
+  tenderIds: string[],
+  store: SessionCookieStore,
+): Promise<Map<string, string>> {
+  const supabase = createSessionClient(store);
+  const rows = await everyRowAbout<{ tender_id: string; outcome_at: string | null }>(
+    tenderIds,
+    (ids, from, to) =>
+      supabase
+        .from("tender_items")
+        .select("tender_id, outcome_at")
+        .in("tender_id", ids)
+        .order("id")
+        .range(from, to),
+  );
+  const last = new Map<string, string>();
+
+  for (const { tender_id, outcome_at } of rows) {
+    if (outcome_at === null) continue;
+
+    const known = last.get(tender_id);
+    if (known === undefined || new Date(known) < new Date(outcome_at)) {
+      last.set(tender_id, outcome_at);
+    }
+  }
+
+  return last;
+}
+
+/**
+ * One of this organisation's Tenders with its Items and their Assignees, or null if it is not
+ * one or the caller cannot see it. `orgId` is the caller's own, see {@link inOrg}.
+ */
 export async function getTender(
   tenderId: string,
+  orgId: string,
   store: SessionCookieStore,
 ): Promise<Tender | null> {
   const supabase = createSessionClient(store);
   const { data } = await supabase
     .from("tenders")
     .select(`${tenderColumns}, owner:users!tenders_owner_user_id_fkey(name)`)
-    .eq("id", tenderId)
+    .match(inOrg(orgId, tenderId))
     .maybeSingle()
     .overrideTypes<TenderDbRow, { merge: false }>();
 
@@ -1039,13 +1096,13 @@ function itemRow(
  */
 async function standingProblem(
   { tenderItemId, userId }: { tenderItemId: string; userId: string },
-  callerId: string,
+  caller: Pick<SessionUser, "id" | "orgId">,
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<TenderProblem | null> {
   const { data: item } = await supabase
     .from("tender_items")
     .select("id, tender:tenders(owner_user_id)")
-    .eq("id", tenderItemId)
+    .match(inOrg(caller.orgId, tenderItemId))
     .maybeSingle()
     .overrideTypes<
       { id: string; tender: { owner_user_id: string } | null },
@@ -1054,7 +1111,7 @@ async function standingProblem(
 
   if (!item?.tender) return "not_found";
 
-  return userId === callerId || item.tender.owner_user_id === callerId
+  return userId === caller.id || item.tender.owner_user_id === caller.id
     ? null
     : "forbidden";
 }
@@ -1062,17 +1119,15 @@ async function standingProblem(
 /**
  * Can this person be given a Tender — as its Owner, or as an Assignee?
  *
- * Asked through the session client on purpose: RLS scopes `users` to the caller's org,
- * so "no such row" and "somebody else's colleague" are the same answer, which is the
- * answer we want to give either way.
+ * Asked of `orgId`, which is the caller's own and the organisation the save writes to, so
+ * "no such person" and "somebody else's colleague" are the same answer, which is the answer
+ * we want to give either way. Not of whichever organisation is active at that moment
+ * (ADR-0037): being live in the other one says nothing about this one.
  *
  * A live Membership has to be checked here and not only in the pickers. A Disabled
- * colleague's row is still visible to the org — `shares_current_org()` counts ended
- * Memberships on purpose, because the People screen is opened to look at them — so a
- * posted id would otherwise hand a Tender to somebody who reads nothing and can act on
- * none of it. The embed is what scopes it: read through the session client, `memberships`
- * answers with the caller's Active Org only, the same shape the pickers in `members.ts`
- * use. `users.disabled_at` is not what Disabling writes and is not consulted.
+ * colleague still has a Membership, so a posted id would otherwise hand a Tender to somebody
+ * who reads nothing and can act on none of it. `users.disabled_at` is not what Disabling
+ * writes and is not consulted.
  *
  * The refusal is `unassignable`, never `not_found`: what is missing is the *person*, and
  * on /tenders/new there is no Tender to report as gone. The two share a shape and cannot
@@ -1080,15 +1135,16 @@ async function standingProblem(
  */
 async function assignableProblem(
   userId: string,
-  supabase: ReturnType<typeof createSessionClient>,
+  orgId: string,
 ): Promise<TenderProblem | null> {
   if (!userId) return "incomplete";
 
-  const { data } = await supabase
-    .from("users")
-    .select("id, memberships!inner(disabled_at)")
-    .eq("id", userId)
-    .is("memberships.disabled_at", null)
+  const { data } = await createServiceClient()
+    .from("memberships")
+    .select("user_id")
+    .eq("user_id", userId)
+    .eq("org_id", orgId)
+    .is("disabled_at", null)
     .maybeSingle();
 
   return data ? null : "unassignable";
@@ -1104,9 +1160,9 @@ async function assignableProblem(
  * answer, and the first thing that would drift the day somebody deleted a Tender in the
  * dashboard.
  *
- * The read goes through the *session* client, so RLS is the whole of the scoping: the
- * caller's org is the only org whose Tenders come back, and there is no `org_id` on this
- * query for the same reason `getOrgSettings` has no `.eq()` on the org's id.
+ * The plan and the count are both read for `orgId`, the organisation the Tender is or will be
+ * in, with the org filtered by hand: the Active Org can change between two reads (ADR-0037),
+ * and a cap held against another organisation's Tenders answers nothing.
  *
  * `exceptTenderId` is the one the caller is about to change — left out because the
  * question is what the org will hold *afterwards*, and a Tender being reopened must not
@@ -1114,19 +1170,19 @@ async function assignableProblem(
  */
 async function openTenderCapReached(
   exceptTenderId: string | null,
-  store: SessionCookieStore,
-  supabase: ReturnType<typeof createSessionClient>,
+  orgId: string,
 ): Promise<boolean> {
-  const { plan } = await getOrgSettings(store);
+  const { plan } = await orgSettingsOf(orgId);
 
   // Asked before the count, because an uncapped plan has no count to take: the free
   // tier's figure is a row and `null` is how that row says "no cap" (ADR-0040), so most
   // organisations pay nothing for this check at all.
   if (plan.openTenderCap === null) return false;
 
-  const { data } = await supabase
+  const { data } = await createServiceClient()
     .from("tenders")
     .select("id, items:tender_items(outcome)")
+    .eq("org_id", orgId)
     .overrideTypes<
       { id: string; items: { outcome: ItemOutcome | null }[] }[],
       { merge: false }
@@ -1162,7 +1218,7 @@ async function openTenderCapReached(
  */
 async function reopeningCapReached(
   tenderId: string,
-  store: SessionCookieStore,
+  orgId: string,
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<boolean> {
   const { data: items } = await supabase
@@ -1178,7 +1234,7 @@ async function reopeningCapReached(
 
   if (tenderOutcome(items) === null) return false;
 
-  return openTenderCapReached(tenderId, store, supabase);
+  return openTenderCapReached(tenderId, orgId);
 }
 
 /**

@@ -10,12 +10,13 @@ import {
 } from "@/app/actions/comparison";
 import { ChangeFigure } from "@/components/ui/change-figure";
 import { Input } from "@/components/ui/input";
-import { marginOf } from "@/lib/comparison/pricing";
+import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
+import { isUncosted, marginOf } from "@/lib/comparison/pricing";
 import type { SheetItem } from "@/lib/comparison/sheet";
 
 /**
- * Pricing, inline in the Item's row: landed cost, selling price, and the Margin between
- * them.
+ * Pricing, at the foot of the opened Item: landed cost, selling price, and the Margin
+ * between them (ADR-0045).
  *
  * **Margin computes live, in the browser, as the selling price is typed.** That is the
  * whole reason this is a client component. Somebody works out what to bid by moving the
@@ -55,7 +56,8 @@ import type { SheetItem } from "@/lib/comparison/sheet";
  * That is deliberate rather than overlooked. A cost with nothing added for freight is not
  * wrong, only incomplete, and it misleads solely through a profit — so the marker appears
  * on the beat the profit does, which is the same keystroke somebody is watching when it
- * would first matter to them.
+ * would first matter to them. The other way round it is said: a selling price with no cost has
+ * a Margin nobody can work out yet, and the row says "Provisional" as the totals do.
  *
  * Each field saves on its way out — blur, or Enter — rather than behind a Save button per
  * row, and each is its own form so that a page with no JavaScript still writes both.
@@ -110,12 +112,14 @@ export function ItemPricing({
   // Hand-edited here but not yet saved. The save will stamp `landed_cost_confirmed_at`,
   // so the Margin is allowed to be a number now rather than a beat later.
   const editedHere = landedCost !== fieldValue(item.landedCostPerUnit);
-  const margin = marginOf({
+  const figures = {
     quantity: item.quantity,
     landedCostPerUnit: typedAmount(landedCost),
     landedCostConfirmed: editedHere || item.landedCostConfirmedAt !== null,
     sellingPricePerUnit: typedAmount(sellingPrice),
-  });
+  };
+  const margin = marginOf(figures);
+  const provisional = margin?.provisional ?? isUncosted(figures);
 
   const identity = (
     <>
@@ -125,8 +129,8 @@ export function ItemPricing({
   );
 
   return (
-    <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-field">
-      <div className="grid grid-cols-2 gap-field">
+    <div className="item-block flex min-w-0 flex-col gap-2">
+      <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[176px_176px]">
         <PriceField
           action={setLandedCostAction}
           name="landedCostPerUnit"
@@ -165,18 +169,19 @@ export function ItemPricing({
       </div>
 
       {/* Below the fields, never beside them — see the note at the top. */}
-      <dl className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-1">
         <MarginFigure
           label={t("label.marginPerUnit")}
           value={margin?.perUnit ?? null}
           currency={reportingCurrency}
-          provisional={margin?.provisional ?? false}
+          decimals={4}
+          provisional={provisional}
         />
         <MarginFigure
           label={t("label.marginOnLine")}
           value={margin?.onLine ?? null}
           currency={reportingCurrency}
-          provisional={margin?.provisional ?? false}
+          provisional={provisional}
         />
       </dl>
     </div>
@@ -231,14 +236,16 @@ function PriceField({
 }) {
   const t = useTranslations("comparison.pricing");
   const [state, formAction, isPending] = useActionState(action, initialState);
+  useUnfoldsWhenRefused(state);
   const form = useRef<HTMLFormElement>(null);
 
   return (
     <form ref={form} action={formAction} className="flex min-w-0 flex-col gap-1">
       {children}
 
-      <span className="field-label" aria-hidden>
-        {caption}
+      <span className="field-label flex flex-wrap justify-between gap-x-2" aria-hidden>
+        <span>{caption}</span>
+        <span>{currency}</span>
       </span>
 
       <Input
@@ -269,7 +276,7 @@ function PriceField({
 
           form.current?.requestSubmit();
         }}
-        className="h-11 text-right tabular-nums"
+        className="text-right tabular-nums"
       />
 
       <button type="submit" className="sr-only">
@@ -290,19 +297,22 @@ function MarginFigure({
   label,
   value,
   currency,
+  decimals,
   provisional,
 }: {
   label: string;
   value: number | null;
   /** The Tender's Reporting Currency — a Margin is a difference of two figures in it. */
   currency: string;
+  /** At most, where that is more than the currency has: the two prices of one unit have four. */
+  decimals?: number;
   provisional: boolean;
 }) {
   return (
     <div className="flex min-w-0 items-baseline gap-1.5">
       <dt className="field-label">{label}</dt>
       <dd>
-        <Margin value={value} currency={currency} provisional={provisional} />
+        <Margin value={value} currency={currency} decimals={decimals} provisional={provisional} />
       </dd>
     </div>
   );
@@ -324,15 +334,15 @@ function MarginFigure({
 function Margin({
   value,
   currency,
+  decimals,
   provisional,
 }: {
   value: number | null;
   currency: string;
+  decimals?: number;
   provisional: boolean;
 }) {
   const t = useTranslations("comparison");
-
-  if (value === null) return <span className="text-muted-foreground">{emDash}</span>;
 
   // Flag, not ink: provisional is a property of the figure — what this Margin *is* —
   // rather than a state of the Tender or a thing that has gone wrong.
@@ -340,11 +350,13 @@ function Margin({
     return <span className="text-flag-ink text-xs font-medium">{t("provisional")}</span>;
   }
 
+  if (value === null) return <span className="text-muted-foreground">{emDash}</span>;
+
   // A Margin is a *change* figure — selling price less what it cost us — so it says which
   // way it went, in the convention of the language the screen is being rendered in
   // (ADR-0023). The hue inverts between `en` and `zh-Hans`; the triangle and the sign do
   // not, and they are what a reader in greyscale or in sunlight is left with.
-  return <ChangeFigure amount={value} currency={currency} />;
+  return <ChangeFigure amount={value} currency={currency} maximumFractionDigits={decimals} />;
 }
 
 const initialState: PricingState = {};

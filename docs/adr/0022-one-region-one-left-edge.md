@@ -1,5 +1,7 @@
 # One region, one left edge, and a measure inside it
 
+> **28 December 2026.** The 1280px region is a panel beside the side menu since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), and the app bar it lined up with is gone. The form for a price is a panel with a width of its own. Standing: one left edge on every screen, and the measure inside it.
+
 _Written by [#131](https://github.com/Mikepeerawit-com/tender-tracker/issues/131), ticket 2 of [#129](https://github.com/Mikepeerawit-com/tender-tracker/issues/129)._
 
 **Status:** accepted. Supersedes the per-screen committed widths that [ADR-0021](0021-two-destinations-and-the-device-follows-the-role.md)'s 2 September 2026 amendment and [#97](https://github.com/Mikepeerawit-com/tender-tracker/issues/97) settled. Everything else in ADR-0021 stands: two destinations, the bottom bar below `md`, and the device following the role.

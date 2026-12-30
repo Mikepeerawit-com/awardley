@@ -5,6 +5,7 @@ import { signIn } from "@/lib/auth/session";
 import { setLandedCost, setSellingPrice, selectQuote } from "@/lib/comparison/sheet";
 import { respondingRates } from "@/lib/fx/rate-stub";
 import { readPriceSheetItems } from "@/lib/price-sheet/items";
+import { cannotDownloadPriceSheet } from "@/lib/price-sheet/words";
 import {
   createQuote,
   recordNoSupplierFound,
@@ -183,7 +184,7 @@ beforeAll(async () => {
       owner,
     ),
   ));
-  itemIds = (await getTender(tenderId, owner))!.items.map((item) => item.id);
+  itemIds = (await getTender(tenderId, orgId, owner))!.items.map((item) => item.id);
 
   const [gauze, sutures, drapes, swabs, splints] = itemIds;
 
@@ -359,7 +360,7 @@ describe("what is in the file", () => {
   });
 
   it("is what the step on the screen said it would be", async () => {
-    const screen = await loadTenderScreen(tenderId, people.owner.id, stores.owner);
+    const screen = await loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner);
 
     expect(screen).toMatchObject({
       screen: "comparison",
@@ -401,13 +402,14 @@ describe("what is in the file", () => {
 
     expect(text.match(/Row \d+\./g)!.length).toBe(999 * 2);
     expect(text).toContain(">1068.93<");
-  });
+    // 1,000 Items on a database every other suite is using at the same moment.
+  }, 30_000);
 });
 
 describe("the answer", () => {
   it("is a file to keep, named after the Tender and never cached", async () => {
     const response = await download("owner");
-    const reference = (await getTender(tenderId, stores.owner))!.reference;
+    const reference = (await getTender(tenderId, orgId, stores.owner))!.reference;
 
     expect(Object.fromEntries(response.headers)).toMatchObject({
       "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -426,11 +428,51 @@ describe("the answer", () => {
     );
   });
 
+  it("is of what the page showed, or is no file and says that something changed", async () => {
+    const [gauze] = itemIds;
+    const mark = async () => {
+      const view = await loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner);
+
+      if (view.screen !== "comparison" || typeof view.priceSheet !== "object" || !view.priceSheet) {
+        throw new Error("the Owner has no price sheet");
+      }
+
+      return view.priceSheet.mark;
+    };
+    const sell = async (sellingPricePerUnit: number) =>
+      must(await setSellingPrice({ tenderItemId: gauze, sellingPricePerUnit }, stores.owner));
+    const shown = await mark();
+    const asked = `?shown=${shown}&vat=7`;
+
+    expect((await download("owner", { vat: asked })).status).toBe(200);
+
+    try {
+      await sell(price.selling + 1);
+
+      for (const locale of ["en", "zh-Hans"] as const) {
+        const refused = await download("owner", { vat: asked, locale });
+
+        expect(refused.status).toBe(409);
+        expect(refused.headers.get("content-disposition")).toBeNull();
+        expect(await refused.text()).toBe(cannotDownloadPriceSheet(locale, "changed"));
+      }
+      // As the page would ask once it is loaded again, and as one from before asks.
+      expect((await download("owner", { vat: `?shown=${await mark()}&vat=7` })).status).toBe(200);
+      expect((await download("owner")).status).toBe(200);
+      // Nobody else is told that anything changed.
+      expect((await download("mate", { vat: asked })).status).toBe(404);
+    } finally {
+      await sell(price.selling);
+    }
+
+    expect(await mark()).toBe(shown);
+  });
+
   it("is a sheet with empty prices and zero totals while nothing has a price", async () => {
     const { tenderId: unpriced } = must(
       await createTender({ ...tenderFields(), items: [asked("Bandage")] }, stores.owner),
     );
-    const [{ id: bandage }] = (await getTender(unpriced, stores.owner))!.items;
+    const [{ id: bandage }] = (await getTender(unpriced, orgId, stores.owner))!.items;
 
     must(await addAssignee({ tenderItemId: bandage, userId: people.owner.id }, stores.owner));
     must(
@@ -453,7 +495,7 @@ describe("the answer", () => {
     // twice because `everythingIn` holds every part as stored and as read.
     expect(text).toMatch(/<c r="H7"[^>]*><v>\d+<\/v><\/c><\/row>/);
     expect(text.match(/<c r="[JKL]8" s="8"><v>0\.00<\/v>/g)).toHaveLength(3 * 2);
-    expect(await loadTenderScreen(unpriced, people.owner.id, stores.owner)).toMatchObject({
+    expect(await loadTenderScreen(unpriced, { id: people.owner.id, orgId }, stores.owner)).toMatchObject({
       priceSheet: {
         priced: 0,
         total: 1,
@@ -466,7 +508,7 @@ describe("the answer", () => {
     const { tenderId: over } = must(
       await createTender({ ...tenderFields(), items: [asked("Bandage")] }, stores.owner),
     );
-    const [{ id }] = (await getTender(over, stores.owner))!.items;
+    const [{ id }] = (await getTender(over, orgId, stores.owner))!.items;
 
     must(
       await setItemOutcome(
@@ -505,7 +547,7 @@ describe("when a read fails", () => {
     }
   }
 
-  const screenNow = () => loadTenderScreen(tenderId, people.owner.id, stores.owner);
+  const screenNow = () => loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner);
 
   it("never hides the Alternative when the Quotes did not come back", async () => {
     const [screen, items] = await failing(/\/rest\/v1\/quotes\?/, () =>
@@ -602,7 +644,7 @@ describe("who gets it", () => {
 
   it("is not told to anybody else on the screen either", async () => {
     for (const who of ["mate", "admin"] as const) {
-      expect(await loadTenderScreen(tenderId, people[who].id, stores[who])).not.toHaveProperty(
+      expect(await loadTenderScreen(tenderId, { id: people[who].id, orgId }, stores[who])).not.toHaveProperty(
         "priceSheet",
       );
     }
@@ -614,7 +656,7 @@ describe("who gets it", () => {
       const calls = vi.spyOn(globalThis, "fetch");
 
       try {
-        await loadTenderScreen(tenderId, people[who].id, stores[who]);
+        await loadTenderScreen(tenderId, { id: people[who].id, orgId }, stores[who]);
 
         return calls.mock.calls.filter(([input]) =>
           ownRead.test(decodeURIComponent(input instanceof Request ? input.url : String(input))),
@@ -643,7 +685,7 @@ describe("who gets it", () => {
 
     try {
       await refused(await download("owner"));
-      expect(await loadTenderScreen(tenderId, people.owner.id, stores.owner)).toMatchObject({
+      expect(await loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner)).toMatchObject({
         screen: "comparison",
         priceSheet: null,
       });

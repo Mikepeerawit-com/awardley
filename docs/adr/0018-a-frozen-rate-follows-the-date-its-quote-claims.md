@@ -1,5 +1,7 @@
 # A Frozen Rate follows the date its Quote claims
 
+> **29 December 2026.** A price is corrected in the form it was added in, which says that its currency cannot be changed there, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Standing: everything this decides.
+
 Ticket 55 ([#55](https://github.com/Mikepeerawit-com/tender-tracker/issues/55)) makes a Quote correctable for the first time. That reopens a rule `CONTEXT.md` states flatly — a **Frozen Rate** is *"never re-fetched"* — because until now nothing could change about a Quote after it was written, and the rule never had to say what it was refusing.
 
 **It is refusing time, not arithmetic.** Correcting a price keeps the rate. Correcting `quoted_at` re-freezes it against the new date.

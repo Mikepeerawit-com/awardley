@@ -6,8 +6,8 @@ import { listTenderFiles } from "@/lib/files/tender-files";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import { listReferenceImages, type ReferenceImage } from "@/lib/images/reference-images";
 import { listMembers, type Member } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
-import { noPlan } from "@/lib/plan/plan";
+import { orgSettingsOf } from "@/lib/org/org";
+import { noPlan, referenceImageCap, remainingUnderCap } from "@/lib/plan/plan";
 import { readPriceSheetItems } from "@/lib/price-sheet/items";
 import {
   priceSheetSummary,
@@ -25,21 +25,16 @@ type TenderScreenFacts = {
   members: Member[];
   timezone: string;
   referenceImages: ReferenceImage[];
-  /** The ones nobody has said which Item they are of. Split here so the screen does not. */
-  unassignedImages: ReferenceImage[];
+  /**
+   * How many more Reference Images the plan has room for, and null for no limit. A courtesy to
+   * the picker: the signing step refuses the same way, and is what actually holds.
+   */
+  pictureAllowance: number | null;
   /**
    * The PDF, Excel and Word files on the Tender, for every reader alike: everybody in the
    * organisation may open one. Null when they could not be read.
    */
   files: TenderFile[] | null;
-  /**
-   * The Items **this reader** holds and has neither Quoted nor recorded No Supplier
-   * Found on.
-   *
-   * Empty for a reader who owes nothing, for anybody holding none of this Tender's
-   * Items, and for a Tender whose Bid has gone out — see {@link outstandingFor}.
-   */
-  outstandingForYou: OutstandingItem[];
 };
 
 /**
@@ -155,14 +150,11 @@ export type SourcingItem = {
   yourNoSupplierFound: NoSupplierFound | null;
 };
 
-/** One Item a reader still owes an answer on, and enough of it to name and link to. */
-export type OutstandingItem = { id: string; productName: string };
-
 /**
  * Everything screen 5 draws, read in one round trip's worth of time instead of five.
  *
  * The page awaited six times in a row before it rendered anything — `currentUser`, then
- * `getTender`, then `listMembers`, then `getOrgSettings`, then `listReferenceImages`,
+ * `getTender`, then `listMembers`, then `orgSettingsOf`, then `listReferenceImages`,
  * then `getComparisonSheet` — each one waiting on the last for no reason but the order
  * they happened to be written in. This is the same fix #57 applied to the item sourcing
  * screen in `loadItemSourcingScreen`; the detail page simply never got it, and it is the
@@ -183,8 +175,9 @@ export type OutstandingItem = { id: string; productName: string };
  * `currentUser` is deliberately *not* in here. It stays on the page as the gate, and it is
  * free by then: `(app)/layout.tsx` has already asked, and `currentUser` is wrapped in
  * React `cache()`, so the page's call is answered from the request rather than the network.
- * The caller's id arrives as an argument for that reason — the "outstanding for you" band
- * is per-viewer, and asking again in here would undo the arrangement above.
+ * The caller arrives as an argument for that reason: asking again in here would undo the
+ * arrangement above. Their organisation comes with them, and is the one whose people and
+ * settings these are.
  *
  * **The viewer decides the shape, not the reads** (ADR-0020, #92). The same six queries
  * run for everybody, and the price sheet's Items are the one read that does not: only the
@@ -192,9 +185,9 @@ export type OutstandingItem = { id: string; productName: string };
  * Tender and the plan, beside the others and not after them. What changes is what is
  * assembled out of them, and a non-Owner is handed an object with no comparison sheet and
  * no money in it. Reading the sheet and then narrowing it looks wasteful and is the honest
- * arrangement: an Assignee's own Quotes, their own refusals and the "outstanding for you"
- * band are all read out of it, so the alternative is three narrower queries in place of
- * one — more round trips on the slowest screen in the app, to save none.
+ * arrangement: an Assignee's own Quotes and their own refusals are both read out of it, so
+ * the alternative is two narrower queries in place of one — more round trips on the slowest
+ * screen in the app, to save none.
  *
  * **Shaped here and enforced in the database** (ADR-0044). A reader's own session is not
  * shown a rival's Quote or any decision that is not theirs. This decides which screen they
@@ -206,14 +199,14 @@ export type OutstandingItem = { id: string; productName: string };
  */
 export async function loadTenderScreen(
   tenderId: string,
-  callerId: string,
+  { id: callerId, orgId }: { id: string; orgId: string },
   store: SessionCookieStore,
 ): Promise<TenderScreenData> {
-  const tenderRead = getTender(tenderId, store);
-  const settingsRead = getOrgSettings(store);
-  const [tender, members, settings, referenceImages, files, sheet, sheetItems] = await Promise.all([
+  const tenderRead = getTender(tenderId, orgId, store);
+  const settingsRead = orgSettingsOf(orgId);
+  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems] = await Promise.all([
     tenderRead,
-    listMembers(store),
+    listMembers(orgId),
     settingsRead,
     listReferenceImages(tenderId, store),
     listTenderFiles(tenderId, callerId, store),
@@ -225,6 +218,12 @@ export async function loadTenderScreen(
     ),
   ]);
 
+  // Read beside the Tender and by its id alone, so they are its only once it is there: no Tender
+  // of this organisation has nothing on it, whatever came back for the id.
+  const referenceImages = tender === null ? [] : pictures;
+  const files = tender === null ? [] : itsFiles;
+  const sheet = tender === null ? { ...itsSheet, items: [] } : itsSheet;
+
   const facts = {
     tender,
     members,
@@ -232,14 +231,11 @@ export async function loadTenderScreen(
     // they land on is the day it was in Bangkok — never the day it was on a Vercel box.
     timezone: settings.timezone,
     referenceImages,
-    unassignedImages: referenceImages.filter((image) => image.tenderItemId === null),
+    pictureAllowance: remainingUnderCap(
+      referenceImageCap(settings.plan, tender?.items.length ?? 0),
+      referenceImages.length,
+    ),
     files,
-    // A filter over data already in hand, not a sixth read. The sheet carries every
-    // Quote's `sourcedByUserId` and every No Supplier Found record's `userId` because the
-    // screen already draws both — so who owes what is a question the batch can already
-    // answer, and asking the database again would put a round trip back on the slowest
-    // screen in the app to learn something it had just been told.
-    outstandingForYou: outstandingFor(callerId, tender, sheet),
   };
 
   // `tender?.ownerUserId ?? null` rather than a separate check for the 404: a Tender
@@ -336,70 +332,4 @@ function yourWorkOnly(
       [...sheet.photos].filter(([quoteId]) => yours.has(quoteId)),
     ),
   };
-}
-
-/**
- * What one reader still owes on this Tender.
- *
- * An Assignee who is nagged, taps the Group Robot link and arrives here was shown the
- * Owner's price-comparison sheet with no statement anywhere of what **they personally**
- * had to do. This is that statement, and it is deliberately *personal*: an Owner who is
- * also an Assignee sees what they owe, never what the team owes. A band that reported the
- * team's outstanding work would be a status report, and it would never be empty, which is
- * what makes it mean something when it is there.
- *
- * **No Supplier Found counts as an answer, not a gap.** "Nobody could supply this" and
- * "nobody tried" mean opposite things — only one of them is worth chasing somebody about,
- * and treating the first as the second is how a team learns to ignore the nag.
- *
- * **Somebody owes only the Items they hold** (ADR-0033), and holding none gets no band
- * at all. Only an Assignee may enter a Quote and Assignees enrol themselves per Item, so
- * every Item would otherwise read as outstanding for an Owner who never took one on —
- * nagging them about work they cannot do, with links to a screen that would refuse
- * them. Under dividing this is also what keeps the band honest: a colleague's Item is
- * their work, not this reader's.
- *
- * **Nothing is owed on work that is over**, which is two conditions and not one:
- *
- * 1. **The Bid has gone out.** Sourcing a price for a Tender already with the client
- *    changes nothing, so a submitted Tender owes nobody anything — the same reading
- *    ADR-0005 takes when it stops nagging one, and the same one `worklistGroup` takes when
- *    it refuses to call a submitted Tender "coming up".
- * 2. **The Item has an Outcome.** An Item marked `no_bid` is one somebody decided not to
- *    price; `won`, `lost` and `cancelled` are all likewise finished. Naming any of them
- *    would link an Assignee to a sourcing screen for work that will never be done.
- *
- * Both are what keeps the band's *emptiness* meaningful, which is the whole of why it is
- * personal: a band that outlived the work it described would be back to being a status
- * report, and one that nagged forever about a Tender lost in March would be worse.
- */
-function outstandingFor(
-  callerId: string,
-  tender: Tender | null,
-  sheet: ComparisonSheet,
-): OutstandingItem[] {
-  if (tender === null) return [];
-  if (tender.submittedAt !== null) return [];
-
-  const held = new Set(
-    tender.items
-      .filter((item) => item.assignees.some((assignee) => assignee.id === callerId))
-      .map((item) => item.id),
-  );
-
-  // The Outcome is on the Tender's Items and the sourcing is on the sheet's, so the two
-  // are matched by id rather than one being read off the other. Both are already in hand.
-  const decided = new Set(
-    tender.items.filter((item) => item.outcome !== null).map((item) => item.id),
-  );
-
-  return sheet.items
-    .filter(
-      (item) =>
-        held.has(item.id) &&
-        !decided.has(item.id) &&
-        !item.quotes.some((quote) => quote.sourcedByUserId === callerId) &&
-        !item.sourcing.noSupplierFound.some((refusal) => refusal.userId === callerId),
-    )
-    .map((item) => ({ id: item.id, productName: item.productName }));
 }

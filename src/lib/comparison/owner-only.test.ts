@@ -96,9 +96,7 @@ async function stagedTender(org_id: string, owner: Role, sourcedBy: Role): Promi
 
 /** The five acts, each on one Item or its Quote. */
 const acts = {
-  "select a Quote": (on: Staged, who: ReturnType<typeof memoryCookieStore>) =>
-    selectQuote({ tenderItemId: on.item, quoteId: on.quote }, who),
-  "set the Landed Cost": (on, who) =>
+  "set the Landed Cost": (on: Staged, who: ReturnType<typeof memoryCookieStore>) =>
     setLandedCost({ tenderItemId: on.item, landedCostPerUnit: 999, confirmedAt: at }, who),
   "set the selling price": (on, who) =>
     setSellingPrice({ tenderItemId: on.item, sellingPricePerUnit: 999 }, who),
@@ -108,6 +106,9 @@ const acts = {
       who,
     ),
   "reopen a Quote": (on, who) => clearRuledOut(on.quote, who),
+  // After reopening it, because a Ruled Out Quote cannot be Selected.
+  "select a Quote": (on, who) =>
+    selectQuote({ tenderItemId: on.item, quoteId: on.quote }, who),
 } satisfies Record<
   string,
   (on: Staged, who: ReturnType<typeof memoryCookieStore>) => Promise<{ ok: boolean }>
@@ -289,7 +290,7 @@ describe("somebody who is not the Tender's Owner", () => {
   });
 
   it.each(nonOwners)("is drawn the screen with none of the five on it as %s", async (who) => {
-    expect((await loadTenderScreen(here.tender, ids[who], stores[who])).screen).toBe("sourcing");
+    expect((await loadTenderScreen(here.tender, { id: ids[who], orgId: org }, stores[who])).screen).toBe("sourcing");
   });
 
   it("is told it is the Owner's, and not what the plan includes", async () => {
@@ -320,6 +321,7 @@ describe("the Owner", () => {
   it("may do all five", async () => {
     expect(await answers(here, stores.owner)).toEqual(everyAct({ ok: true }));
     expect(await stored(here)).toMatchObject({
+      selected_quote_id: here.quote,
       landed_cost_per_unit: 999,
       selling_price_per_unit: 999,
       ...unjudged,
@@ -377,10 +379,28 @@ describe("the Owner", () => {
 
     try {
       for (const act of ["set the Landed Cost", "set the selling price"] as const) {
+        await update("users", ids.inBoth, { active_org_id: otherOrg });
+
+        // The Item supplies its own organisation's plan, whichever one is active by then.
+        const answer = await withReadsOf(
+          "tender_items",
+          async (real) => {
+            const item = await real();
+
+            await update("users", ids.inBoth, { active_org_id: org });
+
+            return item;
+          },
+          () => acts[act](theirs, stores.inBoth),
+        );
+
+        expect(answer, act).toEqual({ ok: false, reason: "not_on_plan" });
+
+        // Let in for the first organisation, the Item of the other is not there to price,
+        // even once that one is active.
         await update("users", ids.inBoth, { active_org_id: org });
 
-        // The Item supplies its own organisation's plan, whichever one is active.
-        const answer = await withReadsOf(
+        const elsewhere = await withReadsOf(
           "tender_items",
           async (real) => {
             await new Promise((resolve) => setTimeout(resolve, 500));
@@ -391,7 +411,7 @@ describe("the Owner", () => {
           () => acts[act](theirs, stores.inBoth),
         );
 
-        expect(answer, act).toEqual({ ok: false, reason: "not_on_plan" });
+        expect(elsewhere, act).toEqual({ ok: false, reason: "not_found" });
       }
 
       expect(await stored(theirs)).toEqual(before);
@@ -403,6 +423,8 @@ describe("the Owner", () => {
 
   it("does not select a Quote that could not be read, or empty the cost for it", async () => {
     await update("tender_items", here.item, { landed_cost_confirmed_at: null });
+    // Reopened, so that nothing but the missing read is in the way of selecting it.
+    await update("quotes", here.quote, unjudged);
 
     const before = await stored(here);
 

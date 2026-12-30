@@ -1,5 +1,7 @@
 # The dashboard is an action board, and every metric is a query
 
+> **28 December 2026.** The list is grouped by whose move it is, and no longer by which date comes next, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Standing: one group for each Tender, Submission Missed pinned on top, and no cards of numbers.
+
 > **Amended by ticket 11 (v1 scope).** The action board splits in two on cost, and only one half ships in v1. The three **action blocks** — Submission Missed, Sourcing Overdue, Coming up — are the tender list's grouping and sort order, so they ship. The two **money cards** — Bids out with clients, Margin won this month — are deferred to v1.1 on this ADR's own reasoning: it deleted the count cards because *"counting is not worth a card at this volume"*, and two money figures over six tenders are the same argument in a different unit. Deferring costs nothing, because the metrics need **no new columns**. Ticket 11 also settled the Landed Cost question left open below, and its answer **does** add one column — see Consequences.
 
 `buildspec_1` specified four cards — "active tenders, due this week, won this month, total quoted value". Building them against a deliberately awkward dataset showed that all four are **labels, not definitions**, and that three of them are wrong in ways invisible from the card itself. A dashboard that lies quietly is worse than no dashboard, so each surviving number is specified here as a query.

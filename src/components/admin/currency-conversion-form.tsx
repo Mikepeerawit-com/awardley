@@ -4,6 +4,8 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { setFxBufferAction, type FxBufferState } from "@/app/actions/admin";
+import { Way, Ways } from "@/components/settings/settings-parts";
+import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,8 +27,8 @@ const initialState: FxBufferState = {};
  * wrong with what somebody typed never gets the chance. `inputMode="decimal"` is what
  * gets the numeric keypad on a phone, which is the half of `type="number"` worth having.
  *
- * The `%` beside the box is `aria-hidden` because the label already carries the unit;
- * read aloud it would say the sign twice and mean it once.
+ * The `%` beside the box is `aria-hidden` because the box's own label says "in percent",
+ * which the heading above it leaves to the sign; read aloud it would be said twice.
  */
 export function CurrencyConversionForm({ percent }: { percent: number }) {
   const t = useTranslations("currencyConversion");
@@ -34,49 +36,51 @@ export function CurrencyConversionForm({ percent }: { percent: number }) {
     setFxBufferAction,
     initialState,
   );
+  const { keep, typed } = useTyped(state.status);
 
   return (
-    <form action={formAction} className="flex flex-col gap-field">
-      <p className="type-quiet">{t("current", { percent })}</p>
-
-      <div className="flex flex-col gap-label">
-        <Label htmlFor="percent">{t("label")}</Label>
-        <div className="flex items-center gap-2">
-          <Input
-            id="percent"
-            name="percent"
-            type="text"
-            inputMode="decimal"
-            defaultValue={String(percent)}
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            className="h-11 w-28"
-          />
-          <span aria-hidden className="text-muted-foreground text-sm">
-            {t("percentSign")}
-          </span>
-        </div>
-        <p className="type-quiet">{t("help")}</p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={isPending} className="h-11">
-          {isPending ? t("saving") : t("save")}
-        </Button>
-        {state.status ? (
-          <span
-            role="status"
-            className={
-              state.status === "saved"
-                ? "text-muted-foreground text-xs"
-                : "text-destructive text-xs"
-            }
-          >
-            {t(`status.${state.status}`)}
-          </span>
-        ) : null}
-      </div>
-    </form>
+    <Ways>
+      <Way title={t("label")}>
+        <p id="percent-help">{t("help")}</p>
+        <form action={formAction} onSubmit={keep} className="mt-2">
+          <ShownOrgField />
+          <div className="flex items-center gap-2">
+            <Label htmlFor="percent" className="sr-only">
+              {t("field")}
+            </Label>
+            <Input
+              id="percent"
+              aria-describedby="percent-help"
+              name="percent"
+              type="text"
+              inputMode="decimal"
+              defaultValue={typed("percent", String(percent))}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              className="w-20 text-right"
+            />
+            <span aria-hidden className="text-muted-foreground">
+              {t("percentSign")}
+            </span>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? t("saving") : t("save")}
+            </Button>
+          </div>
+          {state.status ? (
+            <p
+              role="status"
+              className={
+                state.status === "saved"
+                  ? "text-muted-foreground mt-1"
+                  : "text-destructive mt-1"
+              }
+            >
+              {t(`status.${state.status}`)}
+            </p>
+          ) : null}
+        </form>
+      </Way>
+    </Ways>
   );
 }

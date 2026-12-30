@@ -1,20 +1,14 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import "@/app/globals.css";
 
-import { SelectQuoteButton } from "@/components/comparison/select-quote-button";
-import { NoSupplierFoundForm } from "@/components/quotes/no-supplier-found-form";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
-import {
-  ClearSubmissionButton,
-  RecordSubmissionButton,
-} from "@/components/tenders/outcome-controls";
 import { AddTenderItemsForm } from "@/components/tenders/tender-item-forms";
-import { describeElement, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
+import { drawn, expectNoSidewaysScroll, phone, undersized } from "@/test/layout";
 import {
   Body,
   locales,
@@ -49,7 +43,7 @@ import {
  * ## The claim
  *
  * For every screen in both shared records: press a submit control, and if the press left it
- * **disabled**, what it says has to have changed.
+ * **disabled**, outright or with `aria-disabled`, what it says has to have changed.
  *
  * The conditional is the whole of the exclusion list, and it is deliberately a property
  * rather than a list of names. A control with no pending state at all is not disabled by
@@ -165,9 +159,6 @@ vi.mock("@/app/actions/comparison", () => ({
   setSellingPriceAction: () => new Promise(() => {}),
 }));
 
-/** The 44px floor, restated here because a pending label is a way to fall through it. */
-const floor = 44;
-
 /**
  * Every control on the screen that posts something, as a thumb can reach it.
  *
@@ -177,21 +168,26 @@ const floor = 44;
  * anything to say.
  *
  * **A `method="get"` form is excluded because it is a navigation, not a write.** The one
- * in the app is the tender list's search (`ReduceBar`), and nothing about it is in this
+ * in the app is the tender list's search (`ListTools`), and nothing about it is in this
  * suite's claim: it posts nothing, it starts no action, `useActionState` never sees it,
  * and it cannot go dim because the press that would fade it is the press that leaves the
  * page. Pressing it here does not fail the assertion — it navigates the harness iframe
  * out from under the run, which is how it announced itself. Server Actions compose as
  * `POST` and are untouched by this, so the selector stays as narrow as the reason for it.
+ *
+ * **Of the whole document**, because a menu and the box of people are drawn at the end of it
+ * and not inside the page that opened them.
  */
-function submits(container: HTMLElement): HTMLButtonElement[] {
+function submits(): HTMLButtonElement[] {
   return [
-    ...container.querySelectorAll<HTMLButtonElement>("button[type='submit']"),
+    ...document.body.querySelectorAll<HTMLButtonElement>("button[type='submit']"),
   ].filter(
     (control) =>
       drawn(control) &&
       control.tabIndex >= 0 &&
       control.closest(".sr-only") === null &&
+      // The page under a panel, which nobody can press until the panel is closed.
+      control.closest("[inert]") === null &&
       control.closest("form[method='get']") === null,
   );
 }
@@ -204,18 +200,20 @@ function submits(container: HTMLElement): HTMLButtonElement[] {
  * thumbnail, and the name carries the position so that four of them are four buttons. A
  * pending state that moved one and not the other would leave the reader who hears the
  * screen with the fade and none of the news.
+ *
+ * And the tick, for a control that is one: a name in the box of people keeps its own words
+ * and its full ink while it saves, and what moves with the press is the tick beside it.
  */
 function says(control: HTMLElement): string {
-  return (control.getAttribute("aria-label") ?? control.textContent ?? "").trim();
+  const words = (control.getAttribute("aria-label") ?? control.textContent ?? "").trim();
+  const ticked = control.getAttribute("aria-checked");
+
+  return ticked === null ? words : `${words}, ticked: ${ticked}`;
 }
 
-/** Why this control is under the floor, or `null` if it clears it. */
-function undersized(control: HTMLElement): string | null {
-  const { width, height } = control.getBoundingClientRect();
-
-  if (width >= floor && height >= floor) return null;
-
-  return `${Math.round(width)}×${Math.round(height)} — ${describeElement(control)}`;
+/** Taken away while it works, by `disabled` or by saying so and keeping the keyboard. */
+function isDim(control: HTMLButtonElement): boolean {
+  return control.disabled || control.getAttribute("aria-disabled") === "true";
 }
 
 /** One press on one screen: what it said before, and what it said after. */
@@ -231,16 +229,23 @@ type Press = { screen: string; before: string; after: string };
  */
 async function pressEachSubmit(
   name: string,
-  draw: () => HTMLElement,
+  draw: () => void,
 ): Promise<Press[]> {
   const user = userEvent.setup();
   const reported: Press[] = [];
-  const count = submits(draw()).length;
+  // One screen at a time, or a menu left open by the last one is pressed for this one.
+  const fresh = () => {
+    cleanup();
+    draw();
+
+    return submits();
+  };
+  const count = fresh().length;
 
   for (let index = 0; index < count; index += 1) {
-    const control = submits(draw())[index];
+    const control = fresh()[index];
 
-    if (control === undefined || control.disabled) continue;
+    if (control === undefined || isDim(control)) continue;
 
     const before = says(control);
 
@@ -251,11 +256,12 @@ async function pressEachSubmit(
     // measured a different button would report green about the wrong control.
     expect(control.isConnected, `${name}: the pressed control left the screen`).toBe(true);
 
-    if (!control.disabled) continue;
+    if (!isDim(control)) continue;
 
     reported.push({ screen: name, before, after: says(control) });
 
-    // And it is still a control, at the size and in the row it was drawn in.
+    // And it is still a control a thumb can hit, in the row it was drawn in: a pending label
+    // is one way to fall through the floor.
     expect(undersized(control), `${name}: "${says(control)}" is under the floor`).toBeNull();
     expectNoSidewaysScroll();
   }
@@ -271,13 +277,11 @@ describe.each(locales)(`read in %s at ${phone.width}px`, (locale, messages) => {
     "says what it is doing, rather than only going dim, on %s",
     async (name, body) => {
       const reported = await pressEachSubmit(name, () => {
-        const { container } = render(
+        render(
           <Screen theme="light" locale={locale} messages={messages}>
             {body}
           </Screen>,
         );
-
-        return container;
       });
 
       pressed.push(...reported);
@@ -300,13 +304,11 @@ describe.each(locales)(`read in %s at ${phone.width}px`, (locale, messages) => {
     ),
   )("says what it is doing, rather than only going dim, on %s", async (name, body) => {
     const reported = await pressEachSubmit(name, () => {
-      const { container } = render(
+      render(
         <SignedOut theme="light" locale={locale} messages={messages}>
           {body}
         </SignedOut>,
       );
-
-      return container;
     });
 
     pressed.push(...reported);
@@ -335,23 +337,12 @@ describe("the walk itself", () => {
 });
 
 /**
- * **The five controls the record cannot draw**, pressed directly — the shape
+ * **The control the record cannot draw**, pressed directly — the shape
  * `target.layout.test.tsx` ends on, and for the same reason: a guard that is a property of
  * every screen still only reaches the screens somebody composed.
  *
- * - **Record the bid as sent**, and **It has not gone out** beside it. `OutcomePanel` is an
- *   `async` Server Component that awaits `tenderVerdict`, so it is on no screen in the
- *   record at all — the note at the head of `@/test/screens` says so and says what it would
- *   take to change. The two buttons inside it are sync and can be drawn here.
- * - **Add me**, which is drawn only for a reader who is not already an Assignee. Every
- *   composition of the Tender detail is read by somebody who is.
- * - **I found one after all**, which is drawn only where the reader has already recorded
- *   that they could not source the Item. The record draws the other half of that pair.
- * - **The undo on a Selected Quote.** The working sheet is in the record and five of its
- *   *Select* buttons are pressed by the walk above — but none of them is the Selected one:
- *   the fixture names a `selectedQuoteId` that no drawn row matches, so the sheet composes
- *   at 390px with nothing chosen on it. That is a gap in the record rather than in this
- *   suite, and it is left alone here; what this presses is the button that row would draw.
+ * - **Add me** on the edit screen, which is drawn only for a reader who is not already an
+ *   Assignee, and the record's is read by somebody who is.
  *
  * Each is composed in the same `Body` the record's screens use, so the floor and ADR-0009's
  * bar are asserted against the column a reader really meets rather than against a button
@@ -359,13 +350,6 @@ describe("the walk itself", () => {
  */
 describe.each(locales)(`drawn nowhere in the record, read in %s`, (locale, messages) => {
   it.each([
-    [
-      "the Outcome panel's two buttons",
-      <>
-        <RecordSubmissionButton tenderId={tender.id} />
-        <ClearSubmissionButton tenderId={tender.id} />
-      </>,
-    ],
     [
       "enrolling yourself on an Item you are not on",
       <AssigneeControls
@@ -379,41 +363,13 @@ describe.each(locales)(`drawn nowhere in the record, read in %s`, (locale, messa
         isOwner={false}
       />,
     ],
-    [
-      "taking back the Selected Quote",
-      <SelectQuoteButton
-        key="select"
-        tenderId={tender.id}
-        tenderItemId={tender.items[1].id}
-        quoteId="q2a"
-        isSelected
-      />,
-    ],
-    [
-      "taking back a No Supplier Found",
-      <NoSupplierFoundForm
-        key="no-supplier"
-        tenderId={tender.id}
-        tenderItemId={tender.items[0].id}
-        mine={{
-          userId: "user-ploy",
-          name: "Ploy Sirikanya",
-          note: null,
-          createdAt: "2026-08-13T04:00:00Z",
-        }}
-        others={[]}
-        reportingCurrency="THB"
-      />,
-    ],
   ] as const)("says what it is doing: %s", async (name, body) => {
     const reported = await pressEachSubmit(name, () => {
-      const { container } = render(
+      render(
         <Screen theme="light" locale={locale} messages={messages}>
           <Body>{body}</Body>
         </Screen>,
       );
-
-      return container;
     });
 
     // Unlike the walk above, these are composed here precisely because they draw a control
@@ -446,6 +402,8 @@ describe.each(locales)(`item-list loading states, read in %s at ${phone.width}px
     ).container;
   const recording = (initialText?: string) => (
     <NewTenderForm
+      orgId="org-example"
+      company="Example Trading"
       members={[{ id: "user-ari", name: "Ari Example", former: false }]}
       defaultOwnerId="user-ari"
       today="2026-08-12"
@@ -476,7 +434,7 @@ describe.each(locales)(`item-list loading states, read in %s at ${phone.width}px
       if (input) fireEvent.change(input, { target: { value } });
     }
 
-    const [submit] = submits(container);
+    const [submit] = submits();
     const before = places(container);
 
     await userEvent.setup().click(submit);

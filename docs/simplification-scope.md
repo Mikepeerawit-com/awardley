@@ -105,6 +105,9 @@ It is one now. `src/components/density.layout.test.tsx` (#98) holds three:
 - The quote form within it — **2 rows**, in both locales. The screen's total alone would
   sit still while a row moved from a Quote onto the form.
 
+_Since [ADR-0045](adr/0045-the-app-looks-the-way-the-owner-chose.md) the Tender detail is at **9**,
+and a price is typed in a panel over it, at **4** and at **5** with More open, in both locales._
+
 All three are set at what the *new* design produces, with no headroom, so the test locks
 the reduction in rather than describing today. They are asserted as exact counts and not
 as ceilings: a ceiling goes on passing when a screen quietly stops drawing something, and

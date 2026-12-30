@@ -2,7 +2,8 @@ import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
-import { getOrgSettings } from "@/lib/org/org";
+import { inOrg } from "@/lib/org/in-org";
+import { orgSettingsOf } from "@/lib/org/org";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -19,7 +20,7 @@ import {
 
 export type PriceSheetResult =
   | { ok: true; sheet: PriceSheet }
-  | { ok: false; reason: "not_found" | "nothing_on_it" | "failed" };
+  | { ok: false; reason: "not_found" | "changed" | "nothing_on_it" | "failed" };
 
 /**
  * One Tender's price sheet, for its Owner and nobody else (ADR-0020), on a plan with the
@@ -32,13 +33,18 @@ export type PriceSheetResult =
  * Everybody who may not have it gets the one answer a Tender that does not exist gets. A
  * read that failed is a refusal and never a shorter sheet: a missing Item looks to the
  * client exactly like one we did not offer.
+ *
+ * With `shown`, the mark of what the page had on it, a sheet that would say anything else is
+ * refused as well: the Owner has not seen it. A page opened before pages sent one has none, and
+ * gets the sheet as it is now.
  */
 export async function loadPriceSheet(
   {
     tenderId,
     vatRate,
+    shown = null,
     at,
-  }: { tenderId: string; vatRate: VatRate; /** The run instant (ADR-0010). */ at: Date },
+  }: { tenderId: string; vatRate: VatRate; shown?: string | null; /** The run instant (ADR-0010). */ at: Date },
   store: SessionCookieStore,
 ): Promise<PriceSheetResult> {
   const caller = await currentUser(store);
@@ -50,9 +56,9 @@ export async function loadPriceSheet(
     supabase
       .from("tenders")
       .select("reference, client_name, reporting_currency, owner_user_id")
-      .eq("id", tenderId)
+      .match(inOrg(caller.orgId, tenderId))
       .maybeSingle(),
-    getOrgSettings(store),
+    orgSettingsOf(caller.orgId),
   ]);
 
   if (tender.error) return { ok: false, reason: "failed" };
@@ -70,8 +76,12 @@ export async function loadPriceSheet(
   const items = await readPriceSheetItems(tenderId, store);
 
   if (items === null) return { ok: false, reason: "failed" };
+
+  const summary = priceSheetSummary(items);
+
+  if (shown !== null && shown !== summary.mark) return { ok: false, reason: "changed" };
   // Every Item not bid or cancelled. Items without a price are a sheet all the same.
-  if (priceSheetSummary(items).total === 0) return { ok: false, reason: "nothing_on_it" };
+  if (summary.total === 0) return { ok: false, reason: "nothing_on_it" };
 
   return {
     ok: true,

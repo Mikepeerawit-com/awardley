@@ -4,10 +4,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   captureAppResponses,
   escapeRegex,
+  itemRow,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openRequestMenu,
+  pricePanel,
   signInInBrowser,
+  waitHidden,
   waitVisible,
   withPhoneSession,
 } from "./browser";
@@ -19,11 +23,11 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * other people's Quotes anywhere on any screen they can reach.
  *
  * Breaks in the app that would turn this journey red:
- * - `loadTenderScreen` or `ownsTender` handing the comparison sheet, Outcome panel, or
+ * - `loadTenderScreen` or `ownsTender` handing the comparison sheet, the Outcomes, or
  *   money figures to a non-Owner (or serialising them into the RSC payload, violating
  *   ADR-0020).
  * - `loadItemSourcingScreen` returning another Assignee's Quote to a non-Owner on the
- *   Item sourcing screen.
+ *   panel for a price, or on the client request behind it.
  * - `/tenders/[id]/edit` leaking selling price, Landed Cost, Margin, or Quotes.
  * - `/tenders/[id]/items/[itemId]/quote/[quoteId]/edit` leaking commercial figures or a
  *   rival Quote in a colleague's own Quote editor, or answering a non-Owner who opens the
@@ -245,9 +249,11 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
       t.comparison.totals.bidTotal,
       t.comparison.totals.landedCost,
       t.comparison.totals.margin,
-      t.comparison.label.selectedQuote,
-      t.comparison.header.allDecided,
-      t.tenders.sections.items,
+      t.comparison.selected,
+      t.comparison.quote.ruledOut,
+      t.tenders.request.columns.supplierPrice,
+      t.tenders.request.key.choose,
+      t.tenders.outcome.title,
     ];
 
     await withPhoneSession(browser, "04-non-owner-hides-money-and-rivals", async (page) => {
@@ -327,48 +333,59 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
         .click();
       await waitVisible(page.getByRole("heading", { level: 1, name: clientName }));
       await waitVisible(
-        page.getByRole("heading", { level: 2, name: t.tenders.yourItems.title }),
+        page.getByRole("heading", { level: 2, name: t.tenders.item.plural }),
       );
+      // Two Items, so none stands open until it is pressed.
+      await itemRow(page, productName).getByRole("button", { name: productName }).click();
       await waitVisible(page.getByText(ownSupplier));
       await waitVisible(page.getByText(/289\.50/));
+      expect(await page.getByText(t.tenders.outcome.title).count()).toBe(0);
       expect(
-        await page.getByRole("heading", { level: 2, name: t.tenders.outcome.title }).count(),
-      ).toBe(0);
+        await itemRow(page, pendingProductName).getByText(t.tenders.request.words.none).count(),
+      ).toBe(1);
       await assertNoSecretsOrMoney(page, tenderPath, ownSupplier);
 
-      // 2. Item sourcing screen for the quoted Item: colleague sees only their own Quote.
-      await page
-        .getByRole("listitem")
-        .filter({ hasText: productName })
-        .getByRole("button", { name: t.tenders.sourcing.source })
-        .click();
-      await waitVisible(
-        page.getByRole("heading", { level: 2, name: "1 quote from you" }),
-      );
-      await waitVisible(page.getByText(ownSupplier));
-      await waitVisible(page.getByText(/289\.50/));
-      await assertNoSecretsOrMoney(page, sourcingPath, ownSupplier);
+      // 2. The panel for another price of the quoted Item: the Item, and nothing of anybody's
+      //    prices. Over the request that lists this colleague's own.
+      const adding = pricePanel(page, t.quotes.addTitle);
 
-      // 3. Colleague's own Quote edit screen: shows only their own prefilled values,
-      //    with no commercial figures or rival Quote in form defaults or Flight payload.
-      await page.getByRole("button", { name: t.quotes.edit }).click();
-      await waitVisible(
-        page.getByRole("heading", { level: 1, name: t.quotes.editTitle }),
+      await itemRow(page, productName)
+        .getByRole("link", { name: t.tenders.request.price.addAnother })
+        .click();
+      await waitVisible(adding.getByLabel(t.quotes.supplier, { exact: true }));
+      await assertNoSecretsOrMoney(page, sourcingPath, productName);
+      await adding.getByRole("button", { name: t.app.panel.close }).click();
+      await waitHidden(adding);
+
+      // 3. Colleague's own Quote in the panel that corrects it: shows only their own prefilled
+      //    values, with no commercial figures or rival Quote in form defaults or Flight payload.
+      const correcting = pricePanel(page, t.quotes.editTitle);
+
+      await page
+        .getByRole("button", {
+          name: t.tenders.request.morePrice.replace("{supplier}", ownSupplier),
+        })
+        .click();
+      await page.getByRole("link", { name: t.quotes.edit }).click();
+      await waitVisible(correcting);
+      await correcting.locator("summary").click();
+      expect(await correcting.getByLabel(t.quotes.supplier, { exact: true }).inputValue()).toBe(
+        ownSupplier,
       );
-      expect(await page.getByLabel(t.quotes.supplier).inputValue()).toBe(ownSupplier);
-      expect(await page.getByLabel(t.quotes.unitPrice).inputValue()).toBe("289.5");
-      expect(await page.getByLabel(t.quotes.quotedUnit).inputValue()).toBe(unit);
-      expect(await page.getByLabel(t.quotes.leadTimeDays).inputValue()).toBe("9");
+      expect(
+        await correcting.getByLabel(t.quotes.priceForOne.replace("{unit}", unit)).inputValue(),
+      ).toBe("289.5");
+      expect(
+        await correcting.getByLabel(t.quotes.quotedUnit, { exact: true }).inputValue(),
+      ).toBe(unit);
+      expect(await correcting.getByLabel(t.quotes.leadTimeDays).inputValue()).toBe("9");
       await assertNoSecretsOrMoney(page, ownQuoteEditPath, ownSupplier);
 
-      // Back to sourcing, then Tender detail -> Edit Tender screen (reachable by any org member).
-      await page.getByRole("button", { name: t.nav.back }).click();
-      await waitVisible(
-        page.getByRole("heading", { level: 2, name: "1 quote from you" }),
-      );
-      await page.getByRole("button", { name: t.nav.back }).click();
+      // Closed, then Tender detail -> Edit Tender screen (reachable by any org member).
+      await correcting.getByRole("button", { name: t.app.panel.close }).click();
+      await waitHidden(correcting);
       await waitVisible(page.getByRole("heading", { level: 1, name: clientName }));
-      await page.getByRole("button", { name: t.tenders.edit }).click();
+      await (await openRequestMenu(page, t)).getByRole("link", { name: t.tenders.edit }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.tenders.edit }));
       await assertNoSecretsOrMoney(page, editPath, clientName);
 
@@ -376,17 +393,17 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
       //    priced rival Quote appears as a live row, with no money or rival Quote leaked.
       await page.getByRole("link", { name: t.myWork.title }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.myWork.title }));
-      const pendingWorkRow = page.getByRole("link", {
-        name: new RegExp(escapeRegex(pendingProductName)),
+      const pendingWorkRow = page.getByRole("button", {
+        name: `${t.tenders.sourcing.source}: ${pendingProductName}`,
       });
 
       await waitVisible(pendingWorkRow);
       await assertNoSecretsOrMoney(page, "/my-work", pendingProductName);
 
-      // Opening the pending Item from My work shows no Quotes from this colleague yet
-      // and withholds the Owner's priced rival Quote on that Item.
+      // Adding a price to the pending Item from My work says whose request it is for, and
+      // withholds the Owner's priced rival Quote on that Item.
       await pendingWorkRow.click();
-      await waitVisible(page.getByText(t.quotes.yours.none));
+      await waitVisible(adding.getByText(new RegExp(`^${escapeRegex(clientName)} · `)));
       await assertNoSecretsOrMoney(page, pendingSourcingPath, pendingProductName);
 
       // 5. Direct URL to the Owner's Quote edit screen is a Quote that is not there (ADR-0044),
@@ -397,19 +414,17 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
 
       // `(app)/loading.tsx` can stream a 200 before `notFound()` runs, as in Journey 5.
       expect([200, 404]).toContain(direct?.status());
-      await waitVisible(page.getByRole("heading", { name: "404" }));
-      await waitVisible(page.getByRole("heading", { name: "This page could not be found." }));
+      await waitVisible(page.getByRole("heading", { level: 1, name: t.app.notFound.title }));
       expect(new URL(page.url()).pathname).toBe(directEditPath);
-      expect(await page.getByLabel(t.quotes.unitPrice).count()).toBe(0);
+      expect(await page.locator("#unitPrice").count()).toBe(0);
       // Next.js echoes the route parameter the test itself supplied, so not the id here.
       await assertNoSecretsOrMoney(page, directEditPath, "NEXT_HTTP_ERROR_FALLBACK;404", {
         checkRivalId: false,
       });
 
       await page.goto(`${baseUrl}${sourcingPath}`);
-      await waitVisible(
-        page.getByRole("heading", { level: 2, name: "1 quote from you" }),
-      );
+      await waitVisible(adding);
+      await waitVisible(page.getByText(ownSupplier));
 
       await expect
         .poll(

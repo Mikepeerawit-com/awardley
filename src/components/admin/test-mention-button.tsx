@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { sendTestMentionAction, type TestMentionState } from "@/app/actions/admin";
+import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 
 const initialState: TestMentionState = {};
@@ -32,13 +33,13 @@ export function TestMentionButton({
   );
 
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-2">
+    <form action={formAction} className="-ml-4 flex flex-wrap items-center gap-2 lg:ml-0">
+      <ShownOrgField />
       <input type="hidden" name="userId" value={userId} />
       <Button
         type="submit"
-        variant="outline"
+        variant="ghost"
         disabled={isPending || !hasUserid}
-        className="h-11"
       >
         {isPending ? t("sending") : t("send")}
       </Button>

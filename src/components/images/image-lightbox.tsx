@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { keepInside } from "@/components/ui/keeps-focus";
 
 /**
  * One picture, at the size of the screen.
@@ -23,6 +24,10 @@ import { Button } from "@/components/ui/button";
  * WeCom in-app webview, and a plain fixed element with its own Escape handler has no
  * support question attached to it. Paging has tap targets as well as keys, because on the
  * phone there is no keyboard to page with.
+ *
+ * **The keyboard goes in with the reader, stays, and comes back to what was pressed.** What is
+ * behind the picture is out of sight, and Enter on a control nobody can see is how something is
+ * deleted by accident.
  */
 
 /** What a lightbox needs of a picture, and no more. */
@@ -58,17 +63,40 @@ export function ImageLightbox({
   }, [at, images.length, onMove, onClose]);
 
   const image = images[at];
+  const box = useRef<HTMLDivElement>(null);
+  const isGone = image === undefined;
+
+  useEffect(() => {
+    if (isGone) return;
+
+    const from = document.activeElement;
+
+    box.current?.querySelector("button")?.focus({ preventScroll: true });
+
+    return () => {
+      if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+    };
+  }, [isGone]);
 
   // The set can shrink under an open lightbox — a colleague removing a picture, or a
-  // revalidation landing — and there is nothing left to show when it empties.
-  if (!image) return null;
+  // revalidation landing — and there is nothing left to show when it empties. Closed and not
+  // only undrawn, or it would come back by itself with the next picture added.
+  useEffect(() => {
+    if (isGone) onClose();
+  }, [isGone, onClose]);
+
+  if (isGone) return null;
 
   return (
     <div
+      ref={box}
       role="dialog"
       aria-modal="true"
       aria-label={t("viewing", { position: at + 1, total: images.length })}
-      className="fixed inset-0 z-50 flex flex-col bg-black/90 p-4"
+      // So that a press beside its buttons leaves the keyboard here, and not with what is behind.
+      tabIndex={-1}
+      onKeyDown={keepInside}
+      className="fixed inset-0 z-50 flex flex-col bg-black/90 p-4 focus-visible:outline-none"
     >
       <div className="flex items-center justify-between gap-3 text-white">
         <span className="text-sm">
@@ -77,7 +105,7 @@ export function ImageLightbox({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 text-white hover:bg-white/15 hover:text-white"
+          className="text-white hover:bg-white/15 hover:text-white"
           onClick={onClose}
         >
           {t("close")}
@@ -103,7 +131,9 @@ export function ImageLightbox({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 text-white hover:bg-white/15 hover:text-white"
+          className="text-white hover:bg-white/15 hover:text-white"
+          // Still under the keyboard at either end: `disabled` would drop it behind the picture.
+          focusableWhenDisabled
           disabled={at === 0}
           onClick={() => onMove(at - 1)}
         >
@@ -112,7 +142,8 @@ export function ImageLightbox({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 text-white hover:bg-white/15 hover:text-white"
+          className="text-white hover:bg-white/15 hover:text-white"
+          focusableWhenDisabled
           disabled={at === images.length - 1}
           onClick={() => onMove(at + 1)}
         >

@@ -7,6 +7,7 @@ import zhHans from "@/messages/zh-Hans.json";
 import {
   journeyBaseUrl,
   launchJourneyBrowser,
+  openSettings,
   signInInBrowser,
   signOutInBrowser,
   waitVisible,
@@ -24,7 +25,7 @@ import { JourneyWorld } from "./fixtures";
  *   cookie-free browser context rather than reusing the old cookie jar).
  * - `signInAction` failing to read `user.locale` from the database and copy it into the
  *   `NEXT_LOCALE` cookie before redirecting to `/`.
- * - The Preferences screen's `LocaleSwitcher` failing to trigger the switch or re-render
+ * - Settings' own `LocaleSwitcher` failing to trigger the switch or re-render
  *   in the newly chosen language.
  */
 
@@ -63,11 +64,7 @@ describe("Journey 8: switching language persists across signing out and signing 
         locale: "en",
       });
 
-      await page.getByRole("button", { name: en.nav.menu }).click();
-      await page.getByRole("menuitem", { name: en.nav.settings }).click();
-      await waitVisible(
-        page.getByRole("heading", { level: 1, name: en.preferences.title }),
-      );
+      await openSettings(page, en);
 
       const zhButton = page.getByRole("button", {
         name: en.localeSwitcher["zh-Hans"],
@@ -75,7 +72,7 @@ describe("Journey 8: switching language persists across signing out and signing 
 
       await zhButton.click();
       await waitVisible(
-        page.getByRole("heading", { level: 1, name: zhHans.preferences.title }),
+        page.getByRole("heading", { level: 1, name: zhHans.nav.settings }),
       );
       await expect
         .poll(() => zhButton.getAttribute("aria-current"))
@@ -98,7 +95,7 @@ describe("Journey 8: switching language persists across signing out and signing 
       await waitVisible(
         page.getByRole("heading", { level: 1, name: zhHans.tenders.title }),
       );
-      await waitVisible(page.getByRole("button", { name: zhHans.tenders.record }));
+      await waitVisible(page.getByRole("link", { name: zhHans.tenders.record }));
 
       const bottomNav = page.getByRole("navigation", {
         name: zhHans.nav.destinations,

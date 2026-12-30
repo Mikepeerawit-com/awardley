@@ -24,7 +24,7 @@ import type { ReferenceImage } from "@/lib/images/reference-images";
  * already dealt with.
  *
  * The pictures are shown here rather than counted, which is the opposite of the Tender
- * detail screen (see `image-count-badge.tsx`). Assigning needs *seeing*: nobody can
+ * detail screen (see `request/pictures.tsx`). Assigning needs *seeing*: nobody can
  * say which Item a picture is of from a filename. There are no generated derivatives to
  * show instead, so each tile loads the full compressed upload — hence `loading="lazy"` on
  * every one of them, and hence tapping one being what opens it at size rather than a
@@ -90,7 +90,7 @@ export function ReferenceImageGallery({
               <li key={image.id} className="flex flex-col gap-1.5">
                 <button
                   type="button"
-                  className="focus-visible:ring-ring bg-muted flex aspect-square items-center justify-center overflow-hidden rounded-control border focus-visible:ring-3 focus-visible:outline-none"
+                  className="bg-muted flex aspect-square items-center justify-center overflow-hidden rounded-control border"
                   onClick={() => setOpenAt(ordered.indexOf(image))}
                 >
                   {image.url === "" ? (
@@ -170,7 +170,6 @@ function AssignForm({
       <NativeSelect
         name="tenderItemId"
         aria-label={t("assignTo")}
-        className="h-11"
         // Uncontrolled, and re-read from here on every submit: React resets the form each
         // time, and the value it resets to is whatever the server has just revalidated
         // into these props.
@@ -214,7 +213,7 @@ function RemoveForm({ tenderId, imageId }: { tenderId: string; imageId: string }
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="imageId" value={imageId} />
 
-      <Button type="submit" variant="ghost" size="sm" className="h-11" disabled={isPending}>
+      <Button type="submit" variant="ghost" size="sm" disabled={isPending}>
         {isPending ? t("removing") : t("remove")}
       </Button>
 

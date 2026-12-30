@@ -1,5 +1,7 @@
 # An Assignee is assigned to a Tender Item, not to a Tender
 
+> **28 December 2026.** People are chosen in a box opened from the Item's row or its ··· since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Somebody who is not on the Item meets one button that puts them on it, in the panel for a price. Standing: an Assignee is assigned to an Item.
+
 _Written by the sellability design session of 15 September 2026._
 
 **Status:** accepted. **Supersedes the cardinality decision of [ADR-0004](0004-assignees-compete-not-divide.md)** — "assignment is therefore many-to-many at the **Tender** level (a join table), never per-Item". Everything else 0004 decided stands, and is restated below because the sentence being deleted is the one a reader would have used to find it.

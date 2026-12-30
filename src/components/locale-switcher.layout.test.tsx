@@ -20,18 +20,18 @@ import { expectNoSidewaysScroll, phone } from "@/test/layout";
  * does not exist until then — a control only wide enough before it is pressed is one
  * nobody measured.
  *
- * **What it measures moved in #132.** It stood at the app bar, where #56 was the bill for
- * running out of width. The switcher has left the bar: behind the login it is on the
- * Preferences screen, and in front of it it is still in `AuthScreen`'s footer, as
+ * **What it measures moved in #132.** It stood at the top of every screen, where #56 was the bill for
+ * running out of width. The switcher has left the bar: behind the login it is on
+ * Settings, and in front of it it is still in `AuthScreen`'s footer, as
  * prominent as it ever was — the argument that put it there is about a reader who cannot
  * read the form they are looking at, and signing in is exactly where that reader is. Both
  * are measured, because the risk is the control's own width and it is now drawn in two
  * places rather than one.
  *
- * The Preferences screen is taken from the shared screen record rather than composed here,
+ * The Settings screen is taken from the shared screen record rather than composed here,
  * so this suite and the guards that walk that record cannot end up measuring two different
  * screens. The sign-in screen is composed by hand because it is not in that record and
- * cannot be: every entry there is an `(app)` screen with the app bar and the bottom bar
+ * cannot be: every entry there is an `(app)` screen with the frame
  * around it, and a signed-out screen has neither. `auth-screen.layout.test.tsx` and
  * `contrast.layout.test.tsx` compose the same two lines for the same reason.
  *
@@ -46,10 +46,10 @@ import { expectNoSidewaysScroll, phone } from "@/test/layout";
 vi.mock("@/app/actions/locale", () => ({ switchLocale: () => new Promise(() => {}) }));
 
 describe(`switching language at ${phone.width}×${phone.height}`, () => {
-  it.each(locales)("does not push Preferences sideways, in %s", async (locale, messages) => {
+  it.each(locales)("does not push Settings sideways, in %s", async (locale, messages) => {
     render(
       <Screen locale={locale} messages={messages}>
-        {screens(messages)["the Preferences screen"].body}
+        {screens(messages)["Settings"].body}
       </Screen>,
     );
 

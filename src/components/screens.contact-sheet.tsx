@@ -87,13 +87,13 @@ describe("the contact sheet", () => {
       themes.flatMap((theme) =>
         Object.entries(screens(messages)).map(
           ([name, entry]) =>
-            [`${name}, in ${locale}, ${theme}`, name, locale, theme, messages, entry.body] as const,
+            [`${name}, in ${locale}, ${theme}`, name, locale, theme, messages, entry] as const,
         ),
       ),
     ),
-  )("captures %s", async (_case, name, locale, theme, messages, body) => {
+  )("captures %s", async (_case, name, locale, theme, messages, { at, body }) => {
     render(
-      <Screen theme={theme} locale={locale} messages={messages}>
+      <Screen theme={theme} locale={locale} messages={messages} at={at}>
         {body}
       </Screen>,
     );
@@ -273,7 +273,7 @@ function indexPage(taken: Shot[], resolved: ResolvedFace[]): string {
   </ul>
   <p class="note" style="margin-bottom:0">
     Only the first family that resolves draws anything; the rest are declared and never
-    consulted. <code>next/font</code> supplies <code>Fira Sans</code> in the real app
+    consulted. <code>next/font</code> supplies <code>Inter</code> in the real app
     and not in this harness, so unless it is installed here the Latin text below is being
     drawn by the CJK face behind it — a real difference from what ships.
   </p>

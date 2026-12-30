@@ -1,8 +1,15 @@
 import type { Locale } from "@/i18n/config";
 import { plusDays, todayIn } from "@/lib/calendar-date";
-import { selectQuote, setLandedCost, setSellingPrice } from "@/lib/comparison/sheet";
+import {
+  getComparisonSheet,
+  selectQuote,
+  setLandedCost,
+  setSellingPrice,
+  type SheetItem,
+} from "@/lib/comparison/sheet";
 import { filesBucket } from "@/lib/files/files";
 import type { FxBoundary } from "@/lib/fx/rates";
+import { switchActiveOrg } from "@/lib/org/active-org";
 import { createQuote, type QuoteFields } from "@/lib/quotes/quotes";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 import { createServiceClient } from "@/lib/supabase/service-client";
@@ -33,6 +40,20 @@ export type JourneyMember = {
   password: string;
   locale: Locale;
 };
+
+/** One price exactly as the database holds it. */
+export type SavedPrice = {
+  id: string;
+  unitPrice: number;
+  currency: string;
+  /** In the Tender's Reporting Currency. */
+  converted: number;
+  quotedUnit: string;
+  note: string | null;
+};
+
+/** A day no other suite writes an exchange rate for. */
+const ratesDay = "2015-03-19";
 
 /** One Tender Item exactly as the database holds it. */
 export type SavedItem = {
@@ -65,6 +86,7 @@ export class JourneyWorld {
   private readonly orgIds: string[] = [];
   private readonly userIds: string[] = [];
   private readonly sessions = new Map<string, SessionCookieStore>();
+  private hasRates = false;
 
   /**
    * Creates an isolated made-up organisation on the seeded `paid` plan with an explicit
@@ -139,6 +161,32 @@ export class JourneyWorld {
     return { id, orgId, name, email, password, locale };
   }
 
+  /** Gives `member` a place in another organisation as well. */
+  async joinOrg(member: JourneyMember, orgId: string): Promise<void> {
+    const { error } = await this.service
+      .from("memberships")
+      .insert({ user_id: member.id, org_id: orgId });
+
+    if (error) throw error;
+  }
+
+  /** Opens another of the member's organisations, as they would on another device. */
+  async openOrg(member: JourneyMember, orgId: string): Promise<void> {
+    if (!(await switchActiveOrg(orgId, await this.signedInStore(member)))) {
+      throw new Error(`${member.email} could not open ${orgId}`);
+    }
+  }
+
+  /** What the Owner has decided on an Item, as another device of theirs would read it. */
+  async decidedOn(owner: JourneyMember, tenderId: string, itemId: string): Promise<SheetItem> {
+    const { items } = await getComparisonSheet(tenderId, await this.signedInStore(owner));
+    const item = items.find(({ id }) => id === itemId);
+
+    if (!item) throw new Error(`No Item ${itemId}`);
+
+    return item;
+  }
+
   /**
    * Returns the test session for `member`: made once, then reused.
    */
@@ -187,7 +235,7 @@ export class JourneyWorld {
       throw new Error(`Could not create Tender: ${result.reason}`);
     }
 
-    const tender = await getTender(result.tenderId, store);
+    const tender = await getTender(result.tenderId, owner.orgId, store);
 
     if (!tender) {
       throw new Error(`Created Tender ${result.tenderId} could not be read back.`);
@@ -317,6 +365,43 @@ export class JourneyWorld {
     }));
   }
 
+  /** The prices of an Item, straight from the database. */
+  async savedPrices(tenderItemId: string): Promise<SavedPrice[]> {
+    const { data, error } = await this.service
+      .from("quotes")
+      .select("id, unit_price, currency, unit_price_reporting, quoted_unit, detail_notes")
+      .eq("tender_item_id", tenderItemId);
+
+    if (error) throw error;
+
+    return data.map((row) => ({
+      id: row.id,
+      unitPrice: Number(row.unit_price),
+      currency: row.currency,
+      converted: Number(row.unit_price_reporting),
+      quotedUnit: row.quoted_unit,
+      note: row.detail_notes,
+    }));
+  }
+
+  /**
+   * Stores made-up rates for baht and yuan, which the app falls back to: nothing here reaches
+   * the rate service.
+   */
+  async knowRates(): Promise<void> {
+    this.hasRates = true;
+
+    const { error } = await this.service.from("fx_rates").upsert(
+      [
+        { currency: "THB", as_of: ratesDay, rate_per_eur: 40 },
+        { currency: "CNY", as_of: ratesDay, rate_per_eur: 8 },
+      ],
+      { onConflict: "currency,as_of" },
+    );
+
+    if (error) throw error;
+  }
+
   /** The files listed on a Tender, straight from the database. */
   async savedFiles(
     tenderId: string,
@@ -431,6 +516,13 @@ export class JourneyWorld {
       } else {
         this.orgIds.length = 0;
       }
+    }
+
+    if (this.hasRates) {
+      const { error } = await this.service.from("fx_rates").delete().eq("as_of", ratesDay);
+
+      if (error) errors.push(`delete rates of ${ratesDay}: ${error.message}`);
+      else this.hasRates = false;
     }
 
     this.sessions.clear();

@@ -7,6 +7,7 @@ import {
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  pricePanel,
   signInInBrowser,
   waitVisible,
   withPhoneSession,
@@ -21,8 +22,8 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * - RLS policies on `tenders` or `tender_items` allowing cross-organisation reads, or a
  *   Tender screen reading through the service client instead of the session client.
  * - `TenderPage`, `EditTenderPage`, `ItemSourcingPage`, or `EditQuotePage` failing to
- *   trigger Next.js's `notFound()` boundary (404 heading, "This page could not be
- *   found.", and `noindex` meta), or leaking any client/item/quote details in the
+ *   trigger Next.js's `notFound()` boundary (the heading of `(app)/not-found.tsx` and
+ *   the `noindex` meta), or leaking any client/item/quote details in the
  *   worklist, My work, DOM, or wire payloads.
  * - Note: because `src/app/(app)/loading.tsx` wraps `(app)` routes in a Suspense
  *   streaming boundary, Next.js flushes HTTP 200 headers before `notFound()` streams the
@@ -155,7 +156,12 @@ describe("Journey 5: person of another company gets 'not found' for another org'
       await page.getByRole("link", { name: t.myWork.title }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.myWork.title }));
       await waitVisible(
-        page.getByRole("link", { name: new RegExp(escapeRegex(pendingProductName)) }),
+        page.getByRole("link", {
+          name: t.myWork.rowName
+            .replace("{product}", pendingProductName)
+            .replace("{reference}", tender.reference),
+          exact: true,
+        }),
       );
 
       await page.goto(tenderUrl);
@@ -173,11 +179,17 @@ describe("Journey 5: person of another company gets 'not found' for another org'
       await waitVisible(page.getByText(supplierName).first());
 
       await page.goto(quoteEditUrl);
-      await waitVisible(
-        page.getByRole("heading", { level: 1, name: t.quotes.editTitle }),
+      const correcting = pricePanel(page, t.quotes.editTitle);
+
+      await waitVisible(correcting);
+      expect(await correcting.getByLabel(t.quotes.supplier, { exact: true }).inputValue()).toBe(
+        supplierName,
       );
-      expect(await page.getByLabel(t.quotes.supplier).inputValue()).toBe(supplierName);
-      expect(await page.getByLabel(t.quotes.unitPrice).inputValue()).toBe("775.25");
+      expect(
+        await correcting
+          .getByLabel(t.quotes.priceForOne.replace("{unit}", "piece"))
+          .inputValue(),
+      ).toBe("775.25");
     });
 
     await withPhoneSession(browser, "05-other-company-not-found", async (page) => {
@@ -243,14 +255,13 @@ describe("Journey 5: person of another company gets 'not found' for another org'
 
       async function assertDirectUrlNotFound(url: string, expectedPath: string) {
         // `(app)/loading.tsx` streams HTTP 200 before `notFound()` executes, so we verify
-        // the status, streamed `noindex` meta, exact not-found headings, and the
+        // the status, streamed `noindex` meta, the not-found heading, and the
         // `NEXT_HTTP_ERROR_FALLBACK;404` marker in the wire payload.
         const response = await page.goto(url);
 
         expect([200, 404]).toContain(response?.status());
-        await waitVisible(page.getByRole("heading", { name: "404" }));
         await waitVisible(
-          page.getByRole("heading", { name: "This page could not be found." }),
+          page.getByRole("heading", { level: 1, name: t.app.notFound.title }),
         );
         expect(
           await page.locator('meta[name="robots"][content="noindex"]').count(),

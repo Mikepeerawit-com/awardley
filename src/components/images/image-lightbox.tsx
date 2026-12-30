@@ -77,7 +77,7 @@ export function ImageLightbox({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 text-white hover:bg-white/15 hover:text-white"
+          className="text-white hover:bg-white/15 hover:text-white"
           onClick={onClose}
         >
           {t("close")}
@@ -103,7 +103,7 @@ export function ImageLightbox({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 text-white hover:bg-white/15 hover:text-white"
+          className="text-white hover:bg-white/15 hover:text-white"
           disabled={at === 0}
           onClick={() => onMove(at - 1)}
         >
@@ -112,7 +112,7 @@ export function ImageLightbox({
         <Button
           type="button"
           variant="ghost"
-          className="h-11 text-white hover:bg-white/15 hover:text-white"
+          className="text-white hover:bg-white/15 hover:text-white"
           disabled={at === images.length - 1}
           onClick={() => onMove(at + 1)}
         >

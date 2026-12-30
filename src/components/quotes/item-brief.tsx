@@ -1,6 +1,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
+import { RequestLine } from "@/components/quotes/request-line";
 import { Measure } from "@/components/ui/screen-body";
 import { calendarDate, calendarDateFormat } from "@/lib/calendar-date";
 
@@ -26,11 +27,12 @@ import { calendarDate, calendarDateFormat } from "@/lib/calendar-date";
  * This screen draws its own brief rather than the shared `ScreenHeader`, because the
  * label above the name is doing real work here — "what the client asked for" is a claim
  * about whose words these are, and the shared header's eyebrow is a reference in mono.
- * The reference and the client name are not repeated: since #73 the app bar carries them
- * on every screen about one record, and saying them twice on a 390px phone spends a row
- * on something already on screen.
+ * Under the name it says whose request this is ({@link RequestLine}), because the top line
+ * is one row and gives it to the way back and the product (ADR-0045).
  */
 export function ItemBrief({
+  clientName,
+  reference,
   productName,
   quantity,
   unit,
@@ -40,6 +42,8 @@ export function ItemBrief({
   internalQuoteDeadline,
   images,
 }: {
+  clientName: string;
+  reference: string;
   productName: string;
   quantity: number;
   unit: string;
@@ -74,6 +78,8 @@ export function ItemBrief({
         <h1 className="type-display min-w-0 break-words">
           {productName}
         </h1>
+
+        <RequestLine client={clientName} reference={reference} />
 
         <p className="min-w-0 font-mono text-[13px] font-medium tabular-nums break-words">
           {tenders("item.quantified", { quantity, unit })}

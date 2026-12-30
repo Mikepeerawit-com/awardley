@@ -158,7 +158,6 @@ export function EditTenderItemForm({
             form={saveId}
             variant="outline"
             disabled={isPending}
-            className="h-11"
           >
             {isPending ? t("form.saving") : t("form.save")}
           </Button>
@@ -169,7 +168,6 @@ export function EditTenderItemForm({
               form={removeId}
               variant="destructive"
               disabled={isRemoving}
-              className="h-11"
             >
               {isRemoving ? t("item.removing") : t("item.remove")}
             </Button>
@@ -253,7 +251,6 @@ export function AddTenderItemsForm({
                 type="submit"
                 disabled={isPending || waiting !== null}
                 aria-describedby={waiting === null ? undefined : waitingId}
-                className="h-11"
               >
                 <SaveLabel idle={addLabel} isPending={isPending} />
               </Button>

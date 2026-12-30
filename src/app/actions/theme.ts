@@ -17,7 +17,7 @@ export async function switchTheme(theme: string): Promise<void> {
   // The cookie is what paints; `users.theme` is what remembers. The root layout resolves a
   // theme for every page including the signed-out ones, before anything has asked who is
   // looking, which is why the cookie exists at all — this control is only ever reached
-  // from Preferences, behind the login, so both writes always have somebody to aim at.
+  // from Settings or the menu under the name, behind the login, so both writes always have somebody to aim at.
   //
   // The row write's answer is deliberately not surfaced. A refused write leaves the reader
   // correctly repainted and their choice unremembered, and there is nothing they could do

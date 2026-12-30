@@ -2,10 +2,12 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
-import { GroupRobotForm } from "@/components/admin/group-robot-form";
-import { Measure } from "@/components/ui/screen-body";
-import { ScreenHeader } from "@/components/ui/screen-header";
+import { GroupRobotForm, GroupRobotStatus } from "@/components/admin/group-robot-form";
+import { SettingsHead } from "@/components/settings/settings-parts";
+import { SettingsScreen } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
+import { listHeldOrgs } from "@/lib/org/active-org";
+import { getOrgSettings } from "@/lib/org/org";
 import { groupRobotStatus } from "@/lib/wecom/group-robot";
 
 /**
@@ -27,23 +29,26 @@ export default async function GroupRobotPage() {
   if (!user?.isOrgAdmin) notFound();
 
   const t = await getTranslations("groupRobot");
-  const status = await groupRobotStatus(store);
+  const [status, orgs, settings] = await Promise.all([
+    groupRobotStatus(store),
+    listHeldOrgs(store),
+    getOrgSettings(store),
+  ]);
 
   // Belt and braces with the check above: the gate that matters is the one in the
   // server action, and this page renders nothing it was not given.
   if (status === null) notFound();
 
   return (
-    <>
-      <ScreenHeader heading={t("title")}>
-        <p className="type-quiet">{t("description")}</p>
-      </ScreenHeader>
-
-      <Measure>
-        <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-          <GroupRobotForm configured={status.configured} updatedAt={status.updatedAt} />
-        </section>
-      </Measure>
-    </>
+    <SettingsScreen at="group-robot" moneyLayer={settings.plan.moneyLayer}>
+      <SettingsHead
+        title={t("title")}
+        company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}
+      >
+        <GroupRobotStatus configured={status.configured} updatedAt={status.updatedAt} />
+        <p className="text-muted-foreground">{t("description")}</p>
+      </SettingsHead>
+      <GroupRobotForm configured={status.configured} />
+    </SettingsScreen>
   );
 }

@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { CurrencyConversionForm } from "@/components/admin/currency-conversion-form";
-import { Measure } from "@/components/ui/screen-body";
-import { ScreenHeader } from "@/components/ui/screen-header";
+import { SettingsHead } from "@/components/settings/settings-parts";
+import { SettingsScreen } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
+import { listHeldOrgs } from "@/lib/org/active-org";
 import { asPercent } from "@/lib/org/fx-buffer";
 import { getOrgSettings } from "@/lib/org/org";
 
@@ -38,29 +39,19 @@ export default async function CurrencyConversionPage() {
 
   const t = await getTranslations("currencyConversion");
 
+  const orgs = await listHeldOrgs(store);
+
   return (
-    <>
-      <ScreenHeader heading={t("title")}>
-        {/* The organisation's own Reporting Currency, not a Tender's: this screen sets
-            what the *next* Quote freezes against, and the currency it is converted into
-            is the one the next Tender will open in (ADR-0036). A Tender already open
-            keeps whatever it was stamped with, and nothing on this page changes it. */}
-        <p className="type-quiet">{t("description", { currency: reportingCurrency })}</p>
-      </ScreenHeader>
-
-      <Measure>
-        <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-          <CurrencyConversionForm percent={asPercent(fxBufferPct)} />
-        </section>
-      </Measure>
-
-      {/* The promise the setting makes to history, said out loud on the screen that can
-          break it — including the one exception, because an Org Admin who met it as a
-          surprise would have been told something false here. ADR-0018: correcting the day
-          a Quote claims re-freezes that Quote against the new date. */}
-      <Measure>
-        <p className="type-quiet">{t("affects")}</p>
-      </Measure>
-    </>
+    <SettingsScreen at="currency-conversion" moneyLayer={plan.moneyLayer}>
+      <SettingsHead
+        title={t("title")}
+        company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}
+      >
+        <p className="text-muted-foreground">
+          {t("description", { currency: reportingCurrency })}
+        </p>
+      </SettingsHead>
+      <CurrencyConversionForm percent={asPercent(fxBufferPct)} />
+    </SettingsScreen>
   );
 }

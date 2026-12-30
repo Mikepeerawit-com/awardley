@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import { Mark } from "@/components/frame/mark";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 
 /**
@@ -30,19 +31,22 @@ export function AuthScreen({
   children?: ReactNode;
 }) {
   return (
-    <div className="bg-background flex flex-1 flex-col items-center justify-center p-6">
-      <main className="flex w-full max-w-sm flex-col gap-landmark">
-        <header className="flex flex-col gap-label">
+    <div className="bg-background flex flex-1 flex-col items-center px-4 pt-12 pb-8 lg:pt-32 lg:pb-12">
+      <main className="flex w-full max-w-100 flex-col lg:max-w-80">
+        <p className="mb-8 flex items-center gap-1.5 font-semibold">
+          <Mark />
+          {/* A name, the same in every language, and the Join page has none chosen yet. */}
+          Awardley
+        </p>
+        <header>
           <h1 className="type-display break-words">{title}</h1>
           {description ? (
-            <p className="type-quiet">{description}</p>
+            <p className="text-muted-foreground mt-1 break-words">{description}</p>
           ) : null}
         </header>
-
-        {children}
-
+        <div className="mt-6 flex flex-col gap-field">{children}</div>
         {languageSwitcher ? (
-          <footer className="flex justify-center pt-2">
+          <footer className="mt-8">
             <LocaleSwitcher />
           </footer>
         ) : null}

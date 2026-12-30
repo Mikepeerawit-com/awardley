@@ -37,7 +37,7 @@ const locales = [
 /** The three headers, with whichever locale's real button labels on them. */
 function cases(m: typeof en) {
   return {
-    // Since #73 the reference and the way back live on the app bar, so the Tender's
+    // Since #73 the reference and the way back live on the top line, so the Tender's
     // header is a client name and one button. The eyebrow slot survives for the screens
     // that still have a reference of their own to show above a heading.
     "the Tender detail, one button": {
@@ -55,7 +55,7 @@ function cases(m: typeof en) {
     "the tender list, which has no reference of its own": {
       eyebrow: undefined,
       heading: m.tenders.title,
-      detail: m.tenders.description,
+      detail: m.tenders.allClear,
       actions: [m.tenders.record],
     },
     "a client and a product with nowhere to wrap": {
@@ -84,7 +84,7 @@ describe(`a screen header at ${phone.width}×${phone.height}`, () => {
             eyebrow={fixture.eyebrow}
             heading={fixture.heading}
             actions={fixture.actions.map((label) => (
-              <Button key={label} variant="outline" className="h-11">
+              <Button key={label} variant="outline">
                 {label}
               </Button>
             ))}

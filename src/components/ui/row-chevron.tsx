@@ -16,12 +16,12 @@ export function RowChevron() {
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
-      className="text-border mt-3 shrink-0"
+      className="text-icon mt-3 shrink-0"
     >
       <path
         d="M9 5l7 7-7 7"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

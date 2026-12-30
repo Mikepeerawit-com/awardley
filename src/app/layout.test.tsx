@@ -21,8 +21,7 @@ import { describe, expect, it, vi } from "vitest";
  */
 
 vi.mock("next/font/google", () => ({
-  Fira_Sans: () => ({ variable: "fira-sans-variable" }),
-  Fira_Code: () => ({ variable: "fira-code-variable" }),
+  Inter: () => ({ variable: "inter-variable" }),
 }));
 vi.mock("next-intl/server", () => ({
   getLocale: async () => "zh-Hans",
@@ -70,7 +69,7 @@ describe("the class the server writes on the document", () => {
     // The theme class is prepended to a list that was there first. Asserted so that the
     // way it is written on cannot quietly replace them.
     await expect(documentClasses("dark")).resolves.toEqual(
-      expect.arrayContaining(["fira-sans-variable", "fira-code-variable", "antialiased"]),
+      expect.arrayContaining(["inter-variable", "antialiased"]),
     );
   });
 });

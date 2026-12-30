@@ -11,6 +11,8 @@ function draw(materialCode: string | null, clientRequestNumber: string | null) {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <ItemBrief
+        clientName="Laem Chabang Packaging"
+        reference="T-1012"
         productName="Example apron"
         quantity={2500}
         unit="piece"
@@ -23,11 +25,17 @@ function draw(materialCode: string | null, clientRequestNumber: string | null) {
   );
 }
 
+it("says whose request the price is for, and which one", () => {
+  draw(null, null);
+
+  expect(screen.getByText("Laem Chabang Packaging · T-1012")).toBeDefined();
+});
+
 it("shows the client's own codes, each under its name", () => {
   draw("MAT-7741", "REQ-09");
 
   expect(screen.getByText("Material code: MAT-7741")).toBeDefined();
-  expect(screen.getByText("Client request number: REQ-09")).toBeDefined();
+  expect(screen.getByText("Client's request number: REQ-09")).toBeDefined();
 });
 
 it.each([null, ""])("draws no row for a code that is %j", (none) => {

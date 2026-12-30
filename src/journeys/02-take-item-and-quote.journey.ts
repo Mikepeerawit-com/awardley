@@ -5,6 +5,7 @@ import type { Locale } from "@/i18n/config";
 
 import {
   escapeRegex,
+  goBack,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
@@ -51,7 +52,7 @@ const fixturesByLocale: Record<
     productName: "Sterile gauze swabs",
     unit: "pack of 100",
     supplierName: "Harborline MedTech",
-    oneOwnQuoteHeading: "1 quote from you",
+    oneOwnQuoteHeading: "1 price from you",
   },
   "zh-Hans": {
     orgName: "荆棘商贸有限公司",
@@ -62,7 +63,7 @@ const fixturesByLocale: Record<
     productName: "无菌纱布片",
     unit: "100 片/包",
     supplierName: "港湾医疗器械",
-    oneOwnQuoteHeading: "你的 1 条报价",
+    oneOwnQuoteHeading: "你填写的 1 个价格",
   },
 };
 
@@ -164,7 +165,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         // Correct the Quote from 145 to 132.
         await page.getByRole("button", { name: t.quotes.edit }).click();
         await waitVisible(
-          page.getByRole("heading", { level: 1, name: t.quotes.editTitle }),
+          page.getByRole("navigation", { name: t.nav.here }).getByText(t.quotes.editTitle),
         );
 
         await page.getByLabel(t.quotes.unitPrice).fill("132");
@@ -177,7 +178,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         expect(await page.getByText(/145\.00/).count()).toBe(0);
 
         // Return to the Tender detail and confirm the Item shows the corrected Quote.
-        await page.getByRole("button", { name: t.nav.back }).click();
+        await goBack(page, t);
         await waitVisible(page.getByRole("heading", { level: 1, name: data.clientName }));
         await waitVisible(page.getByText(data.supplierName).first());
         await waitVisible(page.getByText(/132\.00/).first());

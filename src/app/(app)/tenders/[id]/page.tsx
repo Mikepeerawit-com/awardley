@@ -137,14 +137,14 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
 
   return (
     <Screen
-      location={{
-        kind: "record",
-        backHref: "/tenders",
-        reference: tender.reference,
-        detail: tender.clientName,
+      top={{
+        kind: "back",
+        href: "/tenders",
+        label: t("title"),
+        here: tender.reference,
       }}
     >
-      {/* No reference in the eyebrow and no way back in the actions: the app bar
+      {/* No reference in the eyebrow and no way back in the actions: the top line
           carries both on every screen about one record (#73), and drawing the same
           journey twice spends a row of a 390px phone on something already on screen. */}
       <ScreenHeader
@@ -152,7 +152,6 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
         actions={
           <Button
             variant="outline"
-            className="h-11"
             nativeButton={false}
             render={<Link href={`/tenders/${tender.id}/edit`} />}
           >
@@ -160,7 +159,7 @@ export default async function TenderPage({ params }: PageProps<"/tenders/[id]">)
           </Button>
         }
       >
-        <p className="type-quiet break-words">{tender.title}</p>
+        <p className="text-muted-foreground break-words">{tender.title}</p>
       </ScreenHeader>
 
       <TenderSections sections={sections} />

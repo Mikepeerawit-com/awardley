@@ -87,16 +87,16 @@ export function Fold({
     <details
       id={id}
       open={defaultOpen}
-      className="group bg-card rounded-surface shadow-surface min-w-0 scroll-mt-20 overflow-hidden"
+      className="group bg-card rounded-surface shadow-surface min-w-0 scroll-mt-[calc(var(--spacing-top)+var(--links-height,6rem)+0.5rem)] lg:scroll-mt-[calc(var(--links-height,2.5rem)+0.5rem)] overflow-hidden"
     >
-      <summary className="hover:bg-muted/50 flex min-h-11 min-w-0 cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 transition-colors [&::-webkit-details-marker]:hidden">
+      <summary className="hover:bg-hover flex min-h-11 lg:min-h-8 min-w-0 cursor-pointer list-none items-center gap-2.5 px-4 py-2 transition-colors [&::-webkit-details-marker]:hidden">
         <ChevronDown
           aria-hidden="true"
           className="text-ink-faint size-4 shrink-0 -rotate-90 transition-transform group-open:rotate-0"
         />
         <Heading className="type-group min-w-0 break-words">{title}</Heading>
         {count !== undefined && (
-          <span className="text-ink-faint ml-auto shrink-0 font-mono text-[13px] font-medium tabular-nums">
+          <span className="text-ink-faint ml-auto shrink-0 text-xs tabular-nums">
             {count}
           </span>
         )}

@@ -1,5 +1,7 @@
 # The working sheet is long because the Owner reads every Quote, and that is correct
 
+> **28 December 2026.** The colours, type and words are [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md)'s. Standing: why the sheet is as long as it is.
+
 _Written by [#151](https://github.com/Mikepeerawit-com/tender-tracker/issues/151), the
 question [ADR-0026](0026-the-tender-detail-has-parts.md) declined to take._
 

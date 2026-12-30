@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { EditQuoteForm } from "@/components/quotes/edit-quote-form";
+import { RequestLine } from "@/components/quotes/request-line";
 import { Screen } from "@/components/screen";
 import { Measure } from "@/components/ui/screen-body";
 import { ScreenHeader } from "@/components/ui/screen-header";
@@ -65,31 +66,19 @@ export default async function EditQuotePage({
   }
 
   const t = await getTranslations("quotes");
-  const nav = await getTranslations("nav");
 
   return (
     <Screen
-      location={{
-        kind: "record",
-        backHref: sourcing,
-        reference: tender.reference,
-        // Through a message, not composed here: the separator is punctuation, and
-        // Chinese wants a full-width one. A `·` written into JSX is a string no
-        // translator can reach.
-        detail: nav("itemLocation", {
-          client: tender.clientName,
-          item: item.productName,
-        }),
+      top={{
+        kind: "back",
+        href: sourcing,
+        label: item.productName,
+        here: t("editTitle"),
       }}
     >
-      {/* `ScreenHeader` rather than a header of its own, which is what keeps ADR-0022's
-          split — the heading spanning the region, the line under it at the measure — in one
-          place instead of six copies of it. */}
-      <ScreenHeader
-        eyebrow={`${tender.reference} · ${item.productName}`}
-        heading={t("editTitle")}
-      >
-        <p className="type-quiet break-words">
+      <ScreenHeader heading={item.productName}>
+        <RequestLine client={tender.clientName} reference={tender.reference} />
+        <p className="text-muted-foreground break-words">
           {t("sourcedBy", { name: quote.sourcedByName })}
         </p>
       </ScreenHeader>

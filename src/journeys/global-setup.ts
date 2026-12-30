@@ -520,8 +520,8 @@ async function closeServer(server: http.Server): Promise<void> {
 }
 
 /**
- * Runs `next build` inside `workspaceDir` using local offline fixtures for the two
- * `next/font/google` families in `src/app/layout.tsx` (Fira Sans and Fira Code).
+ * Runs `next build` inside `workspaceDir` using a local offline fixture for the one
+ * `next/font/google` family in `src/app/layout.tsx` (Inter, a single variable file).
  *
  * Next.js Turbopack honours `NEXT_FONT_GOOGLE_MOCKED_RESPONSES` for the CSS lookup and
  * then fetches each `@font-face` `src: url(...)` itself; serving minimal `.woff2` bytes
@@ -562,17 +562,10 @@ async function buildOffline(
 
     assertNotCancelled();
 
-    const face = (family: string, weight: number) =>
-      `@font-face { font-family: "${family}"; font-style: normal; font-weight: ${weight}; font-display: swap; src: url(http://127.0.0.1:${fontPort}/${family.replace(/\s+/g, "-")}-${weight}.woff2) format("woff2"); }`;
-
     const mockedResponses = {
-      "https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600;700&display=swap": [
+      "https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap": [
         "/* latin */",
-        ...[400, 500, 600, 700].map((weight) => face("Fira Sans", weight)),
-      ].join("\n"),
-      "https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&display=swap": [
-        "/* latin */",
-        ...[400, 500].map((weight) => face("Fira Code", weight)),
+        `@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(http://127.0.0.1:${fontPort}/Inter.woff2) format("woff2"); }`,
       ].join("\n"),
     };
 

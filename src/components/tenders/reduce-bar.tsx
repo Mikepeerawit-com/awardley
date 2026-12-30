@@ -17,6 +17,7 @@ import {
   type WorklistFilter,
   type WorklistViewKey,
 } from "@/lib/tenders/worklist-filter";
+import { cn } from "@/lib/utils";
 
 /**
  * **How the tender list is narrowed before it is read.** See ADR-0025.
@@ -111,7 +112,7 @@ export function ReduceBar({
       </nav>
 
       <details className="group/refine min-w-0" open={refineOpen}>
-        <summary className="text-muted-foreground hover:text-foreground focus-visible:ring-ring flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-control px-0.5 text-[13px] font-medium outline-none focus-visible:ring-3 [&::-webkit-details-marker]:hidden">
+        <summary className="text-muted-foreground hover:text-foreground flex min-h-11 lg:min-h-8 w-fit cursor-pointer list-none items-center gap-1.5 rounded-control px-0.5 text-[13px] font-medium [&::-webkit-details-marker]:hidden">
           <SlidersHorizontal aria-hidden="true" className="size-3.5" />
           {t("refine")}
         </summary>
@@ -168,7 +169,7 @@ export function ReduceBar({
           <Button
             variant="ghost"
             size="sm"
-            className="h-11 px-2"
+            className="px-2"
             nativeButton={false}
             render={<Link href={href(everything)} prefetch={false} />}
           >
@@ -212,7 +213,7 @@ export function ReduceBar({
           <Link
             href={href(withFilter(filter, { revealMissed: !filter.revealMissed }))}
             prefetch={false}
-            className="focus-visible:ring-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-1 font-semibold underline underline-offset-2 outline-none focus-visible:ring-3"
+            className="inline-flex min-h-11 lg:min-h-8 min-w-11 lg:min-w-8 items-center justify-center rounded-md px-1 font-semibold underline underline-offset-2"
           >
             {filter.revealMissed ? t("hideMissed") : t("showMissed")}
           </Link>
@@ -261,7 +262,7 @@ function SearchField({
       <div className="relative min-w-0 flex-1">
         <Search
           aria-hidden="true"
-          className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 lg:left-2.5 size-4 -translate-y-1/2"
         />
         {/*
           `key` on an uncontrolled input, which looks odd and is the point. Every other
@@ -278,10 +279,10 @@ function SearchField({
           defaultValue={filter.text}
           aria-label={label}
           placeholder={placeholder}
-          className="h-11 pl-9"
+          className="pl-9 lg:pl-8"
         />
       </div>
-      <Button type="submit" size="sm" variant="outline" className="h-11 shrink-0 px-3">
+      <Button type="submit" size="sm" variant="outline" className="shrink-0 px-3">
         {submit}
       </Button>
     </form>
@@ -299,7 +300,7 @@ function Fieldset({
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       {legend !== null && (
-        <span className="text-ink-faint px-0.5 text-[11px] font-medium tracking-wide uppercase">
+        <span className="text-ink-faint px-3 text-xs lg:px-2">
           {legend}
         </span>
       )}
@@ -313,14 +314,17 @@ function Fieldset({
  *
  * `aria-current` rather than `aria-pressed`, because this is a navigation and not a
  * button — following it changes which list you are looking at. The lit state is carried
- * by fill and weight as well as by the attribute, so it does not rely on colour alone.
+ * by ground and weight as well as by the attribute, so it does not rely on colour alone.
  */
 function Chip({ href, on, label }: { href: string; on: boolean; label: string }) {
   return (
     <Button
-      variant={on ? "default" : "outline"}
+      variant="ghost"
       size="sm"
-      className="h-11 rounded-full px-3.5 text-[13px] font-medium whitespace-normal"
+      className={cn(
+        "h-auto min-h-11 whitespace-normal lg:h-auto lg:min-h-7",
+        on ? "bg-selected text-foreground hover:bg-selected" : "font-normal",
+      )}
       nativeButton={false}
       render={
         <Link href={href} prefetch={false} aria-current={on ? "true" : undefined}>

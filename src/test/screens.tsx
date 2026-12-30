@@ -1,14 +1,14 @@
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import { NextIntlClientProvider, useFormatter, useTranslations } from "next-intl";
 
 import "@/app/globals.css";
 
-import { AppHeader, type AppLocation } from "@/components/app-header";
-import { BottomNav } from "@/components/app-nav";
 import { BillingPortalForm } from "@/components/admin/billing-portal-form";
 import { BillingSubscribeForm } from "@/components/admin/billing-subscribe-form";
 import { BillingTrialForm } from "@/components/admin/billing-trial-form";
 import { CurrencyConversionForm } from "@/components/admin/currency-conversion-form";
-import { GroupRobotForm } from "@/components/admin/group-robot-form";
+import { GroupRobotForm, GroupRobotStatus } from "@/components/admin/group-robot-form";
 import { InviteForm } from "@/components/admin/invite-form";
 import { MembershipList } from "@/components/admin/membership-list";
 import { AuthScreen } from "@/components/auth/auth-screen";
@@ -17,16 +17,25 @@ import { LoginForm } from "@/components/auth/login-form";
 import { SetPasswordForm } from "@/components/auth/set-password-form";
 import { SignupForm } from "@/components/auth/signup-form";
 import { WorkingSheet } from "@/components/comparison/working-sheet";
+import type { Account } from "@/components/frame/account-settings";
+import { Frame } from "@/components/frame/frame";
+import type { Place } from "@/components/frame/places";
+import { toolClass, TopLine, type Top } from "@/components/frame/top-line";
 import { ImageCountBadge } from "@/components/images/image-count-badge";
-import { LocaleSwitcher } from "@/components/locale-switcher";
 import { TenderFiles } from "@/components/files/tender-files";
 import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
 import { EditQuoteForm } from "@/components/quotes/edit-quote-form";
 import { ItemBrief } from "@/components/quotes/item-brief";
+import { RequestLine } from "@/components/quotes/request-line";
 import { NoSupplierFoundForm } from "@/components/quotes/no-supplier-found-form";
 import { QuoteList } from "@/components/quotes/quote-list";
-import { SettingsFrame } from "@/components/settings/settings-nav";
-import { ThemeSwitcher } from "@/components/theme-switcher";
+import { Screen as Page } from "@/components/screen";
+import { SettingsHead, Ways } from "@/components/settings/settings-parts";
+import {
+  SettingsIndex,
+  type SettingsPageName,
+  SettingsScreen,
+} from "@/components/settings/settings-screen";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
 import { EditTenderForm } from "@/components/tenders/edit-tender-form";
 import { MyWorkList } from "@/components/tenders/my-work-list";
@@ -43,6 +52,7 @@ import {
   TenderDeadlines,
   TenderFacts,
 } from "@/components/tenders/tender-facts";
+import { OutcomePanel } from "@/components/tenders/outcome-panel";
 import { ReduceBar } from "@/components/tenders/reduce-bar";
 import { TenderGroup } from "@/components/tenders/tender-group";
 import { TenderSections } from "@/components/tenders/tender-sections";
@@ -50,14 +60,11 @@ import { QuoteForm } from "@/components/quotes/quote-form";
 import { Button } from "@/components/ui/button";
 import { Fold } from "@/components/ui/fold";
 import { Section } from "@/components/ui/section";
-import {
-  Measure,
-  type MeasureWidth,
-  ScreenBody,
-} from "@/components/ui/screen-body";
+import { NothingHere } from "@/components/ui/nothing-here";
+import { Measure } from "@/components/ui/screen-body";
 import { ScreenError } from "@/components/ui/screen-error";
 import { ScreenHeader } from "@/components/ui/screen-header";
-import { ScreenSkeleton } from "@/components/ui/screen-skeleton";
+import { Bar, ScreenSkeleton } from "@/components/ui/screen-skeleton";
 import { instantDayFormat } from "@/lib/calendar-date";
 // A type only, and it has to stay one: the module is `server-only`, so a value
 // imported from it would throw the moment a browser test loaded this file.
@@ -90,28 +97,23 @@ import zhHans from "@/messages/zh-Hans.json";
  * **This record is the seam every layout guard is built on, and since #131 that is a
  * promise rather than a happy accident.** A screen added below inherits all of them with
  * nothing else to remember: no sideways scroll at 390px in both locales, the region at the
- * desk, the bar and the body sharing a left edge, the one-row app bar, and a contrast walk
- * over every word in both themes. What used to sit outside it — a hand-maintained table of
+ * desk, the top line and the body sharing a left edge, the one-row top line, and a contrast
+ * walk over every word in both themes. What used to sit outside it — a hand-maintained table of
  * per-screen widths in `screens.layout.test.tsx`, kept honest by a reconciliation test —
  * has moved *into* each entry as `measure`, so there is one place to add a screen and one
  * place to state what it commits to.
  *
- * Each entry is a screen as the router really assembles it: the page's own `AppHeader` —
- * carrying the location shape that screen really draws, since #73 — then the page's body
- * underneath, inside `ScreenBody` — the wrapper every page draws it in — and the bottom
- * bar `(app)/layout.tsx` draws beneath every one of them since #96. An org admin is used
- * throughout, because that is the fullest menu and the worst case for the bar.
+ * Each entry is a screen as the router really assembles it: the page's own `TopLine`, then
+ * the page's body underneath, inside `ScreenBody`. **The frame round it is not in any of
+ * them**, and that is the point: the side menu and the bar at the bottom belong to
+ * `(app)/layout.tsx` rather than to a page, so {@link Screen} draws them once for all of
+ * them, including the three that stand in for a page. A `loading.tsx` or an `error.tsx`
+ * keeps the frame, and a fallback that took the way out with it would strand somebody on a
+ * screen that could not load.
  *
- * The bottom bar is **not** in any of them, and that is the point: it belongs to
- * `(app)/layout.tsx` rather than to a page, so {@link Screen} draws it once for all of
- * them — including the two that replace a page. A `loading.tsx` or an `error.tsx` keeps
- * it, and a fallback that took the way out with it would strand somebody on a screen that
- * could not load.
- *
- * `OutcomePanel` is the one part of the detail screen missing: it is an `async` Server
- * Component that awaits `tenderVerdict`, so it cannot be rendered in a browser at all.
- * Making it drawable here means giving it the same sync seam as the rest, which is a
- * change to that component rather than to this file.
+ * `OutcomePanel` stands in an entry of its own, beside the people finding prices, both with
+ * names that have nowhere to break: they are the two parts of the detail screen that put
+ * such a name and a control on one line.
  *
  * The mocks these components need are **not** here. `vi.mock` is hoisted per file and
  * cannot be shared, so each renderer declares its own block — which is why the two look
@@ -138,16 +140,27 @@ export type Messages = typeof en;
  * the number asserted comes from somewhere other than the code under test — a declaration
  * that read the same token the component does could only ever agree with itself.
  *
+ * `null` where a screen draws neither prose nor a form: a list is scanned, and spans the
+ * region.
+ *
+ * **`at` is which of the three places the screen is in**, for whoever photographs it: the
+ * frame marks it, and the frame is drawn by {@link Screen}.
+ *
  * A function, not a const: the fixtures it reads are declared at the bottom of the file,
  * the way this repo's other layout suites arrange them, and a top-level object would
  * touch them before they exist.
  */
 export function screens(m: Messages) {
   const recordingATender = (list: { initialText?: string; moreOpen?: boolean } = {}) => (
-    <Body>
-      <ScreenHeader heading={m.tenders.record}>
-        <p className="type-quiet">{m.tenders.recordDescription}</p>
-      </ScreenHeader>
+    <Body
+      top={{
+        kind: "back",
+        href: "/tenders",
+        label: m.tenders.title,
+        here: m.tenders.record,
+        heading: true,
+      }}
+    >
       <Measure>
         <NewTenderForm
           members={ownerChoices}
@@ -176,11 +189,15 @@ export function screens(m: Messages) {
     addingList,
     openingItems = false,
   }: { addingItem?: boolean; addingList?: string; openingItems?: boolean } = {}) => (
-    <Body location={editBar}>
-      <ScreenHeader eyebrow={tender.reference} heading={m.tenders.edit}>
-        <p className="type-quiet">{m.tenders.editDescription}</p>
-      </ScreenHeader>
-
+    <Body
+      top={{
+        kind: "back",
+        href: `/tenders/${tender.id}`,
+        label: tender.reference,
+        here: m.tenders.edit,
+        heading: true,
+      }}
+    >
       <Measure>
         <EditTenderForm
           tenderId={tender.id}
@@ -243,14 +260,10 @@ export function screens(m: Messages) {
     // straight to the quote form. Composed at 390px, which is the width it is designed
     // for rather than one it merely has to survive.
     "my work": {
-      measure: 768,
+      measure: null,
+      at: "myWork",
       body: (
-        <Body>
-          <ScreenHeader heading={m.myWork.title}>
-            <p className="type-quiet break-words">
-              {m.myWork.description}
-            </p>
-          </ScreenHeader>
+        <Body top={{ kind: "title", title: m.myWork.title, mark: true }}>
           <MyWorkList items={myWorkRows} />
         </Body>
       ),
@@ -260,29 +273,34 @@ export function screens(m: Messages) {
     // list reaching zero is the requirement this destination is built around.
     "my work, finished": {
       measure: 768,
+      at: "myWork",
       body: (
-        <Body>
-          <ScreenHeader heading={m.myWork.title}>
-            <p className="type-quiet break-words">
-              {m.myWork.description}
-            </p>
-          </ScreenHeader>
+        <Body top={{ kind: "title", title: m.myWork.title, mark: true }}>
           <MyWorkList items={[]} />
         </Body>
       ),
     },
     "the tender list": {
-      measure: 768,
+      measure: null,
+      at: "requests",
       body: (
-        <Body>
-          <ScreenHeader
-            heading={m.tenders.title}
-            actions={<Button className="h-11">{m.tenders.record}</Button>}
-          >
-            <p className="type-quiet break-words">
-              {m.tenders.description}
-            </p>
-          </ScreenHeader>
+        <Body
+          top={{
+            kind: "title",
+            title: m.tenders.title,
+            mark: true,
+            tools: (
+              // On a phone alone: a computer has the button in the side menu.
+              <Link
+                href="/tenders/new"
+                aria-label={m.tenders.record}
+                className={`${toolClass} lg:hidden`}
+              >
+                <Plus aria-hidden className="size-5" />
+              </Link>
+            ),
+          }}
+        >
           {/*
             The reduce bar in its **widest and busiest** state, because every state
             narrower than this one is a subset of it and a record that drew the resting
@@ -334,31 +352,34 @@ export function screens(m: Messages) {
     // lesson: a contrast claim, a focus ring, a tap floor and a region width are each a
     // claim about a *list of surfaces*, and the list is only as long as the screens
     // somebody measured.
-    "recording a tender": { measure: 768, body: recordingATender() },
+    "recording a tender": { measure: 768, at: "new", body: recordingATender() },
     // One paste away, and most of the screen: what was understood, the client, the date
     // and the button.
     "recording a tender, with a list read": {
       measure: 768,
+      at: "new",
       body: recordingATender({ initialText: cleanList, moreOpen: true }),
     },
     // Lines that need somebody, open on their inputs, and the button waiting for them.
     "recording a tender, with lines to fix": {
       measure: 768,
+      at: "new",
       body: recordingATender({ initialText: markedList }),
     },
     "a tender": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
+        <Body top={tenderTop(m)}>
           <ScreenHeader
             heading={tender.clientName}
             actions={
-              <Button variant="outline" className="h-11">
+              <Button variant="outline">
                 {m.tenders.edit}
               </Button>
             }
           >
-            <p className="type-quiet break-words">{tender.title}</p>
+            <p className="text-muted-foreground break-words">{tender.title}</p>
           </ScreenHeader>
           {/* The bar the page builds from the parts it actually drew. `outcome` is in
               this list and the panel it points at is not in this fixture, for the reason
@@ -461,24 +482,24 @@ export function screens(m: Messages) {
      * written and taken out again: it draws no prose and no form field, so it reaches for
      * no {@link Measure}, and `screens.layout.test.tsx` asserts the set of measure columns
      * is exactly `[measure]` rather than at most one — so the fixture needed an empty
-     * `Measure` put in it purely to satisfy a guard. That is the shape `app-header.tsx`
-     * refuses when it declines to teach `overflowing` an exception: a check with a hole cut
-     * in it for the case in front of you. The screen entire costs four more photographs and
+     * `Measure` put in it purely to satisfy a guard. That is a check with a
+     * hole cut in it for the case in front of you. The screen entire costs four more photographs and
      * owes the guards nothing.
      */
     "a tender with its folds open": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
+        <Body top={tenderTop(m)}>
           <ScreenHeader
             heading={tender.clientName}
             actions={
-              <Button variant="outline" className="h-11">
+              <Button variant="outline">
                 {m.tenders.edit}
               </Button>
             }
           >
-            <p className="type-quiet break-words">{tender.title}</p>
+            <p className="text-muted-foreground break-words">{tender.title}</p>
           </ScreenHeader>
           <TenderSections sections={ownerSections} />
           <TenderDeadlines
@@ -541,17 +562,18 @@ export function screens(m: Messages) {
     // photographs it in both languages and both themes, and every shared guard walks it.
     "a tender, price sheet open": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
+        <Body top={tenderTop(m)}>
           <ScreenHeader
             heading={tender.clientName}
             actions={
-              <Button variant="outline" className="h-11">
+              <Button variant="outline">
                 {m.tenders.edit}
               </Button>
             }
           >
-            <p className="type-quiet break-words">{tender.title}</p>
+            <p className="text-muted-foreground break-words">{tender.title}</p>
           </ScreenHeader>
           <TenderSections sections={ownerSections} />
           <TenderDeadlines
@@ -612,17 +634,18 @@ export function screens(m: Messages) {
     // list is markup no other screen draws.
     "a tender somebody else owns": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
+        <Body top={tenderTop(m)}>
           <ScreenHeader
             heading={tender.clientName}
             actions={
-              <Button variant="outline" className="h-11">
+              <Button variant="outline">
                 {m.tenders.edit}
               </Button>
             }
           >
-            <p className="type-quiet break-words">{tender.title}</p>
+            <p className="text-muted-foreground break-words">{tender.title}</p>
           </ScreenHeader>
           {/* Three links rather than the Owner's five: no Outcome section, because
               ADR-0020 gives that panel to the Owner alone and the page builds this bar
@@ -687,10 +710,11 @@ export function screens(m: Messages) {
     // each one.
     "tender files, no files": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
+        <Body top={tenderTop(m)}>
           <ScreenHeader heading="Northstar Clinic">
-            <p className="type-quiet break-words">{tender.title}</p>
+            <p className="text-muted-foreground break-words">{tender.title}</p>
           </ScreenHeader>
           <Section id="files" title={m.files.title}>
             <TenderFiles tenderId={tender.id} files={[]} timezone="Asia/Bangkok" />
@@ -700,10 +724,11 @@ export function screens(m: Messages) {
     },
     "tender files, several files": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
+        <Body top={tenderTop(m)}>
           <ScreenHeader heading="Northstar Clinic">
-            <p className="type-quiet break-words">{tender.title}</p>
+            <p className="text-muted-foreground break-words">{tender.title}</p>
           </ScreenHeader>
           <Section id="files" title={m.files.title}>
             <TenderFiles tenderId={tender.id} files={contactSheetFiles} timezone="Asia/Bangkok" />
@@ -713,10 +738,11 @@ export function screens(m: Messages) {
     },
     "tender files, confirm remove open": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={tenderBar}>
+        <Body top={tenderTop(m)}>
           <ScreenHeader heading="Northstar Clinic">
-            <p className="type-quiet break-words">{tender.title}</p>
+            <p className="text-muted-foreground break-words">{tender.title}</p>
           </ScreenHeader>
           <Section id="files" title={m.files.title}>
             <TenderFiles
@@ -743,13 +769,14 @@ export function screens(m: Messages) {
     // **The screen as it is arrived at**: every Item shut behind its product name
     // (ADR-0031) and the add-an-item fold shut under them, which is what a reader who
     // came to correct one thing scrolls past.
-    "editing a tender": { measure: 768, body: editingATender() },
+    "editing a tender": { measure: 768, at: "requests", body: editingATender() },
     // **The same screen with the add-an-item fold open**, and it exists for the reason
     // ADR-0026 gives: a shut `<details>` fails `checkVisibility()`, so with the fold down
     // the contrast walk, the tap floor and the 390px measure all stop at its summary bar
     // and four inputs and a submit go unwalked.
     "editing a tender, adding an item": {
       measure: 768,
+      at: "requests",
       body: editingATender({ addingItem: true }),
     },
     // **And with all three existing Items open**, for the same reason again and about the
@@ -758,19 +785,24 @@ export function screens(m: Messages) {
     // walking now. All three, because a record that opened one would leave two unwalked.
     "editing a tender, adding a list": {
       measure: 768,
+      at: "requests",
       body: editingATender({ addingItem: true, addingList: cleanList }),
     },
     "editing a tender, with every item open": {
       measure: 768,
+      at: "requests",
       body: editingATender({ openingItems: true }),
     },
     "sourcing an item": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={itemBar}>
+        <Body top={itemTop}>
           {/* The brief, with the client's pictures in it — the block #75 put above the
               form so an Assignee can check they are pricing the right thing. */}
           <ItemBrief
+            clientName={tender.clientName}
+            reference={tender.reference}
             productName={gloves.productName}
             quantity={gloves.quantity}
             unit={gloves.unit}
@@ -822,9 +854,12 @@ export function screens(m: Messages) {
     // above leaves out.
     "sourcing an item on a tender somebody else owns": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={itemBar}>
+        <Body top={itemTop}>
           <ItemBrief
+            clientName={tender.clientName}
+            reference={tender.reference}
             productName={gloves.productName}
             quantity={gloves.quantity}
             unit={gloves.unit}
@@ -882,13 +917,13 @@ export function screens(m: Messages) {
             </section>
           </Measure>
 
-          {/* The third state, in the dashed box the page gives it: an Assignee saying
+          {/* The third state, under a line as the page draws it: an Assignee saying
               they could not source this at all. It draws the form rather than a record,
               because nobody has given up on the gloves — this reader has not, and the two
               colleagues who could have have both priced them instead. A colleague's note,
               when there is one, is shown as fact and is measured on the Tender detail. */}
           <Measure>
-            <section className="border-border rounded-surface border border-dashed p-4">
+            <section className="border-hairline-soft border-t pt-field">
               <NoSupplierFoundForm
                 tenderId={tender.id}
                 tenderItemId={gloves.id}
@@ -905,12 +940,18 @@ export function screens(m: Messages) {
     },
     "correcting a quote": {
       measure: 768,
+      at: "requests",
       body: (
-        <Body location={itemBar}>
-          <ScreenHeader
-            eyebrow={`${tender.reference} · Nitrile examination glove, powder-free, size M`}
-            heading={m.quotes.editTitle}
-          >
+        <Body
+          top={{
+            kind: "back",
+            href: `/tenders/${tender.id}/items/${gloves.id}/quote`,
+            label: gloves.productName,
+            here: m.quotes.editTitle,
+          }}
+        >
+          <ScreenHeader heading={gloves.productName}>
+            <RequestLine client={tender.clientName} reference={tender.reference} />
             <SourcedBy name={gloveQuotes[0].sourcedByName} />
           </ScreenHeader>
           <Measure>
@@ -928,167 +969,201 @@ export function screens(m: Messages) {
         </Body>
       ),
     },
-    // ── Settings: one destination, two groups, five screens ────────────────────────
+    // ── Settings: one person's own, and an Org Admin's four pages ───────────────────
     //
-    // The three Org Admin screens arrived here in #131. Nothing measured them before: each
-    // is an `async` Server Component behind an `isOrgAdmin` gate, and the record they were
-    // missing from is the one every layout guard is built on — so the three screens whose
-    // left edge ADR-0022 is most visibly about were the three nothing could see. They are
-    // also where the second measure in the app is drawn, which is what keeps the
-    // per-screen half of that guard a claim rather than one number repeated.
-    //
-    // #132 put them behind one destination and gave them a sub-navigation column, so they
-    // are composed through `SettingsBody` now — the frame the router really assembles.
-    // Preferences is the fourth, and it is here **twice**: an Org Admin's, whose column
-    // carries both groups, and a member's, whose column carries Preferences alone. That
-    // second one is the screen story 6 of #129 is about, and the only composition in the
-    // app that differs by who is looking — which is why it is a screen in its own right
-    // here rather than a case inside another suite.
-    "the Preferences screen": {
-      measure: 672,
-      body: <SettingsBody>{preferences(m)}</SettingsBody>,
+    // **Settings itself is here twice**, an Org Admin's and a member's: the company's pages
+    // are listed on the first and not on the second, and it is the only composition in the
+    // app that differs by who is looking. The four pages are `async` Server Components
+    // behind an `isOrgAdmin` gate, so each is composed here from the parts its page draws.
+    "the client's answer and the people finding prices, with unbroken names": {
+      measure: null,
+      at: "requests",
+      body: (
+        <Body top={tenderTop(m)}>
+          <OutcomePanel
+            timezone="Asia/Bangkok"
+            tender={{
+              ...tender,
+              submittedAt: "2026-08-20T09:15:00Z",
+              items: [
+                { ...items[0], productName: `${unbrokenProduct}-LEFT` },
+                {
+                  ...items[1],
+                  productName: `${unbrokenProduct}-RIGHT`,
+                  outcome: "won",
+                  outcomeAt: "2026-08-25T09:15:00Z",
+                },
+                items[2],
+              ],
+            }}
+          />
+          <AssigneeControls
+            tenderId={tender.id}
+            itemId={gloves.id}
+            itemName={gloves.productName}
+            assignees={unbrokenMembers.slice(0, 2)}
+            members={unbrokenMembers}
+            callerId={unbrokenMembers[0].id}
+            isOwner
+          />
+        </Body>
+      ),
     },
-    "the Preferences screen, for a member who is not an Org Admin": {
-      measure: 672,
-      body: <SettingsBody isOrgAdmin={false}>{preferences(m)}</SettingsBody>,
+    "prices found by an unbroken name, in an unbroken unit": {
+      measure: null,
+      at: "requests",
+      body: (
+        <Body top={tenderTop(m)}>
+          <WorkingSheet
+            tenderId={tender.id}
+            items={unbrokenSheetItems}
+            tenderItems={items.slice(0, 2)}
+            photos={quotePhotos}
+            referenceImages={[]}
+            reportingCurrency={tender.reportingCurrency}
+            moneyLayer
+            priceSheet={null}
+          />
+          <SourcingList
+            tenderId={tender.id}
+            items={[
+              {
+                ...yourSourcing("user-nok")[0],
+                unit: unbrokenProduct,
+                yourQuotes: unbrokenSheetItems[0].quotes,
+              },
+            ]}
+            photos={quotePhotos}
+            referenceImages={[]}
+          />
+          <QuoteList
+            tenderId={tender.id}
+            tenderItemId={items[0].id}
+            quotes={unbrokenSheetItems[0].quotes}
+            photos={new Map()}
+            callerId={tender.ownerUserId}
+            ownerUserId={tender.ownerUserId}
+            selectedQuoteId={null}
+            reportingCurrency={tender.reportingCurrency}
+            photoAllowance={null}
+            yourQuotesOnly={false}
+          />
+        </Body>
+      ),
+    },
+    "Settings": {
+      measure: null,
+      at: "settings",
+      body: <SettingsIndex account={administrator} moneyLayer />,
+    },
+    "Settings, for a member who is not an Org Admin": {
+      measure: null,
+      at: "settings",
+      body: <SettingsIndex account={member} moneyLayer />,
+    },
+    "Settings, for somebody whose names have nowhere to break": {
+      measure: null,
+      at: "settings",
+      body: <SettingsIndex account={unbroken} moneyLayer />,
     },
     "the People screen": {
-      measure: 672,
+      measure: null,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.people.title}>
-            <p className="type-quiet">{m.people.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <h2 className="type-subhead">{m.people.invite.title}</h2>
-              <InviteForm />
-            </section>
-          </Measure>
-
-          <section className="flex flex-col gap-field">
-            <h2 className="type-subhead">{m.people.members}</h2>
-            <MembershipList members={memberships} />
+        <SettingsBody at="people">
+          <h1 className="sr-only">{m.people.title}</h1>
+          <MembershipList members={memberships} />
+          <section className="border-hairline-soft flex flex-col gap-field border-t px-4 pt-4 lg:mt-4 lg:px-12">
+            <h2 className="type-subhead">{m.people.invite.title}</h2>
+            <InviteForm />
           </section>
         </SettingsBody>
       ),
     },
     "the WeCom group screen": {
       measure: 672,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.groupRobot.title}>
-            <p className="type-quiet">{m.groupRobot.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              {/* Set up, which is the fuller of the two shapes: it draws the sentence
-                  saying when it was last changed and the control that removes it, neither
-                  of which exists on an org that has never saved one. */}
-              <GroupRobotForm configured updatedAt="2026-08-20T09:15:00Z" />
-            </section>
-          </Measure>
+        <SettingsBody at="group-robot">
+          <SettingsHead title={m.groupRobot.title} company={company}>
+            {/* Set up, which is the fuller of the two shapes: it draws the sentence saying
+                when it was last changed and the control that removes it, neither of which
+                exists on an org that has never saved one. */}
+            <GroupRobotStatus configured updatedAt="2026-08-20T09:15:00Z" />
+            <p className="text-muted-foreground">{m.groupRobot.description}</p>
+          </SettingsHead>
+          <GroupRobotForm configured />
         </SettingsBody>
       ),
     },
     "the converting-foreign-prices screen": {
       measure: 672,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.currencyConversion.title}>
-            <p className="type-quiet">{m.currencyConversion.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <CurrencyConversionForm percent={2.5} />
-            </section>
-          </Measure>
-
-          <Measure>
-            <p className="type-quiet">{m.currencyConversion.affects}</p>
-          </Measure>
+        <SettingsBody at="currency-conversion">
+          <SettingsHead title={m.currencyConversion.title} company={company}>
+            <ConvertedInto currency={tender.reportingCurrency} />
+          </SettingsHead>
+          <CurrencyConversionForm percent={2.5} />
         </SettingsBody>
       ),
     },
-    // Plan and payment, twice, and for the reason Preferences is twice: it is the one
-    // screen in Settings whose *body* differs by the organisation looking at it rather
-    // than by the reader, and neither half contains the other. An organisation that has
-    // never paid is offered two things and told one; an organisation whose card has just
-    // stopped working is offered one thing and told four, including the two longest
-    // sentences on the screen. A single fixture would leave whichever half it dropped
-    // unmeasured at 390px, and the dropped half is where the prose is.
+    // Plan and payment, twice: it is the one screen in Settings whose *body* differs by the
+    // organisation looking at it, and neither half contains the other. An organisation that
+    // has never paid is offered two things and told one; one whose card has just stopped
+    // working is offered one thing and told four, including the two longest sentences here.
     "the plan and payment screen": {
-      measure: 672,
+      measure: null,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.billing.title}>
-            <p className="type-quiet">{m.billing.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <p className="text-sm">{m.billing.plan.free}</p>
-            </section>
-          </Measure>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <BillingTrialForm />
-            </section>
-          </Measure>
-
-          {/* Four, which is the org the People screen above is drawn for — two fixtures
-              naming two different-sized organisations would photograph as two products. */}
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <BillingSubscribeForm live={4} />
-            </section>
-          </Measure>
+        <SettingsBody at="billing">
+          <SettingsHead title={m.billing.plan.free} company={company} />
+          <Ways>
+            <BillingTrialForm />
+            {/* Four, which is the org the People screen above is drawn for: two fixtures
+                naming two different-sized organisations would photograph as two products. */}
+            <BillingSubscribeForm live={4} main={false} />
+          </Ways>
         </SettingsBody>
       ),
     },
     "the plan and payment screen, for an organisation whose last payment failed": {
       measure: 672,
+      at: "settings",
       body: (
-        <SettingsBody>
-          <ScreenHeader heading={m.billing.title}>
-            <p className="type-quiet">{m.billing.description}</p>
-          </ScreenHeader>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <p className="text-sm">{m.billing.plan.paid}</p>
-              {/* The trial this organisation converted from, still said out loud — the
-                  date is kept after it lapses precisely so this line can exist. */}
-              <BillingTrialEnded endedAt="2026-08-20T09:15:00Z" />
-              {/* Paying for fewer people than are in the org, which is the gap the two
-                  numbers exist to show and the widest this sentence gets. */}
-              <BillingPaidFor paid={3} live={4} />
-              <p className="text-destructive text-sm">{m.billing.pastDue}</p>
-            </section>
-          </Measure>
-
-          <Measure>
-            <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-              <BillingPortalForm />
-            </section>
-          </Measure>
+        <SettingsBody at="billing">
+          <SettingsHead title={m.billing.plan.paid} company={company}>
+            {/* Paying for fewer people than are in the org, which is the gap the two
+                numbers exist to show and the widest this sentence gets. */}
+            <BillingPaidFor paid={3} live={4} />
+            {/* The trial this organisation converted from, still said: the date is kept
+                after it lapses precisely so this line can exist. */}
+            <BillingTrialEnded endedAt="2026-08-20T09:15:00Z" />
+            <p className="text-destructive">{m.billing.pastDue}</p>
+          </SettingsHead>
+          <Ways>
+            <BillingPortalForm main />
+          </Ways>
         </SettingsBody>
       ),
     },
-    // The two screens that stand in for the others, and are screens in their own right:
-    // whoever taps a link on a phone sees the first of these before anything else, and
-    // sees the second instead of a blank page when the fetch behind it fails (#57).
-    // Neither is wrapped in `Body` — a route-level `loading.tsx` and `error.tsx` replace
-    // the page, so each has to draw the page's own wrapper itself, and does.
+    // The three screens that stand in for the others, and are screens in their own right:
+    // whoever taps a link on a phone sees the first of these before anything else, the
+    // second instead of a blank page when the fetch behind it fails (#57), and the third
+    // when the address leads nowhere.
     "the loading fallback": {
-      measure: 768,
+      measure: null,
+      at: "requests",
       body: (
         <>
-          <AppHeader />
+          <TopLine
+            top={{
+              kind: "title",
+              title: <Bar className="h-4 w-32" />,
+              heading: false,
+              mark: true,
+            }}
+          />
           <ScreenSkeleton />
         </>
       ),
@@ -1097,20 +1172,33 @@ export function screens(m: Messages) {
     // that nobody chose the width of.
     "a screen that threw": {
       measure: 768,
+      at: "requests",
       body: (
         <>
-          <AppHeader />
+          <TopLine top={{ kind: "title", title: m.app.error.title, mark: true }} />
           <ScreenError digest="3990102495" retry={() => {}} />
         </>
       ),
     },
-  };
+    "a page that is not there": {
+      measure: 768,
+      at: "requests",
+      body: (
+        <Body top={{ kind: "title", title: m.app.notFound.title, mark: true }}>
+          <NothingHere />
+        </Body>
+      ),
+    },
+  } as const satisfies Record<string, Drawn>;
 }
+
+/** One entry of {@link screens}. */
+export type Drawn = { measure: number | null; at: Place; body: React.ReactNode };
 
 /**
  * **The screens reached before signing in**, which the record above cannot hold.
  *
- * They have no `(app)` shell — no app bar, no bottom bar, and a `main` of their own at
+ * They have no `(app)` frame — no side menu, no bottom bar, and a `main` of their own at
  * `max-w-sm` rather than the region — so they are composed through {@link SignedOut}
  * instead of {@link Screen}, and the width and region guards leave them to
  * `auth-screen.layout.test.tsx`. What they share with everything else is the palette, the
@@ -1210,13 +1298,15 @@ export function SignedOut({
  * Both renderers need exactly this and nothing more, so the wrapping lives here rather
  * than being retyped either side.
  *
- * **The full-height flex column is `body`, and the bottom bar is what it is here for.**
- * `app/layout.tsx` gives `body` a full-height flex column and every screen's wrapper takes
- * `flex-1` inside it; `min-h-dvh` is that height stated against the viewport, since this
- * div has no `html` above it to inherit one from. Without the column the `flex-1` measures
- * nothing and the bar lands directly under the last row of a short screen instead of at
- * the foot of the phone, where a thumb finds it — and the bar is drawn here, once, exactly
- * as `(app)/layout.tsx` draws it beneath every page.
+ * **The full-height flex column is `body`.** `app/layout.tsx` gives `body` one and the
+ * frame takes `flex-1` inside it; `min-h-dvh` is that height stated against the viewport,
+ * since this div has no `html` above it to inherit one from. Without it the bar at the
+ * bottom lands directly under the last row of a short screen instead of at the foot of the
+ * phone, where a thumb finds it. The {@link Frame} is the one `(app)/layout.tsx` draws,
+ * told where the reader is instead of asking the address bar.
+ *
+ * It is drawn for {@link administrator}, whose Settings is the fullest and who belongs to
+ * more than one company: the worst case for every width in it.
  *
  * **`theme` is a parameter of this wrapper and not of any one suite**, so that a screen
  * added to the record above is measured in both themes by whatever already measures it,
@@ -1227,19 +1317,22 @@ export function Screen({
   locale,
   messages,
   theme = "light",
+  at = "requests",
   children,
 }: {
   locale: Locale;
   messages: Messages;
   theme?: Theme;
+  at?: Place;
   children: React.ReactNode;
 }) {
   return (
     <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Bangkok">
       <Ground locale={locale} theme={theme}>
         <div className="flex min-h-dvh flex-col">
-          {children}
-          <BottomNav />
+          <Frame at={{ place: at, exactly: true }} account={administrator}>
+            {children}
+          </Frame>
         </div>
       </Ground>
     </NextIntlClientProvider>
@@ -1301,117 +1394,38 @@ export function Ground({
 }
 
 /**
- * A whole `(app)` page: its own app bar, then the wrapper it draws its body inside.
- *
- * **`Screen`'s two lines, exactly.** It drew its own copy of the wrapper's markup until
- * #97, which was a copy that could drift from the component every page really uses — and
- * the thing #97 changed is exactly that markup, so a suite measuring the copy would have
- * measured nothing. `ScreenBody` and `AppHeader` are both sync and reach for nothing, so
- * this composes them and there is nothing left standing in for anything: `Screen` stopped
- * reading the session in #132, when the bar stopped varying by who was looking at it.
- *
- * `location` is a prop rather than something chosen here, because since #73 each page
- * draws the bar shape that names *where it is* — the list gets the wordmark, a Tender and
- * the sourcing screen get the record form with a reference and a client name in it.
- * Composing the wrong one would measure a screen the router never assembles.
- *
- * **`measure` is one value and reaches the body alone**, exactly as `Screen` hands it:
- * nothing about a width reaches the bar any more, because there is one region and it is
- * written on both sides rather than passed (ADR-0022).
+ * A whole `(app)` page, which is the component every page really is: its own top line, then
+ * the body under it. A name of its own because `Screen` here is the wrapper above, and with
+ * a top line to fall back on for the suites that compose one part of a page and are not
+ * about what stands over it.
  */
-export function Body({
-  measure,
-  location,
-  children,
-}: {
-  measure?: MeasureWidth;
-  location?: AppLocation;
-  children: React.ReactNode;
-}) {
-  return (
-    <>
-      {/* Nothing about the reader is handed in since #132: the app menu holds `Settings`
-          and `Sign out` for everybody, so there is one bar rather than an admin's and a
-          member's, and this composition is the one every member gets. */}
-      <AppHeader location={location} />
-      <ScreenBody measure={measure}>
-        {children}
-      </ScreenBody>
-    </>
-  );
+export function Body({ top = itemTop, children }: { top?: Top; children: React.ReactNode }) {
+  return <Page top={top}>{children}</Page>;
 }
 
 /**
- * A **Settings** screen, in the frame `(app)/settings/layout.tsx` really draws round it.
- *
- * The five screens under Settings share a layout rather than each composing their own, so
- * a fixture that drew only the page's own body would measure a screen the router never
- * assembles — with no sub-navigation column beside it and therefore none of the width it
- * takes off the measure at the desk.
- *
- * **The frame is {@link SettingsFrame}, imported rather than retyped**, for the reason at
- * the head of this file: a copy of the layout's markup here is a copy that drifts from
- * what a reader gets, and a padding changed in the real layout would fail nothing. What
- * is left is the two things the layout states about a Settings screen — the measure, and
- * who is looking.
- *
- * `isOrgAdmin` is the one thing that varies, and it varies for the reader rather than for
- * the screen: it decides whether the Organisation group is drawn in the column, which is
- * the whole of what #132 changed about what a member who administers nothing can see.
+ * One of an Org Admin's pages in **Settings**, in the frame its page draws. The money layer
+ * is on because the widest row of pages is the one worth measuring.
  */
 export function SettingsBody({
-  isOrgAdmin = true,
-  moneyLayer = true,
+  at,
   children,
 }: {
-  isOrgAdmin?: boolean;
-  /**
-   * Whether the organisation's plan has the money layer, which decides whether Foreign
-   * prices is a fourth row in the column (#179). On by default for the reason
-   * `isOrgAdmin` is: the widest column is the one worth measuring, and it is the one a
-   * paid organisation's Administrator really gets.
-   */
-  moneyLayer?: boolean;
+  at: SettingsPageName;
   children: React.ReactNode;
 }) {
   return (
-    <Body measure="42rem">
-      <SettingsFrame isOrgAdmin={isOrgAdmin} moneyLayer={moneyLayer}>
-        {children}
-      </SettingsFrame>
-    </Body>
+    <SettingsScreen at={at} moneyLayer>
+      {children}
+    </SettingsScreen>
   );
 }
 
-/**
- * The Preferences screen's own body, which is in the record twice — once inside an Org
- * Admin's column and once inside a member's — and is the same screen both times. Only the
- * column around it differs, which is the whole of what the two entries are contrasting.
- */
-function preferences(m: Messages) {
-  return (
-    <>
-      <ScreenHeader heading={m.preferences.title}>
-        <p className="type-quiet">{m.preferences.description}</p>
-      </ScreenHeader>
+/** What prices are converted into, as the Foreign prices page says it: a sentence with a value in it. */
+function ConvertedInto({ currency }: { currency: string }) {
+  const t = useTranslations("currencyConversion");
 
-      <Measure>
-        <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-          <h2 className="type-subhead">{m.localeSwitcher.label}</h2>
-          <LocaleSwitcher />
-        </section>
-
-        {/* `system` because it is what a member who has never opened this screen holds,
-            and because it is the widest of the three in both scripts — 跟随系统 is four Han
-            glyphs against two. A fixture pinned to a shorter answer would measure the easy
-            case of a row that has to fit three thumb-sized targets at 390px. */}
-        <section className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4">
-          <h2 className="type-subhead">{m.themeSwitcher.label}</h2>
-          <ThemeSwitcher current="system" />
-        </section>
-      </Measure>
-    </>
-  );
+  return <p className="text-muted-foreground">{t("description", { currency })}</p>;
 }
 
 /**
@@ -1442,7 +1456,7 @@ function SourcedBy({ name }: { name: string }) {
   const t = useTranslations("quotes");
 
   return (
-    <p className="type-quiet break-words">{t("sourcedBy", { name })}</p>
+    <p className="text-muted-foreground break-words">{t("sourcedBy", { name })}</p>
   );
 }
 
@@ -1460,7 +1474,7 @@ function BillingTrialEnded({ endedAt }: { endedAt: string }) {
   const format = useFormatter();
 
   return (
-    <p className="type-quiet">
+    <p className="text-muted-foreground">
       {t("trial.ended", {
         date: format.dateTime(new Date(endedAt), instantDayFormat("Asia/Bangkok")),
       })}
@@ -1472,7 +1486,12 @@ function BillingTrialEnded({ endedAt }: { endedAt: string }) {
 function BillingPaidFor({ paid, live }: { paid: number; live: number }) {
   const t = useTranslations("billing");
 
-  return <p className="type-quiet">{t("people", { paid, live })}</p>;
+  return (
+    <dl>
+      <dt className="field-label">{t("peopleLabel")}</dt>
+      <dd>{t("people", { paid, live })}</dd>
+    </dl>
+  );
 }
 
 /** The client's own pictures for one Item, as the sourcing page hands them to the brief. */
@@ -1493,29 +1512,65 @@ function ReferenceImages({
   );
 }
 
-/** The two record bars, carrying the unbroken strings a client really supplies. */
-const tenderBar = {
-  kind: "record",
-  backHref: "/tenders",
-  reference: "TR-2026-0142",
-  detail: "ChulalongkornMemorialHospitalProcurementDepartment",
-} as const;
+/** A Tender's own top line: the way back to the list, and the reference it is known by. */
+export function tenderTop(m: Messages): Top {
+  return { kind: "back", href: "/tenders", label: m.tenders.title, here: "TR-2026-0142" };
+}
 
-/**
- * The same bar one screen further in: the edit screen's back goes to the Tender it is
- * editing rather than to the list, and that is the whole of what differs.
- */
-const editBar = { ...tenderBar, backHref: "/tenders/8f14e45f" } as const;
-
-export const itemBar = {
-  kind: "record",
-  backHref: "/tenders/8f14e45f",
-  reference: "TR-2026-0142",
-  detail:
-    "ChulalongkornMemorialHospitalProcurementDepartment · Nitrile examination glove, powder-free, size M",
-} as const;
+/** One Item's: the longest of them, since a product name is whatever the client called it. */
+export const itemTop: Top = {
+  kind: "back",
+  href: "/tenders/8f14e45f",
+  label: "TR-2026-0142",
+  here: "Nitrile examination glove, powder-free, size M",
+};
 
 /* ============================ fixtures ============================ */
+
+/** The company these screens are about, which nobody made up a short name for. */
+const company = "Siam Harbor Trading (Thailand) Co., Ltd.";
+
+/** An Org Admin in more than one company, one of them named with nowhere to wrap. */
+export const administrator: Account = {
+  name: "Somchai Prasertkul",
+  orgs: [
+    { id: "org-harbor", name: company },
+    { id: "org-marine", name: "HarborMarineSupplyAndProcurementServices(Thailand)" },
+  ],
+  activeOrgId: "org-harbor",
+  isOrgAdmin: true,
+  // What somebody who has never chosen holds, and the longest of the three in both scripts.
+  theme: "system",
+};
+
+/** Somebody who administers nothing and belongs to one company, which is nearly everybody. */
+export const member: Account = {
+  ...administrator,
+  name: "Nok Wattanapong",
+  orgs: administrator.orgs.slice(0, 1),
+  isOrgAdmin: false,
+};
+
+/** An Org Admin whose own name and whose company's are each one word, longer than a phone. */
+const unbroken: Account = {
+  ...administrator,
+  name: "Wongsuwannakhetphatthanaratchakitcharoenphatthanakul-Srisuriyawongse",
+  orgs: [
+    { id: "org-long", name: "HarborMarineSupplyProcurementAndLogisticsServicesInternational" },
+  ],
+  activeOrgId: "org-long",
+};
+
+/** Wider than the panel is at 1024px, and told apart from its neighbour by its end alone. */
+const unbrokenProduct =
+  "SelfAligningSphericalRollerBearingTaperedBoreReinforcedCageLowFrictionSealsStainlessSteelHousingUnit22230CCKW33C3";
+
+/** The reader first, whose own button is the longest one: then one on the Item, and one not. */
+const unbrokenMembers: Member[] = [
+  { id: "user-reader", name: "Wongsuwannakhetphattana" },
+  { id: "user-second", name: "WongsuwannakhetphatthanaratchakitcharoenphatthanakulSrisuriyawongse" },
+  { id: "user-third", name: "SrisuriyawongseWongsuwannakhetphatthanaratchakitcharoenphatthanakul" },
+];
 
 const members: Member[] = [
   { id: "user-somchai", name: "Somchai Prasertkul" },
@@ -1830,6 +1885,12 @@ const ownerSections = [
   { id: "items", label: "tenders.sections.items" },
   { id: "outcome", label: "tenders.outcome.title" },
   { id: "assignees", label: "tenders.assignees.title" },
+];
+
+/** The most parts a request can have: an Owner's, with a picture nobody has put on an Item. */
+export const everySection = [
+  ...ownerSections,
+  { id: "unassigned-images", label: "tenders.sections.unassignedImages" },
 ];
 
 /**
@@ -2654,6 +2715,26 @@ function sheetItem(
     ...pricing,
   };
 }
+
+/** One Item still to decide and one decided, in a unit and by a name with nowhere to break. */
+const unbrokenSheetItems: SheetItem[] = items.slice(0, 2).map((item, index) => {
+  const quotes = quotesOn(item.id).map((quote) => ({
+    ...quote,
+    quotedUnit: unbrokenProduct,
+    sourcedByName: unbrokenMembers[1].name,
+  }));
+
+  return {
+    ...sheetItem(item, {
+      selectedQuoteId: index === 0 ? null : quotes[0].id,
+      landedCostPerUnit: null,
+      landedCostConfirmedAt: null,
+      sellingPricePerUnit: null,
+    }),
+    unit: unbrokenProduct,
+    quotes,
+  };
+});
 
 /**
  * Three photos on one of this reader's own Quotes, so the badge draws a count rather than

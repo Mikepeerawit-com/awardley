@@ -174,7 +174,7 @@ function DropArea({
             ref={addButtonRef}
             type="button"
             variant="outline"
-            className="h-11 min-w-11"
+            className="min-w-11 lg:min-w-7"
             aria-describedby={describedBy}
             disabled={busy}
             onClick={() => input.current?.click()}
@@ -228,7 +228,7 @@ function FileRow({
       <a
         ref={registerLink}
         href={`/tenders/${tenderId}/files/${file.id}`}
-        className="focus-visible:ring-ring flex min-h-11 min-w-0 items-center rounded-control py-2 text-sm font-medium underline underline-offset-4 focus-visible:ring-3 focus-visible:outline-none"
+        className="flex min-h-11 lg:min-h-8 min-w-0 items-center rounded-control py-2 text-sm font-medium underline underline-offset-4"
         {...(fileKind(file.name)?.extension === "pdf"
           ? { target: "_blank", rel: "noopener noreferrer" }
           : {})}
@@ -303,7 +303,7 @@ function Remove({
         type="button"
         variant="ghost"
         size="sm"
-        className="h-11 min-w-11 self-start"
+        className="min-w-11 lg:min-w-7 self-start"
         aria-label={t("removeNamed", { name: file.name })}
         onClick={() => {
           focusAfterToggleRef.current = "cancel";
@@ -331,7 +331,7 @@ function Remove({
           type="submit"
           variant="destructive"
           size="sm"
-          className="h-11 min-w-11"
+          className="min-w-11 lg:min-w-7"
           disabled={isPending}
         >
           {isPending ? t("removing") : t("removeConfirm")}
@@ -342,7 +342,7 @@ function Remove({
             type="button"
             variant="ghost"
             size="sm"
-            className="h-11 min-w-11"
+            className="min-w-11 lg:min-w-7"
             onClick={() => {
               focusAfterToggleRef.current = "remove";
               setConfirming(false);

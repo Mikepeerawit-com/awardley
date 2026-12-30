@@ -1,5 +1,7 @@
 # The theme is remembered on the user, not on the device
 
+> **28 December 2026.** The switch is under the reader's name, and first in Settings on a phone, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md); the group called Preferences is gone. Standing: everything about where the choice is kept.
+
 _Written by [#133](https://github.com/Mikepeerawit-com/tender-tracker/issues/133), ticket 5 of [#129](https://github.com/Mikepeerawit-com/tender-tracker/issues/129)._
 
 **Status:** accepted. Extends [ADR-0011](0011-locale-is-not-in-the-url.md), which settled the same question for the language, to the second thing that is the reader's alone. Nothing is superseded. [ADR-0019](0019-the-visual-system-is-built-for-a-chinese-reader-on-a-phone.md)'s rule about what each hue is allowed to say is untouched: the dark palette repainted in [#130](https://github.com/Mikepeerawit-com/tender-tracker/issues/130) says exactly what the light one says, and this ticket only decides who turns it on.

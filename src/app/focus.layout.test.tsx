@@ -33,7 +33,7 @@ import {
  *
  * **Both widths, because a control that is not drawn is not focusable.** Since #96 the two
  * destinations exist twice in the markup and exactly one pair is drawn at any viewport, so
- * a walk that stood only at 390px would never reach the app bar's copies and would never
+ * a walk that stood only at 390px would never reach the side menu's copies and would never
  * ask whether they ring.
  *
  * **What it asserts is a property, not a value.** No token is named, no width is pinned
@@ -397,7 +397,7 @@ function restingStyles(container: HTMLElement): Map<Element, Drawing> {
  * Three exclusions, and each is a control that is *deliberately* not a stop rather than a
  * control this walk is letting itself off:
  *
- * - **`drawn`**, which is what keeps the list honest at 390px: since #96 the app bar's copy
+ * - **`drawn`**, which is what keeps the list honest at 390px: since #96 one copy
  *   of each destination is `display: none` and no keyboard will ever reach it.
  * - **`tabindex="-1"`**, which is the photo picker's two file inputs. They are off-screen
  *   and pressed by the buttons beside them, because a bare file input cannot be given a

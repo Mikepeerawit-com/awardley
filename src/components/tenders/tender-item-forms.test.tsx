@@ -108,11 +108,11 @@ function foldFor(item: TenderItem): HTMLDetailsElement {
 }
 
 /** Both buttons sit inside the disclosure's panel, beneath the form they post to. */
-const buttonIn = (fold: HTMLDetailsElement, name: "Save" | "Remove") =>
+const buttonIn = (fold: HTMLDetailsElement, name: "Save" | "Remove item") =>
   within(fold).getByRole("button", { name });
 
 function productNameIn(fold: HTMLDetailsElement): HTMLInputElement {
-  return within(fold).getByLabelText("Product");
+  return within(fold).getByLabelText("Item");
 }
 
 describe("an existing Item's form", () => {
@@ -204,7 +204,7 @@ describe("an existing Item's form", () => {
 
     drawn([gloves, masks]);
 
-    await user.click(buttonIn(foldFor(masks), "Remove"));
+    await user.click(buttonIn(foldFor(masks), "Remove item"));
 
     await waitFor(() => expect(foldFor(masks).open).toBe(true));
   });

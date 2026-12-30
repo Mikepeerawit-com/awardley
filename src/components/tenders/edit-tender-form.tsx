@@ -48,12 +48,11 @@ export function EditTenderForm({
       />
 
       <div className="flex items-center gap-3">
-        <Button type="submit" disabled={isPending} className="h-11">
+        <Button type="submit" disabled={isPending}>
           {isPending ? t("form.saving") : t("form.save")}
         </Button>
         <Button
           variant="ghost"
-          className="h-11"
           nativeButton={false} render={<Link href={`/tenders/${tenderId}`} />}
         >
           {t("form.cancel")}

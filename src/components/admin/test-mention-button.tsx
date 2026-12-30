@@ -32,13 +32,12 @@ export function TestMentionButton({
   );
 
   return (
-    <form action={formAction} className="flex flex-wrap items-center gap-2">
+    <form action={formAction} className="-ml-4 flex flex-wrap items-center gap-2 lg:ml-0">
       <input type="hidden" name="userId" value={userId} />
       <Button
         type="submit"
-        variant="outline"
+        variant="ghost"
         disabled={isPending || !hasUserid}
-        className="h-11"
       >
         {isPending ? t("sending") : t("send")}
       </Button>

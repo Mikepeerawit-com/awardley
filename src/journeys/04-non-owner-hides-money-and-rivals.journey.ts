@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   captureAppResponses,
   escapeRegex,
+  goBack,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
@@ -343,8 +344,12 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
         .getByRole("button", { name: t.tenders.sourcing.source })
         .click();
       await waitVisible(
-        page.getByRole("heading", { level: 2, name: "1 quote from you" }),
+        page.getByRole("heading", { level: 2, name: "1 price from you" }),
       );
+      // Whose request the price is for, and its number: the line that says which one this is.
+      const whoseRequest = page.getByText(new RegExp(`^${escapeRegex(clientName)} · \\S+$`));
+
+      await waitVisible(whoseRequest);
       await waitVisible(page.getByText(ownSupplier));
       await waitVisible(page.getByText(/289\.50/));
       await assertNoSecretsOrMoney(page, sourcingPath, ownSupplier);
@@ -353,8 +358,9 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
       //    with no commercial figures or rival Quote in form defaults or Flight payload.
       await page.getByRole("button", { name: t.quotes.edit }).click();
       await waitVisible(
-        page.getByRole("heading", { level: 1, name: t.quotes.editTitle }),
+        page.getByRole("navigation", { name: t.nav.here }).getByText(t.quotes.editTitle),
       );
+      await waitVisible(whoseRequest);
       expect(await page.getByLabel(t.quotes.supplier).inputValue()).toBe(ownSupplier);
       expect(await page.getByLabel(t.quotes.unitPrice).inputValue()).toBe("289.5");
       expect(await page.getByLabel(t.quotes.quotedUnit).inputValue()).toBe(unit);
@@ -362,11 +368,11 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
       await assertNoSecretsOrMoney(page, ownQuoteEditPath, ownSupplier);
 
       // Back to sourcing, then Tender detail -> Edit Tender screen (reachable by any org member).
-      await page.getByRole("button", { name: t.nav.back }).click();
+      await goBack(page, t);
       await waitVisible(
-        page.getByRole("heading", { level: 2, name: "1 quote from you" }),
+        page.getByRole("heading", { level: 2, name: "1 price from you" }),
       );
-      await page.getByRole("button", { name: t.nav.back }).click();
+      await goBack(page, t);
       await waitVisible(page.getByRole("heading", { level: 1, name: clientName }));
       await page.getByRole("button", { name: t.tenders.edit }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.tenders.edit }));
@@ -397,8 +403,7 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
 
       // `(app)/loading.tsx` can stream a 200 before `notFound()` runs, as in Journey 5.
       expect([200, 404]).toContain(direct?.status());
-      await waitVisible(page.getByRole("heading", { name: "404" }));
-      await waitVisible(page.getByRole("heading", { name: "This page could not be found." }));
+      await waitVisible(page.getByRole("heading", { level: 1, name: t.app.notFound.title }));
       expect(new URL(page.url()).pathname).toBe(directEditPath);
       expect(await page.getByLabel(t.quotes.unitPrice).count()).toBe(0);
       // Next.js echoes the route parameter the test itself supplied, so not the id here.
@@ -408,7 +413,7 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
 
       await page.goto(`${baseUrl}${sourcingPath}`);
       await waitVisible(
-        page.getByRole("heading", { level: 2, name: "1 quote from you" }),
+        page.getByRole("heading", { level: 2, name: "1 price from you" }),
       );
 
       await expect

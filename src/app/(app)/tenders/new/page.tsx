@@ -4,7 +4,6 @@ import { getTranslations } from "next-intl/server";
 
 import { Screen } from "@/components/screen";
 import { Measure } from "@/components/ui/screen-body";
-import { ScreenHeader } from "@/components/ui/screen-header";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
@@ -23,10 +22,15 @@ export default async function NewTenderPage() {
   const today = todayIn(settings.timezone, runInstantFromHeaders(await headers()));
 
   return (
-    <Screen>
-      <ScreenHeader heading={t("record")}>
-        <p className="type-quiet">{t("recordDescription")}</p>
-      </ScreenHeader>
+    <Screen
+      top={{
+        kind: "back",
+        href: "/tenders",
+        label: t("title"),
+        here: t("record"),
+        heading: true,
+      }}
+    >
 
       {/* The Owner defaults to whoever is recording it — they are the one who has the
           client's email open — and stays changeable in the same breath. */}

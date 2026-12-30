@@ -104,8 +104,8 @@ export function expectNoSidewaysScroll(): void {
  * exactly that and cost three rows on a phone. Measuring the outcome rather than the
  * `flex-wrap` property keeps the assertion about what a reader sees.
  *
- * **Controls that are not {@link drawn} are not counted.** Since #96 the app bar carries
- * the two destinations at `md` and up and hides them below it, and a `display: none`
+ * **Controls that are not {@link drawn} are not counted.** Settings writes its pages as tabs for a
+ * computer and hides them on a phone (ADR-0045), and a `display: none`
  * element reports `offsetTop` of `0` — so an undrawn control would invent a second row on
  * a phone out of a bar that renders one.
  */
@@ -118,12 +118,46 @@ export function controlRows(root: HTMLElement): number {
 }
 
 /**
+ * Draws the words on every link and button inside `root` at one stated width a letter,
+ * whichever face the machine has.
+ *
+ * A row that only just fits on one machine wraps on the next, because the face behind Inter
+ * is the device's own. The width is stated rather than added to what was drawn, so a suite
+ * asks the same of the row on a Mac and on the runner. In parts of the type size: `latin` is
+ * what a wide bold face such as DejaVu Sans Bold needs, about a sixth more than a Mac
+ * draws, and `han` a tenth more than the square a Han glyph fills.
+ */
+export function drawWideLetters(root: HTMLElement, { latin = 0.625, han = 1.1 } = {}): void {
+  for (const control of root.querySelectorAll<HTMLElement>("a, button")) {
+    const words = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
+
+    while (words.nextNode()) {
+      const text = words.currentNode as Text;
+      const letters = [...text.data];
+      const element = text.parentElement!;
+      const range = document.createRange();
+
+      element.style.letterSpacing = "0";
+      range.selectNodeContents(text);
+
+      const size = Number.parseFloat(getComputedStyle(element).fontSize);
+      const wanted = letters.reduce(
+        (sum, letter) => sum + size * (/\p{Script=Han}/u.test(letter) ? han : latin),
+        0,
+      );
+
+      element.style.letterSpacing = `${(wanted - range.getBoundingClientRect().width) / letters.length}px`;
+    }
+  }
+}
+
+/**
  * Whether an element was given a box on the page at all.
  *
  * The question every measurement here is really asking — *did a reader see this* — and
- * since #96 it is a question with two answers at one width: the two destinations exist
- * twice in the markup, on the app bar and in the bottom bar, and exactly one of the pair
- * is drawn at any viewport.
+ * since #96 it is a question with two answers at one width: the places everybody goes exist
+ * twice in the markup, in the side menu and in the bar at the bottom, and exactly one of the
+ * pair is drawn at any viewport.
  *
  * `checkVisibility`, not `offsetParent !== null`. The two agree on `display: none`, which
  * is the case this exists for, and disagree on `position: fixed` — which has no offset
@@ -145,7 +179,7 @@ export function drawn(element: HTMLElement | undefined | null): boolean {
  * measures depends on the font that happened to load. And an element clipping on its own
  * x-axis is doing the same: `truncate` is `overflow: hidden` plus an ellipsis, so a
  * truncating element *always* measures wider than its box — that is the mechanism, not a
- * fault. The app bar's member name is one, deliberately (#56).
+ * fault. A long name in the top line is one, deliberately (#56).
  *
  * What unites all three is that none can widen the page: an element too wide for its
  * parent is caught on the parent, one that clips has already given up the excess, and the
@@ -322,8 +356,8 @@ const GENERIC = new Set([
  * these are the device's own.
  *
  * This is what makes a measurement taken in this harness safe to read on another machine.
- * `next/font` sets `--font-fira-sans` on the real `<html>` and is absent here, so unless
- * Fira Sans is installed locally the Latin text is being drawn by the CJK face behind it —
+ * `next/font` sets `--font-inter` on the real `<html>` and is absent here, so unless
+ * Inter is installed locally the Latin text is being drawn by the CJK face behind it —
  * a real difference from production, and one the reader has to be told rather than spared
  * (ADR-0019). It lives here because both things that report it — the contact sheet (#78)
  * and the screen-length report (#151) — would otherwise each keep a copy, and #151 shipped

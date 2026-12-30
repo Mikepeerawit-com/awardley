@@ -5,18 +5,15 @@ import { Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { switchTheme } from "@/app/actions/theme";
-import { Button } from "@/components/ui/button";
+import { Segment, Segmented } from "@/components/ui/segmented";
 import { themeChoices, type ThemeChoice } from "@/lib/theme/config";
 
 /**
  * System, light or dark — the three answers, all three on screen at once.
  *
- * **The shape is {@link LocaleSwitcher}'s**, and deliberately: the two controls sit in the
- * same card stack on Preferences, they are the only two things on it, and a pair that
- * behaved differently would make the screen read as two features rather than one screen.
- * So: a 44px target on every option, the current one filled and the others outlined, a
- * spinner on the option that was pressed, and the sentence said `sr-only` where it costs
- * no pixels.
+ * **The shape is {@link LocaleSwitcher}'s**, and deliberately: the two controls stand one
+ * above the other wherever they are drawn, and a pair that behaved differently would read
+ * as two features.
  *
  * **System is an option rather than the absence of one.** A control that offered light and
  * dark alone would leave a reader who wants to follow their phone with nothing to press,
@@ -31,21 +28,25 @@ import { themeChoices, type ThemeChoice } from "@/lib/theme/config";
  * which says only that *a* transition is running and not which theme it is for — the same
  * note the language switcher carries.
  */
-export function ThemeSwitcher({ current }: { current: ThemeChoice }) {
+export function ThemeSwitcher({
+  current,
+  size,
+}: {
+  current: ThemeChoice;
+  size?: "sm";
+}) {
   const t = useTranslations("themeSwitcher");
   const [isPending, startTransition] = useTransition();
   const [switchingTo, setSwitchingTo] = useState<ThemeChoice | null>(null);
 
   return (
-    <nav aria-label={t("label")} className="flex flex-wrap gap-2">
+    <Segmented label={t("label")} size={size}>
       {themeChoices.map((choice) => (
-        <Button
+        <Segment
           key={choice}
-          type="button"
-          className="h-11 px-4"
-          variant={choice === current ? "default" : "outline"}
-          aria-current={choice === current}
-          disabled={isPending}
+          chosen={choice === current}
+          size={size}
+          busy={isPending}
           onClick={() => {
             setSwitchingTo(choice);
             startTransition(() => switchTheme(choice));
@@ -55,7 +56,7 @@ export function ThemeSwitcher({ current }: { current: ThemeChoice }) {
           {isPending && switchingTo === choice ? (
             <Loader2 aria-hidden className="size-3.5 animate-spin" />
           ) : null}
-        </Button>
+        </Segment>
       ))}
       {/* Mounted always, with the sentence appearing inside it, for the reason the
           language switcher states: a live region inserted at the same moment it gains its
@@ -63,6 +64,6 @@ export function ThemeSwitcher({ current }: { current: ThemeChoice }) {
       <span role="status" className="sr-only">
         {isPending ? t("switching") : ""}
       </span>
-    </nav>
+    </Segmented>
   );
 }

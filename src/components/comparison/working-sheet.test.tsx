@@ -124,7 +124,7 @@ describe("a ruled-out quote is a stub", () => {
     // Addressed by what pressing it does, which is what the line has to say to a reader who
     // cannot see that a state chip and a supplier name are a control.
     const stub = screen.getByRole("button", {
-      name: "Reopen the quote from Kanghua box of 50",
+      name: "Reopen the price from Kanghua box of 50",
     });
 
     // And it carries both halves of what it folded: the judgement, and the offer judged.
@@ -163,7 +163,7 @@ describe("a ruled-out quote is a stub", () => {
 
     expect(screen.queryByText(messages.comparison.noQuotes)).toBeNull();
     expect(
-      screen.getAllByRole("button", { name: /^Reopen the quote from / }),
+      screen.getAllByRole("button", { name: /^Reopen the price from / }),
     ).toHaveLength(8);
   });
 });
@@ -197,6 +197,62 @@ describe("offers arrived and none of them fit", () => {
     const twisty = screen.getByRole("button", { name: /^Fold / });
 
     expect(twisty.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+/**
+ * A **Stale Rate** is not always another day's: one lookup stores the day's rate, a second
+ * one the same day fails and falls back on it, and then both prices carry the same date.
+ */
+describe("two close prices, one on a rate fallen back on the same day", () => {
+  it.each([
+    ["en", messages, /another day|different days|drift/i],
+    ["zh-Hans", zhHans, /非当日|日期不同|超过/],
+  ] as const)("says which rate was used and claims no other day, in %s", (locale, words, claims) => {
+    const priced = (id: string, supplierName: string, unitPrice: number, stale: boolean) => ({
+      ...quote(id, supplierName, unitPrice, "piece", null),
+      currency: "CNY",
+      unitPriceReporting: unitPrice * 5,
+      fxRateMid: 5,
+      fxRateApplied: 5,
+      fxRateAsOf: "2026-08-12",
+      fxRateIsStale: stale,
+    });
+
+    renderSheet(
+      { ...syringes(), quotes: [priced("a", "Sunmed", 1, true), priced("b", "Improve", 1.01, false)] },
+      true,
+      locale,
+    );
+
+    const banner = screen.getByText(words.comparison.banner.tooClose.title).parentElement!;
+
+    expect(banner.textContent).toContain("Sunmed");
+    expect(banner.textContent).not.toMatch(claims);
+    expect(screen.getByText(words.quotes.staleRate).textContent).not.toMatch(claims);
+  });
+});
+
+/**
+ * The sheet is the Owner's, who need not be finding prices for the Item. An Item nobody has
+ * answered for is said of the whole team; "from you" is for a colleague's own list.
+ */
+describe("an item nobody has answered for, to an owner who is not assigned to it", () => {
+  it.each([
+    ["en", messages, /\byou\b/i],
+    ["zh-Hans", zhHans, /你/],
+  ] as const)("speaks of the team and not of the reader, in %s", (locale, words, personal) => {
+    renderSheet(
+      { ...syringes(), quotes: [], sourcing: { quoteCount: 0, noSupplierFound: [] } },
+      true,
+      locale,
+    );
+
+    const beside = screen.getByRole("button", { name: words.tenders.sourcing.source });
+
+    expect(screen.queryByText(words.tenders.sourcing.notYetSourced)).toBeNull();
+    expect(beside.parentElement!.textContent).not.toMatch(personal);
+    expect(screen.getByText(words.tenders.sourcing.nobodyYet)).toBeDefined();
   });
 });
 
@@ -362,7 +418,7 @@ describe("the header when every item has a selected quote", () => {
     sellingPricePerUnit,
     offeredInstead: null,
   });
-  const ready = { en: "Ready to build the bid.", "zh-Hans": "可以着手编制投标文件了。" };
+  const ready = { en: "Ready for the price sheet.", "zh-Hans": "可以制作价格表了。" };
   const nothing = { en: "", "zh-Hans": "" };
 
   it.each([
@@ -385,7 +441,7 @@ describe("the header when every item has a selected quote", () => {
     ["every item not bid or cancelled", [item(5, "no_bid"), item(null, "cancelled")], nothing],
     ["prices that could not be read", "unreadable" as const, nothing],
     ["a plan that could not be read", "unknown" as const, nothing],
-    ["a plan without the money layer", null, ready],
+    ["a plan without the money layer, which has no price sheet", null, nothing],
     ["that plan, and the item not bid", null, nothing, "no_bid" as const],
     ["that plan, and the item cancelled", null, nothing, "cancelled" as const],
     ["prices in, and the item already won", [item(5, "won")], nothing, "won" as const],
@@ -414,9 +470,13 @@ describe("the header when every item has a selected quote", () => {
   });
 });
 
-function renderSheet(item: SheetItem, moneyLayer = true) {
+function renderSheet(item: SheetItem, moneyLayer = true, locale: "en" | "zh-Hans" = "en") {
   return render(
-    <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Bangkok">
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "en" ? messages : zhHans}
+      timeZone="Asia/Bangkok"
+    >
       <WorkingSheet
         tenderId={tenderId}
         items={[item]}

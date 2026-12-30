@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { column, controlRows, phone } from "@/test/layout";
+import { column, controlRows, drawWideLetters, phone } from "@/test/layout";
 import { locales, type Locale, Screen, screens } from "@/test/screens";
 
 /**
@@ -67,7 +67,7 @@ import { locales, type Locale, Screen, screens } from "@/test/screens";
  * number — controls that share a row at a desk take two on a phone — so the count is the
  * phone's, which is the one a person actually has in front of them.
  *
- * **`main`, not the whole page.** The app bar's row and the bottom bar's are outside it,
+ * **`main`, not the whole page.** The top line's row and the bottom bar's are outside it,
  * deliberately: they are the same on every screen, they have their own suites holding each
  * to one row, and counting them here would move these numbers when the shell moved rather
  * than when the screen did.
@@ -195,5 +195,28 @@ describe(`the control-row budgets at ${phone.width}×${phone.height}`, () => {
 
     expect(controlRows(column())).toBe(budget.sourcingScreen[locale]);
     expect(controlRows(save.closest("form")!)).toBe(budget.quoteForm[locale]);
+  });
+
+  /**
+   * **The same rows where letters are wider.** The two photo keys on a saved substitute's
+   * card once had 4px to spare on a Mac and stood on two rows on the runner, which an
+   * Android phone's own face can do as well. The budgets are the same ones.
+   */
+  it.each(locales)(`keeps the sourcing screen's rows with wider letters: in %s`, (locale, m) => {
+    render(
+      <Screen locale={locale} messages={m}>
+        {screens(m)["sourcing an item on a tender somebody else owns"].body}
+      </Screen>,
+    );
+
+    drawWideLetters(column());
+
+    // The last card is the substitute's, whose two keys have a row to themselves.
+    const [take, choose] = [m.quotes.photos.take, m.quotes.photos.choose].map((name) =>
+      screen.getAllByRole("button", { name }).at(-2)!,
+    );
+
+    expect(choose.offsetTop).toBe(take.offsetTop);
+    expect(controlRows(column())).toBe(budget.sourcingScreen[locale]);
   });
 });

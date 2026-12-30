@@ -134,24 +134,24 @@ export function NewTenderForm({
         <>
           <div className="grid gap-field sm:grid-cols-2">
             <Field name="clientName" label={t("client")}>
-              <Input {...bind("clientName")} autoComplete="off" className="h-11" />
+              <Input {...bind("clientName")} autoComplete="off" />
             </Field>
             <Field name="clientSubmissionDeadline" label={t("clientSubmissionDeadline")}>
-              <Input {...bind("clientSubmissionDeadline")} type="date" className="h-11" />
+              <Input {...bind("clientSubmissionDeadline")} type="date" />
             </Field>
           </div>
 
           <Fold title={t("list.more")} defaultOpen={moreOpen || aboutMore.has(state.error)}>
             <div className="flex flex-col gap-field">
               <Field name="title" label={t("tenderTitle")}>
-                <Input {...bind("title")} className="h-11" />
+                <Input {...bind("title")} />
               </Field>
               <div className="grid gap-field sm:grid-cols-2">
                 <Field name="dateReceived" label={t("dateReceived")}>
-                  <Input {...bind("dateReceived")} type="date" className="h-11" />
+                  <Input {...bind("dateReceived")} type="date" />
                 </Field>
                 <Field name="ownerUserId" label={t("owner")}>
-                  <NativeSelect {...bind("ownerUserId")} className="h-11">
+                  <NativeSelect {...bind("ownerUserId")}>
                     {members.map((member) => (
                       <option key={member.id} value={member.id}>
                         {member.former
@@ -162,10 +162,10 @@ export function NewTenderForm({
                   </NativeSelect>
                 </Field>
                 <Field name="internalQuoteDeadline" label={t("internalQuoteDeadline")}>
-                  <Input {...bind("internalQuoteDeadline")} type="date" className="h-11" />
+                  <Input {...bind("internalQuoteDeadline")} type="date" />
                 </Field>
                 <Field name="expectedDecisionDate" label={t("expectedDecisionDate")}>
-                  <Input {...bind("expectedDecisionDate")} type="date" className="h-11" />
+                  <Input {...bind("expectedDecisionDate")} type="date" />
                 </Field>
               </div>
               <Field name="notes" label={t("notes")}>
@@ -191,14 +191,14 @@ export function NewTenderForm({
               type="submit"
               disabled={isPending || waiting !== null}
               aria-describedby={waiting === null ? undefined : "new-tender-waiting"}
-              className="h-11"
             >
               <SaveLabel idle={t("form.create")} isPending={isPending} />
             </Button>
           )}
           <Button
             variant="ghost"
-            className="h-11"
+            // Alone on the row, its word starts where every label above it does.
+            className="first:-ml-4 lg:first:-ml-3"
             nativeButton={false}
             render={<Link href="/tenders" />}
           >

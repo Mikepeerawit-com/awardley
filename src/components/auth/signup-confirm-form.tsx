@@ -21,7 +21,7 @@ export function SignupProblem({ error }: { error: SignupError }) {
     <>
       <p
         role="alert"
-        className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
+        className="text-destructive"
       >
         {t(`error.${error}`)}
       </p>
@@ -29,7 +29,7 @@ export function SignupProblem({ error }: { error: SignupError }) {
         // A plain anchor, not `next/link`, as on `/signup`'s closed notice.
         <a
           href="/login"
-          className="text-primary flex h-11 items-center justify-center text-sm font-medium underline underline-offset-4"
+          className="text-signal-ink flex min-h-11 items-center self-start font-medium underline underline-offset-4 lg:min-h-7"
         >
           {t("closed.signIn")}
         </a>
@@ -64,7 +64,6 @@ export function SignupConfirmForm({
 
   return (
     <form action={formAction} className="flex flex-col gap-field">
-      {state.error ? <SignupProblem error={state.error} /> : null}
 
       <input type="hidden" name="token" value={token} />
 
@@ -77,11 +76,11 @@ export function SignupConfirmForm({
         <Answer label={t("name")} value={details.name} />
         <Answer label={t("reportingCurrency")} value={details.reportingCurrency} />
       </dl>
-      <p className="type-quiet">
+      <p className="text-muted-foreground">
         {t.rich("confirm.wrong", {
           link: (words) => (
             // A plain anchor, not `next/link`, as in `SignupProblem`.
-            <a href="/signup" className="text-primary font-medium underline underline-offset-4">
+            <a href="/signup" className="text-signal-ink font-medium underline underline-offset-4">
               {words}
             </a>
           ),
@@ -97,7 +96,6 @@ export function SignupConfirmForm({
           autoComplete="new-password"
           minLength={8}
           required
-          className="h-11"
         />
         <p className="type-quiet">{t("requirement")}</p>
       </div>
@@ -111,13 +109,13 @@ export function SignupConfirmForm({
           autoComplete="new-password"
           minLength={8}
           required
-          className="h-11"
         />
       </div>
 
-      <Button type="submit" disabled={isPending} className="h-11 w-full">
+      <Button type="submit" size="lg" disabled={isPending} className="mt-1 w-full">
         {isPending ? t("confirm.submitting") : t("confirm.submit")}
       </Button>
+      {state.error ? <SignupProblem error={state.error} /> : null}
     </form>
   );
 }

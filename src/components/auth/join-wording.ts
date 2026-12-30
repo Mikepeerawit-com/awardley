@@ -22,9 +22,9 @@ export const joinWording: Record<Locale, JoinWords> = {
     title: "You have been invited to join Awardley.",
     submit: "Join",
     submitting: "Joining…",
-    signIn: "Go to the sign-in screen",
+    signIn: "Go to the sign-in page",
     error: {
-      link_invalid: "This link no longer works. Ask your Administrator for a new invite.",
+      link_invalid: "This link no longer works. Ask your Administrator for a new invitation.",
       try_again: "That did not go through. Press Join again.",
     },
   },

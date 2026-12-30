@@ -64,8 +64,12 @@ export function QuotePhotoControls({
           images={photos}
         />
 
+        {/* On a phone this card is narrower than the form, and the two keys share its row.
+            Their sides give the words room, so that a face a little wider than one machine's
+            does not part them. The height is the button's own; a computer has room already. */}
         <QuotePhotoPicker
           disabled={busy}
+          keyClass="gap-1 px-2 lg:gap-1.5"
           onPicked={(files) =>
             upload(files, quotePhotoDestination({ quoteId, tenderId }))
           }
@@ -164,7 +168,7 @@ function RemovePhotoForm({
         // the grid it lives in and a longer word cannot push it out again. Still far past
         // the 44px floor in both dimensions, and a wider target under the thumbnail it
         // belongs to.
-        className="h-11 w-full px-1"
+        className="w-full px-1"
         disabled={isPending}
         // The accessible name moves with the visible one. The label beside a thumbnail is
         // short and the name carries the position, so a `removeNumbered` left standing

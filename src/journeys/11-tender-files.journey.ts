@@ -327,7 +327,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
 
         // The other company's Tender is not there for them at all.
         await page.goto(`${baseUrl}/tenders/${tender.id}`);
-        await waitVisible(page.getByRole("heading", { name: "404" }));
+        await waitVisible(page.getByRole("heading", { name: t.app.notFound.title }));
         const notFound = await page.content();
 
         // Nor is a file, by its exact address, under its own Tender or under theirs.

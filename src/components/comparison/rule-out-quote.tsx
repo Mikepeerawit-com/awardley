@@ -90,7 +90,7 @@ export function RuleOutQuoteButton({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-11 w-full"
+          className="w-full"
           aria-label={t("ruleOutQuote", { supplier: supplierName })}
           onClick={() => setConfirming(true)}
         >
@@ -108,7 +108,7 @@ export function RuleOutQuoteButton({
             type="submit"
             variant={confirming ? "destructive" : "ghost"}
             size="sm"
-            className="h-11 w-full"
+            className="w-full"
             disabled={isPending}
             // Named rather than left to the two words on the button, because eight cards
             // carry eight identical `Rule out` buttons and a reader listing the controls on
@@ -148,7 +148,7 @@ export function RuleOutQuoteButton({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-11 w-full"
+          className="w-full"
           onClick={() => setConfirming(false)}
         >
           {t("ruleOutCancel")}
@@ -232,7 +232,7 @@ export function ReopenQuoteButton({
             ? t("reopeningQuote", { supplier: supplierName })
             : t("reopen", { supplier: supplierName })
         }
-        className="hover:bg-muted focus-visible:ring-ring bg-card/60 border-hairline-soft flex min-h-11 w-full min-w-0 items-center gap-2 rounded-control border px-2 py-1.5 text-left break-words focus-visible:ring-3 focus-visible:outline-none disabled:opacity-50"
+        className="hover:bg-muted bg-card/60 border-hairline-soft flex min-h-11 lg:min-h-8 w-full min-w-0 items-center gap-2 rounded-control border px-2 py-1.5 text-left break-words disabled:opacity-50"
       >
         <span className="field-label bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5">
           {isPending ? t("reopening") : t("ruledOut")}

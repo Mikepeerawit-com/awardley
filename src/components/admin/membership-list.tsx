@@ -24,41 +24,49 @@ export function MembershipList({ members }: { members: Membership[] }) {
   const t = useTranslations("people");
 
   return (
-    <ul className="flex flex-col gap-field">
-      {members.map((member) => (
-        <li
-          key={member.id}
-          className="bg-card rounded-surface shadow-surface flex flex-col gap-field p-4"
-        >
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="font-medium">{member.name}</span>
-            <span className="text-muted-foreground text-sm">{member.email}</span>
-            {member.isOrgAdmin ? (
-              <span className="bg-muted rounded-md px-2 py-0.5 text-xs">
-                {t("orgAdmin")}
-              </span>
-            ) : null}
-            {member.disabledAt ? (
-              <span className="bg-muted text-muted-foreground rounded-md px-2 py-0.5 text-xs">
-                {t("disabled")}
-              </span>
-            ) : null}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <WecomUseridForm userId={member.id} value={member.wecomUserid} />
-            <TestMentionButton
-              userId={member.id}
-              hasUserid={Boolean(member.wecomUserid)}
-            />
-            {/* Drawn on the admin's own row too. In the org this ships as — one Org
-                Admin, because promoting a second is a dashboard `update` — that row is
-                where the last-Administrator refusal gets read, and it is the only place
-                the app ever explains why an org must keep one. Hiding it would trade a
-                mis-click nobody has made for a question nobody can get answered. */}
-            <MembershipControls userId={member.id} disabledAt={member.disabledAt} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div>
+      {/* The names of the columns, where there are columns. Each control names itself. */}
+      <div aria-hidden className={`${columns} text-ink-faint hidden h-8 text-xs xl:grid xl:px-12`}>
+        <span>{t("invite.name")}</span>
+        <span>{t("invite.email")}</span>
+        <span>{t("wecom.label")}</span>
+      </div>
+      <ul className="divide-hairline-soft divide-y lg:mx-12">
+        {members.map((member) => (
+          <li
+            key={member.id}
+            className={`${columns} grid gap-y-0.5 px-4 py-3 lg:px-0 lg:py-2 xl:min-h-10 xl:py-1`}
+          >
+            <span className="min-w-0 break-words">
+              <span className="font-medium">{member.name}</span>
+              {member.isOrgAdmin ? (
+                <span className="text-muted-foreground ml-2 text-xs">{t("orgAdmin")}</span>
+              ) : null}
+              {member.disabledAt ? (
+                <span className="text-muted-foreground ml-2 text-xs">{t("disabled")}</span>
+              ) : null}
+            </span>
+            <span className="text-muted-foreground min-w-0 text-xs break-words lg:self-start xl:self-center xl:text-sm">
+              {member.email}
+            </span>
+            <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 xl:col-start-3 xl:row-span-1">
+              <WecomUseridForm userId={member.id} value={member.wecomUserid} />
+              <TestMentionButton
+                userId={member.id}
+                hasUserid={Boolean(member.wecomUserid)}
+              />
+              <MembershipControls userId={member.id} disabledAt={member.disabledAt} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
+
+/**
+ * One set of columns for the names above and every person under them. Between 1024px and
+ * 1280px, beside the side menu, there is no room for three: the address goes under the name.
+ */
+const columns =
+  "items-center gap-x-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2.4fr)]";

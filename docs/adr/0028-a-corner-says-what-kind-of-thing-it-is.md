@@ -1,5 +1,7 @@
 # A corner says what kind of thing it is, and an edge means you can operate it
 
+> **28 December 2026.** Nothing is a pill since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), and a container is a hairline and not a raised card. Standing: a corner says what kind of thing it is, and a control has an edge.
+
 > **Fills a gap [ADR-0019](0019-the-visual-system-is-built-for-a-chinese-reader-on-a-phone.md)
 > left rather than reversing anything it decided.** That ADR and its four amendments settle
 > the typefaces, the hues, what each hue is allowed to say, the money direction and the two

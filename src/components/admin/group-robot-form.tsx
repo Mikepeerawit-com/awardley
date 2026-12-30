@@ -5,6 +5,7 @@ import { useFormStatus } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { setGroupRobotAction, type GroupRobotState } from "@/app/actions/admin";
+import { Way, Ways } from "@/components/settings/settings-parts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,7 +26,61 @@ const initialState: GroupRobotState = {};
  * again — so masking an always-empty field would signal secrecy without adding any,
  * while hiding a mis-paste at the one moment it can still be seen.
  */
-export function GroupRobotForm({
+export function GroupRobotForm({ configured }: { configured: boolean }) {
+  const t = useTranslations("groupRobot");
+  const [state, formAction] = useActionState(setGroupRobotAction, initialState);
+
+  return (
+    <form action={formAction}>
+      <Ways>
+        <Way title={configured ? t("replace") : t("label")}>
+          <p id="webhook-help">{configured ? t("replaceHelp") : t("help")}</p>
+          <Label htmlFor="webhook" className="sr-only">
+            {t("label")}
+          </Label>
+          <div className="mt-2 flex flex-col items-start gap-2">
+            <Input
+              id="webhook"
+              aria-describedby="webhook-help"
+              name="webhook"
+              type="url"
+              defaultValue=""
+              placeholder={t("placeholder")}
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <Save main={!configured} />
+          </div>
+          {state.status ? (
+            <p
+              role="status"
+              className={
+                state.status === "saved" || state.status === "cleared"
+                  ? "text-muted-foreground mt-1"
+                  : "text-destructive mt-1"
+              }
+            >
+              {t(`status.${state.status}`)}
+            </p>
+          ) : null}
+        </Way>
+        {configured ? (
+          <Way title={t("remove")}>
+            <p>{t("removeHelp")}</p>
+            <div className="mt-2">
+              <Remove />
+            </div>
+          </Way>
+        ) : null}
+      </Ways>
+    </form>
+  );
+}
+
+/** Whether an address is saved, and when it was. Never the address itself. */
+export function GroupRobotStatus({
   configured,
   updatedAt,
 }: {
@@ -34,89 +89,56 @@ export function GroupRobotForm({
 }) {
   const t = useTranslations("groupRobot");
   const format = useFormatter();
-  const [state, formAction] = useActionState(setGroupRobotAction, initialState);
 
   return (
-    <form action={formAction} className="flex flex-col gap-field">
-      <p className={configured ? "type-quiet" : "text-sm"}>
+    <dl>
+      <dt className="field-label">{t("label")}</dt>
+      <dd>
         {configured
           ? t("configured", {
               when: updatedAt ? format.dateTime(new Date(updatedAt)) : "",
             })
           : t("notConfigured")}
-      </p>
-
-      <div className="flex flex-col gap-label">
-        <Label htmlFor="webhook">{t("label")}</Label>
-        <Input
-          id="webhook"
-          name="webhook"
-          type="url"
-          defaultValue=""
-          placeholder={t("placeholder")}
-          autoCapitalize="none"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          className="h-11"
-        />
-        <p className="type-quiet">{t("help")}</p>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Buttons configured={configured} />
-        {state.status ? (
-          <span
-            role="status"
-            className={
-              state.status === "saved" || state.status === "cleared"
-                ? "text-muted-foreground text-xs"
-                : "text-destructive text-xs"
-            }
-          >
-            {t(`status.${state.status}`)}
-          </span>
-        ) : null}
-      </div>
-    </form>
+      </dd>
+    </dl>
   );
 }
 
 /**
- * The two acts this form offers, and which of them is under way.
- *
- * **A component of its own so that it can ask `useFormStatus`**, which answers only for a
- * form above it in the tree. `useActionState`'s `isPending` says that *the form* is in
- * flight and this form has two submits in it, so a word derived from that alone would put
- * *Saving…* and *Removing…* on screen together and let the reader pick (#144).
- * `useFormStatus` hands back what was actually posted, and *Remove* is the button carrying
- * `intent=clear` — so the answer comes from the submission rather than from a click. That
- * matters twice over: a keyboard submit from inside the box is a Save and no `onClick`
- * would ever have seen it, and a flag set on click would still be saying *Removing…* long
- * after a refused Remove, on a button nobody had touched.
+ * The two buttons of one form, each saying only what *it* is doing: the form knows that
+ * something is being sent, and the button's own name in the data is what says which.
  */
-function Buttons({ configured }: { configured: boolean }) {
-  const t = useTranslations("groupRobot");
+function useSending() {
   const { pending, data } = useFormStatus();
   const clearing = pending && data?.get("intent") === "clear";
 
+  return { pending, clearing };
+}
+
+function Save({ main }: { main: boolean }) {
+  const t = useTranslations("groupRobot");
+  const { pending, clearing } = useSending();
+
   return (
-    <>
-      <Button type="submit" disabled={pending} className="h-11">
-        {pending && !clearing ? t("saving") : t("save")}
-      </Button>
-      {configured ? (
-        <Button
-          type="submit"
-          name="intent"
-          value="clear"
-          variant="outline"
-          disabled={pending}
-          className="h-11"
-        >
-          {clearing ? t("removing") : t("remove")}
-        </Button>
-      ) : null}
-    </>
+    <Button type="submit" variant={main ? "default" : "outline"} disabled={pending}>
+      {pending && !clearing ? t("saving") : t("save")}
+    </Button>
+  );
+}
+
+function Remove() {
+  const t = useTranslations("groupRobot");
+  const { pending, clearing } = useSending();
+
+  return (
+    <Button
+      type="submit"
+      name="intent"
+      value="clear"
+      variant="destructive"
+      disabled={pending}
+    >
+      {clearing ? t("removing") : t("remove")}
+    </Button>
   );
 }

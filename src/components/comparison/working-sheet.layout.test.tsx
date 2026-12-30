@@ -21,7 +21,7 @@ import { WorkingSheet } from "./working-sheet";
  * This was for a long time the project's *only* automated UI assertion, and #56 was the
  * bill for that: a hand-check found the tender list, a Tender and this sheet all wider
  * than the phone, because the app shell above them had never been measured by anything.
- * The `layout` project now guards `app-header`, `tender-row` and `screen-header` too, and
+ * The `layout` project now guards the frame, `tender-row` and `screen-header` too, and
  * `overflowing` moved to `@/test/layout` so it can be pointed at any of them.
  *
  * ADR-0009 states the failure bar in exactly those terms — *"a table that works by
@@ -121,12 +121,12 @@ describe(`the working sheet at ${phone.width}×${phone.height}`, () => {
  * A figure is only comparable to the one above it if the digits are the same width: with
  * proportional figures a `1` is narrower than a `0`, every row is a different length, and
  * the eye has to read each number instead of scanning the column. That is what `.money`
- * and the mono half of the type stack are for, and it is invisible in a screenshot of any
+ * is for, and it is invisible in a screenshot of any
  * single row — so the repaint that moved the face is the change that had to state it.
  *
  * **Every figure the sheet drew is asked, and it is asked what it reached for rather than
  * how wide the digits came out.** Measuring the digits was the first shape of this and it
- * measures the wrong machine: no Latin face in either stack — not Fira Code, not SF Mono,
+ * measures the wrong machine: no Latin face in either stack — not Inter, not SF Mono,
  * not `ui-monospace` — resolves in this headless browser, so a width taken here is a fact
  * about the substitute Chromium picked, and it would be a different fact on the CI runner
  * and a third on a phone. What travels is which stack the figure is pointed at and that it
@@ -145,11 +145,13 @@ describe("the figures on the working sheet", () => {
       expect(figures.length).toBeGreaterThan(0);
 
       const numerals = fontStack("--font-mono");
-      const words = fontStack("--font-sans");
 
-      // The two stacks really are different families, so a `.money` that quietly
-      // inherited the body face could not pass the walk below by coincidence.
-      expect(numerals).not.toBe(words);
+      // The figures are the words' own face since ADR-0045, so what lines them up is the
+      // tabular digits alone. The sheet's words do not ask for them, which is what makes the
+      // walk below a check on `.money` and not on the page.
+      expect(
+        getComputedStyle(container.querySelector("th, h3")!).fontVariantNumeric,
+      ).not.toContain("tabular-nums");
 
       for (const figure of figures) {
         const style = getComputedStyle(figure);

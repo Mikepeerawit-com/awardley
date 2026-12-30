@@ -150,7 +150,6 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
-          className="h-11"
           disabled={list.reading || list.text.trim() === ""}
           onClick={() => list.read(list.text)}
         >
@@ -159,7 +158,6 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
         <Button
           type="button"
           variant="outline"
-          className="h-11"
           disabled={list.reading}
           onClick={() => picker.current?.click()}
         >
@@ -167,7 +165,7 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
           {t("chooseFile")}
         </Button>
         {list.lines.length > 0 || list.unreadRows.length > 0 ? (
-          <Button type="button" variant="ghost" className="h-11" onClick={list.closeBox}>
+          <Button type="button" variant="ghost" onClick={list.closeBox}>
             {t("back")}
           </Button>
         ) : null}
@@ -215,7 +213,6 @@ function UnreadRows({ rows }: { rows: string[] }) {
         <Button
           type="button"
           variant="outline"
-          className="h-11"
           onClick={() => setShown(shown + unreadStep)}
         >
           {t("moreUnread", { count: Math.min(unreadStep, rows.length - shown) })}
@@ -233,7 +230,7 @@ function UnreadRow({ row }: { row: string }) {
     <li className="min-w-0 break-words">
       {open ? row : `${row.slice(0, unreadCharacters)}…`}
       {open ? null : (
-        <Button type="button" variant="ghost" className="h-11" onClick={() => setOpen(true)}>
+        <Button type="button" variant="ghost" onClick={() => setOpen(true)}>
           {t("fullRow")}
         </Button>
       )}
@@ -300,7 +297,6 @@ function Lines({
           <Button
             type="button"
             variant="outline"
-            className="h-11"
             onClick={() => setShowAll(true)}
           >
             {t("showAll", { count: ready.length })}
@@ -309,7 +305,6 @@ function Lines({
         <Button
           type="button"
           variant={list.lines.length === 0 ? "outline" : "ghost"}
-          className="h-11"
           onClick={list.openBox}
         >
           {t("change")}
@@ -353,7 +348,7 @@ const Line = memo(
           type="button"
           aria-expanded={open}
           onClick={() => list.toggle(line.id, place)}
-          className="hover:bg-muted/50 focus-visible:ring-ring flex min-h-11 w-full min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 px-4 py-2 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-inset"
+          className="hover:bg-muted/50 flex min-h-11 lg:min-h-8 w-full min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 px-4 py-2 text-left transition-colors focus-visible:-outline-offset-2"
         >
           <span className="max-w-full min-w-0 text-sm font-medium break-words">
             {line.productName || t("list.noName")}
@@ -383,7 +378,6 @@ const Line = memo(
               <Button
                 type="button"
                 variant="outline"
-                className="h-11"
                 onClick={() => {
                   list.toggle(line.id, place);
                   onSettled();
@@ -394,7 +388,6 @@ const Line = memo(
               <Button
                 type="button"
                 variant="destructive"
-                className="h-11"
                 onClick={() => {
                   list.remove(line.id);
                   onRemoved(line.id);
@@ -448,7 +441,6 @@ function LineInputs({
         aria-invalid={atFault[name]?.some((problem) => wrong.includes(problem)) || undefined}
         // The primitive's invalid ring takes the place of the focus ring and its border is
         // under 3:1 in the dark. Here the border says invalid and the ring says focus.
-        className="h-11 aria-invalid:ring-0 aria-invalid:ring-ring aria-invalid:focus-visible:ring-3 dark:aria-invalid:border-destructive dark:aria-invalid:ring-ring"
         onChange={(event) => list.change(line.id, { [name]: event.target.value })}
         onKeyDown={(event) => {
           // Enter in here means "done with this field". In a form it means "save it all".

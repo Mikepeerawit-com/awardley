@@ -114,7 +114,7 @@ export function QuoteList({
             {/* A supplier's own registered name, which is a string nobody here chose
                 the width of and which regularly arrives as one unbroken run. */}
             <span className="min-w-0 font-medium break-words">{quote.supplierName}</span>
-            <span className="text-muted-foreground text-xs">
+            <span className="text-muted-foreground min-w-0 text-xs break-words">
               {t("sourcedBy", { name: quote.sourcedByName })}
             </span>
           </div>
@@ -148,7 +148,7 @@ export function QuoteList({
                 the price *is* the decision. An Assignee rings several suppliers in a row
                 for one Item, and the cards they come back to have to read as a column of
                 numbers. */}
-            <span className="money text-xl leading-tight font-medium">
+            <span className="money min-w-0 text-xl leading-tight font-medium break-words">
               {format.number(quote.unitPrice, {
                 style: "currency",
                 currency: quote.currency,

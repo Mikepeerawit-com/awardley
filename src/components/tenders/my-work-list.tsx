@@ -92,7 +92,7 @@ function MyWorkItem({ item }: { item: MyWorkRow }) {
     <Link
       href={`/tenders/${item.tenderId}/items/${item.itemId}/quote`}
       prefetch={false}
-      className="hover:bg-signal/5 flex min-w-0 items-start gap-3 p-3.5 transition-colors"
+      className="hover:bg-hover flex min-w-0 items-start gap-3 p-3.5 transition-colors"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-baseline gap-2">

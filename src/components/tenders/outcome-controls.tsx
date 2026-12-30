@@ -89,7 +89,7 @@ function SubmissionForm({
     <form action={formAction} className="flex flex-col items-start gap-1">
       <input type="hidden" name="tenderId" value={tenderId} />
 
-      <Button type="submit" variant={variant} disabled={isPending} className="h-11">
+      <Button type="submit" variant={variant} disabled={isPending}>
         {isPending ? pendingLabel : label}
       </Button>
 
@@ -141,7 +141,7 @@ export function ItemOutcomePicker({
         key={outcome ?? ""}
         name="outcome"
         aria-label={t("pick", { item: productName })}
-        className="h-11 w-56"
+        className="h-11 lg:h-8 w-56"
         // Never disabled for the beat the write takes: a disabled control loses the focus
         // of somebody working down the Items from the keyboard, and picking again before
         // the first save lands simply writes the second answer over it. Since #144 this is

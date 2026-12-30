@@ -97,7 +97,7 @@ function Item({
         <span className="text-foreground min-w-0 font-medium break-words">
           {item.productName}
         </span>
-        <span className="text-muted-foreground text-xs">
+        <span className="text-muted-foreground min-w-0 text-xs break-words">
           {ti("quantified", { quantity: item.quantity, unit: item.unit })}
         </span>
       </div>
@@ -151,7 +151,7 @@ function Item({
       <Button
         variant="outline"
         size="sm"
-        className="h-11 w-fit"
+        className="w-fit"
         nativeButton={false}
         render={
           <Link href={`/tenders/${tenderId}/items/${item.id}/quote`} prefetch={false} />
@@ -177,7 +177,7 @@ function YourQuote({ quote, photos }: { quote: Quote; photos: QuotePhoto[] }) {
           converted. The conversion into the Tender's Reporting Currency exists to rank
           Quotes against each other, which is the Owner's act and is not on this screen
           at all. */}
-      <span className="text-muted-foreground text-xs">
+      <span className="text-muted-foreground min-w-0 text-xs break-words">
         <span className="money text-foreground text-base font-medium">
           {format.number(quote.unitPrice, {
             style: "currency",

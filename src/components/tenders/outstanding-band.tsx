@@ -54,7 +54,7 @@ export function OutstandingBand({
           </span>
         </div>
 
-        <p className="type-quiet text-signal-ink/85 min-w-0 break-words">
+        <p className="type-quiet text-signal-ink min-w-0 break-words">
           {t("outstanding.hint")}
         </p>
       </div>
@@ -67,7 +67,7 @@ export function OutstandingBand({
             <Link
               href={`/tenders/${tenderId}/items/${item.id}/quote`}
               prefetch={false}
-              className="border-signal-edge bg-card text-signal-ink hover:bg-signal-wash flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors"
+              className="border-signal-edge bg-card text-signal-ink hover:bg-signal-wash flex min-h-11 lg:min-h-8 min-w-0 items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors"
             >
               <span className="min-w-0 break-words">{item.productName}</span>
               <svg

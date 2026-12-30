@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import { FileSpreadsheet } from "lucide-react";
+import { Popover } from "@base-ui/react/popover";
 import { useTranslations } from "next-intl";
+import { useId, useState } from "react";
 
+import { Pop } from "@/components/request/pop";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,71 +14,82 @@ import { defaultVat, parseVatRate, type PriceSheetSummary } from "@/lib/price-sh
 const alternativesShown = 10;
 
 /**
- * One button, and one short step: what the sheet will say, the VAT, and Download.
+ * **One button, and what opens under it** (ADR-0045): what the sheet will say, the VAT, and
+ * Download. From the bottom of the screen on a phone.
  *
- * A plain form to a plain address, so the browser does the downloading and the page stays
- * where it is. The VAT rate is this download's alone and is stored nowhere.
+ * `main` is the page's one filled button, where making the price sheet is the next step.
+ * While its panel is open the filled one is Download, so the button behind steps back.
  */
 export function PriceSheetStep({
   tenderId,
   summary,
+  main = false,
   defaultOpen = false,
 }: {
   tenderId: string;
-  /** `"unreadable"` has nothing to confirm, and so nothing to download. */
   summary: PriceSheetSummary | "unreadable";
+  main?: boolean;
   /** Open at rest — for the layout guards and the contact sheet. */
   defaultOpen?: boolean;
 }) {
   const t = useTranslations("priceSheet");
-  const id = useId();
-  const toggleRef = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(defaultOpen);
 
-  function close() {
-    setOpen(false);
-    toggleRef.current?.focus();
-  }
+  return (
+    <Pop
+      open={open}
+      onOpenChange={setOpen}
+      label={t("open")}
+      align="start"
+      sheet
+      trigger={
+        <Popover.Trigger render={<Button variant={main && !open ? "default" : "outline"} />}>
+          {t("open")}
+        </Popover.Trigger>
+      }
+    >
+      <PriceSheetPanel tenderId={tenderId} summary={summary} onClose={() => setOpen(false)} />
+    </Pop>
+  );
+}
+
+/**
+ * What the sheet will say, the VAT, and Download.
+ *
+ * A plain form to a plain address, so the browser does the downloading and the page stays
+ * where it is. The VAT rate is this download's alone and is stored nowhere.
+ */
+export function PriceSheetPanel({
+  tenderId,
+  summary,
+  onClose,
+}: {
+  tenderId: string;
+  /** `"unreadable"` has nothing to confirm, and so nothing to download. */
+  summary: PriceSheetSummary | "unreadable";
+  onClose: () => void;
+}) {
+  const t = useTranslations("priceSheet");
 
   return (
-    <div className="flex min-w-0 flex-col gap-field">
-      <Button
-        ref={toggleRef}
-        type="button"
-        variant="outline"
-        className="self-start"
-        aria-expanded={open}
-        aria-controls={open ? id : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <FileSpreadsheet aria-hidden="true" />
-        {t("open")}
-      </Button>
-
-      {open ? (
-        <div
-          id={id}
-          className="bg-card rounded-surface shadow-surface flex min-w-0 flex-col gap-field p-4"
+    <div className="flex min-w-0 flex-col gap-field p-3 lg:w-80">
+      {summary === "unreadable" ? (
+        <p className="type-subhead">{t("unreadable")}</p>
+      ) : (
+        <Understood summary={summary} />
+      )}
+      {summary === "unreadable" || summary.total === 0 ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="min-w-11 lg:min-w-7 self-start"
+          onClick={onClose}
         >
-          {summary === "unreadable" ? (
-            <p className="type-subhead">{t("unreadable")}</p>
-          ) : (
-            <Understood summary={summary} />
-          )}
-          {summary === "unreadable" || summary.total === 0 ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="min-w-11 lg:min-w-7 self-start"
-              onClick={close}
-            >
-              {t("close")}
-            </Button>
-          ) : (
-            <Download tenderId={tenderId} onClose={close} />
-          )}
-        </div>
-      ) : null}
+          {t("close")}
+        </Button>
+      ) : (
+        <Download tenderId={tenderId} onClose={onClose} />
+      )}
     </div>
   );
 }

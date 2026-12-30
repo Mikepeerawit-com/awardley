@@ -1,44 +1,45 @@
 import "server-only";
 
+import type { Member } from "@/lib/org/members";
+import { decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
+import { answersBy, countItemSourcing, itemsAllRuledOut } from "@/lib/quotes/quotes";
+import { inBatches } from "@/lib/supabase/in-batches";
+import type { SessionCookieStore } from "@/lib/supabase/session-client";
 import {
-  comingUpDeadlines,
+  requestGroups,
+  requestState,
+  type PriceSheetRead,
+  type RequestGroup,
+  type RequestState,
+  type StepItem,
+} from "@/lib/tenders/next-step";
+import {
   notYetSourcedCount,
-  rowStatus,
   tenderProgress,
-  worklistGroup,
-  worklistGroups,
-  type DeadlineKind,
-  type RowStatus,
+  yourProgress,
   type SourcedItem,
   type TenderProgress,
-  type WorklistGroup,
 } from "@/lib/tenders/progress";
-import { countItemSourcing } from "@/lib/quotes/quotes";
-import { listTenders, type TenderSummary } from "@/lib/tenders/tenders";
+import { decidedAt, listTenders, type TenderSummary } from "@/lib/tenders/tenders";
 import {
   everything,
   matchesFilter,
+  showsFinished,
   type WorklistFilter,
 } from "@/lib/tenders/worklist-filter";
-import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
 /**
  * The tender list, assembled as a worklist.
  *
  * This is the app's home and the answer to "what do I do next" at 9am. It is grouped by
- * **Progress** — the vocabulary `CONTEXT.md` already defines — with Submission Missed
- * pinned above as the single exception, and **every Tender appears in exactly one group**.
- * A row that shows up in two places is a report; a row that shows up in one is a job.
+ * **whose move it is** (ADR-0045), with Submission Missed pinned above as the single
+ * exception, and **every Tender appears in exactly one group**. A row that shows up in two
+ * places is a report; a row that shows up in one is a job.
  *
- * Urgency is not the grouping and has not been since the 29 August 2026 amendment to
- * ADR-0007. It is stated *on each row* instead, which is what {@link WorklistRow.status}
- * carries.
- *
- * Nothing here is stored. `@/lib/tenders/progress` holds the rules as arithmetic and is
- * tested as arithmetic; this file is the read they run over — three queries however many
- * Tenders there are, because sourcing state is per Item and a per-Tender read would be a
- * round trip each to draw one screen. The sourcing half of that read belongs to
- * `@/lib/quotes/quotes`, which is where the third sourcing state is defined.
+ * Nothing here is stored. `@/lib/tenders/next-step` holds the rule as arithmetic and is
+ * tested as arithmetic; this file is the read it runs over, in a fixed number of queries
+ * however many Tenders there are. The one that is asked per Tender is asked of the reader's
+ * own with every price in and nothing sent, which is a handful.
  *
  * `today` is a `yyyy-mm-dd` day **already resolved in the org's timezone** and passed in
  * from the request boundary (ADR-0010). It is not resolved here and must not be: Vercel
@@ -47,51 +48,39 @@ import type { SessionCookieStore } from "@/lib/supabase/session-client";
  * afternoon.
  */
 
-/** One row of the list: what it shows, and what it now says about itself. */
+/** One row of the list: what it shows, and what it asks of the reader. */
 export type WorklistRow = TenderSummary & {
   itemCount: number;
+  /** For the filter, and no row draws it: the Owner's reading, or the reader's own. */
   progress: TenderProgress;
-  /**
-   * Which of the two deadlines fall inside the rolling seven days, in the order a row
-   * shows them.
-   *
-   * **Populated for every row**, where it used to be filled only for the one block called
-   * "Coming up". Every row states its own next date now rather than inheriting one from
-   * the pile it landed in, so there is no longer a group this is meaningless for.
-   *
-   * Nothing draws it today: {@link status} carries the sentence the row actually says,
-   * and that sentence replaced the chips this used to fill. It stays because it is the
-   * row's own answer to *what falls inside the window*, which is a different question
-   * from *what does the row say* — and because a caller that wanted the first would
-   * otherwise have to re-derive it from two dates and a `today` it does not hold.
-   */
-  dueDeadlines: DeadlineKind[];
-  /** The one sentence the row states, and how loudly. See {@link rowStatus}. */
-  status: RowStatus;
-  /**
-   * How many Items nobody has answered for — neither a Quote nor a No Supplier Found.
-   *
-   * Carried on every row rather than only the overdue ones, so that the count the
-   * sentence quotes and the count the row holds cannot drift apart.
-   */
+  /** How many Items nobody has answered for, or this reader has not. For the filter, as above. */
   notYetSourced: number;
-  /**
-   * Everybody sourcing this Tender, by id.
-   *
-   * Carried onto the row rather than consumed and dropped by the filter, because the row
-   * itself has a use for it: in a list that is now mostly other people's work, *is this
-   * mine* is a thing the row has to be able to say without the reader opening it.
-   */
+  /** Everybody sourcing this Tender, by id. */
   assigneeUserIds: string[];
+  isOwner: boolean;
+  /** The group, the next step, the count and the date, worked out for this reader. */
+  state: RequestState;
+  /** The instant of its last Outcome. The Owner's finished Tenders have one, no others. */
+  finishedAt: string | null;
 };
 
-export type WorklistSection = { group: WorklistGroup; tenders: WorklistRow[] };
+export type WorklistSection = {
+  group: RequestGroup;
+  tenders: WorklistRow[];
+  /** How many there are: of the finished, more than are drawn. */
+  total: number;
+};
+
+/**
+ * The finished pile only grows, so the list draws its latest and the search finds the rest.
+ */
+export const finishedShown = 50;
 
 export type Worklist = {
-  /** All five, always, empty ones included — see {@link listWorklist}. */
+  /** Every group, always, empty ones included — see {@link listWorklist}. */
   sections: WorklistSection[];
   /**
-   * Every Tender the org has, the ones off the list included.
+   * Every Tender the org has, the finished ones included.
    *
    * Carried because an empty worklist has two meanings that must not be shown the same
    * sentence: a team who has recorded nothing yet, and a team who has finished
@@ -99,10 +88,10 @@ export type Worklist = {
    */
   total: number;
   /**
-   * How many Tenders are **on the list at all**, before the filter — the size of the
-   * backlog rather than the size of what is being looked at.
+   * How many Tenders are **still open**, before the filter — the size of the backlog rather
+   * than the size of what is being looked at.
    *
-   * The pair `matched` / `onList` is what lets the reduce bar say "12 of 47" honestly. A
+   * The pair `matched` / `onList` is what lets the screen say "12 of 47" honestly. A
    * reader narrowing a list needs to know what they narrowed *from*, or the filter is a
    * thing that makes rows vanish.
    */
@@ -136,71 +125,176 @@ export type Worklist = {
 /**
  * The whole list, group by group, in the order the groups are drawn.
  *
- * All five sections are always returned, empty ones included: the order is the product
+ * All the sections are always returned, empty ones included: the order is the product
  * decision, and a caller that had to reassemble it from whatever came back could get it
  * wrong. Drawing or skipping an empty group is the screen's business.
  *
- * Tenders whose Outcome has been recorded — written off (`no_bid`, `cancelled`) or
- * decided (`won`, `lost`, `partial`) — are in none of the five and so are absent here.
- * That is the only way off the list.
+ * A Tender whose every Outcome is recorded is finished. It is not work, so it is not in
+ * `onList`, and {@link showsFinished} says when it is drawn.
  */
 export async function listWorklist(
   today: string,
   store: SessionCookieStore,
   /**
-   * What the URL asked for, and who is asking.
+   * What the URL asked for, who is asking, and whether their plan has a price sheet.
    *
-   * Optional, and defaulting to **Everything** rather than to what a bare `/tenders`
-   * means, because the filter is a property of one screen's URL and not of the worklist
-   * itself — the digest and the reminder job both read this list, and neither has a
-   * reader for Mine to resolve against or a query string to read one from.
+   * `filter` defaults to **Everything** rather than to what a bare `/tenders` means, because
+   * the filter is a property of one screen's URL. Without a `viewerId` nothing is anybody's
+   * own, so no row counts anything and none has a step to take. Nor is it known what the plan
+   * has unless the caller says so, and then nobody is told that a Tender is ready to send.
+   * `members` are the people still in the company, who alone can be waited for.
    */
-  options: { filter?: WorklistFilter; viewerId?: string | null } = {},
+  options: {
+    filter?: WorklistFilter;
+    viewerId?: string | null;
+    priceSheet?: PriceSheetRead;
+    members?: Member[];
+  } = {},
 ): Promise<Worklist> {
   const filter = options.filter ?? everything;
   const viewerId = options.viewerId ?? null;
-  // Already soonest Client Submission Deadline first, which is the order every group
-  // inherits: grouping decides *which* pile a Tender is in, never where in the pile.
+  const members = new Set(options.members?.map(({ id }) => id));
   const tenders = await listTenders(store);
-  const itemIds = tenders.flatMap((tender) => tender.items.map((item) => item.id));
-  // Two more queries for the whole list rather than two per Tender. An Item absent from
-  // the map is Not Yet Sourced, which is the state Sourcing Overdue turns on.
-  const sourcing = await countItemSourcing(itemIds, store);
-  const sections = new Map<WorklistGroup, WorklistRow[]>(
-    worklistGroups.map((group) => [group, []]),
+  const isOwner = (tender: TenderSummary) =>
+    viewerId !== null && tender.ownerUserId === viewerId;
+
+  // An Item absent from the first map is one nobody has answered for, and it is asked about the
+  // reader's own Tenders alone. The second is their own answers on what they hold and do not
+  // own, which is all that any part of the list may turn on there (ADR-0020).
+  const [sourcing, own] = await Promise.all([
+    countItemSourcing(
+      tenders.filter(isOwner).flatMap((tender) => tender.items.map((item) => item.id)),
+      store,
+    ),
+    answersBy(
+      viewerId === null
+        ? []
+        : tenders
+            .filter((tender) => !isOwner(tender))
+            .flatMap((tender) => tender.items)
+            .filter((item) => item.assigneeUserIds.includes(viewerId))
+            .map((item) => item.id),
+      viewerId ?? "",
+      store,
+    ),
+  ]);
+
+  const classified = tenders.map((tender) => {
+    const { items: listItems, ...summary } = tender;
+    const owned = isOwner(tender);
+    const sourced: SourcedItem[] = listItems.map((item) => ({
+      outcome: item.outcome,
+      ...(owned
+        ? (sourcing.get(item.id) ?? unanswered)
+        : {
+            quoteCount: own.priced.has(item.id) ? 1 : 0,
+            noSupplierFoundCount: own.noSupplier.has(item.id) ? 1 : 0,
+          }),
+    }));
+
+    return {
+      summary,
+      isOwner: owned,
+      // Of somebody else's Tender, the Items the reader holds and no others.
+      asClassified: {
+        ...summary,
+        items: sourced.filter(
+          (_, index) =>
+            owned || (viewerId !== null && listItems[index].assigneeUserIds.includes(viewerId)),
+        ),
+      },
+      items: listItems.map(
+        (item, index): StepItem => ({
+          id: item.id,
+          outcome: item.outcome,
+          finders: item.assigneeUserIds,
+          priced: sourced[index].quoteCount > 0,
+          noSupplier: sourced[index].noSupplierFoundCount > 0,
+        }),
+      ),
+    };
+  });
+
+  type Classified = (typeof classified)[number];
+  const stateOf = ({ summary, items, isOwner }: Classified) =>
+    requestState(
+      { ...summary, items },
+      { id: viewerId, isOwner, priceSheet: options.priceSheet ?? "unread", members },
+      today,
+    );
+
+  const firstLook = new Map(classified.map((entry) => [entry.summary.id, stateOf(entry)]));
+
+  // Which prices are chosen or ruled out is told to the Owner alone and one Tender at a time, so
+  // it is asked of the Tenders it can change the answer for: those with every price in.
+  const [decided, finished] = await Promise.all([
+    inBatches(
+      [...firstLook].flatMap(([id, { step }]) => (step.kind === "choose" ? id : [])),
+      async ([tenderId]): Promise<[string, Decided][]> => {
+        const { items } = classified.find(({ summary }) => summary.id === tenderId)!;
+        const itemIds = items.filter((item) => item.priced).map((item) => item.id);
+        const [decisions, allRuledOut] = await Promise.all([
+          decisionsOn(tenderId, store),
+          itemsAllRuledOut({ tenderId, itemIds }, store),
+        ]);
+
+        return [[tenderId, { decisions, allRuledOut }]];
+      },
+      1,
+    ).then((all) => new Map(all)),
+    // Asked of all of them, whoever owns them, or the latest fifty would not be the latest.
+    decidedAt(
+      showsFinished(filter)
+        ? [...firstLook].flatMap(([id, { group }]) => (group === "finished" ? id : []))
+        : [],
+      store,
+    ),
+  ]);
+
+  const sections = new Map<RequestGroup, WorklistRow[]>(
+    requestGroups.map((group) => [group, []]),
   );
   let onList = 0;
   let matched = 0;
   let suppressedMissed = 0;
 
-  for (const { items: listItems, ...summary } of tenders) {
-    const items: SourcedItem[] = listItems.map((item) => ({
-      outcome: item.outcome,
-      ...(sourcing.get(item.id) ?? notYetSourced),
-    }));
-    const classified = { ...summary, items };
-    const group = worklistGroup(classified, today);
-
-    // The Tenders in no group are exactly the ones whose Outcome has been recorded. They
-    // are off the list, not hidden in it: the work on them is done.
-    if (group === null) continue;
-
-    onList += 1;
-
-    const row = {
+  for (const entry of classified) {
+    const { summary, asClassified } = entry;
+    const known = decided.get(summary.id);
+    const state =
+      known === undefined
+        ? firstLook.get(summary.id)!
+        : stateOf({
+            ...entry,
+            items: entry.items.map((item) => ({
+              ...item,
+              choosable: item.priced && !known.allRuledOut.has(item.id),
+              chosen: (known.decisions.get(item.id)?.selected_quote_id ?? null) !== null,
+              sold: (known.decisions.get(item.id)?.selling_price_per_unit ?? null) !== null,
+            })),
+          });
+    const row: WorklistRow = {
       ...summary,
-      itemCount: items.length,
-      progress: tenderProgress(classified),
-      dueDeadlines: comingUpDeadlines(classified, today),
-      status: rowStatus(classified, today),
-      notYetSourced: notYetSourcedCount(classified),
+      itemCount: entry.items.length,
+      progress: (entry.isOwner ? tenderProgress : yourProgress)(asClassified),
+      notYetSourced: notYetSourcedCount(asClassified),
+      isOwner: entry.isOwner,
+      state,
+      finishedAt: entry.isOwner ? (finished.get(summary.id) ?? null) : null,
     };
 
     // The filter reads the row rather than the Tender, because two of the four things it
     // tests — Progress, and whether anything is Not Yet Sourced — are derived above and
     // exist nowhere else. This is the same reason the filter is not a `where` clause.
-    const missed = group === "submission_missed";
     const passes = matchesFilter(row, filter, viewerId);
+
+    if (state.group === "finished") {
+      if (passes && showsFinished(filter)) sections.get("finished")!.push(row);
+
+      continue;
+    }
+
+    onList += 1;
 
     if (passes) {
       matched += 1;
@@ -208,7 +302,7 @@ export async function listWorklist(
       // Where the filter drops a missed submission, the reader is told rather than left
       // to not notice — and `revealMissed` is them taking that offer up. It is the only
       // thing on this screen that puts a row back, and only ever this group's.
-      if (!missed) continue;
+      if (state.group !== "missed") continue;
 
       // Counted whether or not it was revealed, because the notice has two jobs: naming
       // what a filter hid, and naming what is on screen in spite of one. A count that
@@ -222,11 +316,26 @@ export async function listWorklist(
       // screen lying about its own arithmetic to make one sentence read better.
     }
 
-    sections.get(group)!.push(row);
+    sections.get(state.group)!.push(row);
   }
 
   return {
-    sections: worklistGroups.map((group) => ({ group, tenders: sections.get(group)! })),
+    sections: requestGroups.map((group) => {
+      // `listTenders` has settled every tie, and the sort is stable, so nothing here can
+      // reorder itself between two readings.
+      const rows = sections
+        .get(group)!
+        .sort((a, b) => dayOf(a, finished).localeCompare(dayOf(b, finished)));
+
+      // What is over is read from the latest back.
+      if (group === "with_client" || group === "finished") rows.reverse();
+
+      return {
+        group,
+        tenders: group === "finished" ? rows.slice(0, finishedShown) : rows,
+        total: rows.length,
+      };
+    }),
     total: tenders.length,
     onList,
     matched,
@@ -234,5 +343,25 @@ export async function listWorklist(
   };
 }
 
+/** What the Owner decided on one Tender, as far as its next step turns on it. */
+type Decided = { decisions: Map<string, ItemDecision>; allRuledOut: Set<string> };
+
+/**
+ * The date its group is read down by: the one the row states, and for a finished Tender the day
+ * it was finished, which the row states to its Owner alone.
+ */
+function dayOf(row: WorklistRow, finished: Map<string, string>): string {
+  switch (row.state.due.kind) {
+    case "prices":
+      return row.internalQuoteDeadline;
+    case "client":
+      return row.clientSubmissionDeadline;
+    case "sent":
+      return row.submittedAt ?? row.clientSubmissionDeadline;
+    case "finished":
+      return finished.get(row.id) ?? row.submittedAt ?? row.clientSubmissionDeadline;
+  }
+}
+
 /** An Item nobody has answered for yet — neither a Quote nor a No Supplier Found. */
-const notYetSourced = { quoteCount: 0, noSupplierFoundCount: 0 };
+const unanswered = { quoteCount: 0, noSupplierFoundCount: 0 };

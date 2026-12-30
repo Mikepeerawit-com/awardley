@@ -94,7 +94,7 @@ export const everything: WorklistFilter = {
  * fifty, most rows are somebody else's work, and a screen whose first answer to *what do
  * I do next* is everybody's Tenders has answered a different question (ADR-0025).
  *
- * The cost is that an unparameterised URL is already filtered, so the reduce bar always
+ * The cost is that an unparameterised URL is already filtered, so the list always
  * states the View it applied rather than leaving a short list unexplained.
  */
 export const landingFilter: WorklistFilter = { ...everything, mine: true };
@@ -115,6 +115,21 @@ export function isFiltering(filter: WorklistFilter): boolean {
     filter.text.trim() !== "" ||
     filter.progress.length > 0 ||
     filter.notYetSourced
+  );
+}
+
+/**
+ * Whether the finished Tenders are drawn under the open ones (ADR-0045).
+ *
+ * In **Everything**, and in a search, whichever View it is typed in: the finished are where
+ * somebody looks a client up again. Never in Mine as it opens, which is a list that can be
+ * brought to nothing, and never under a filter that asks how far the work has got.
+ */
+export function showsFinished(filter: WorklistFilter): boolean {
+  return (
+    filter.progress.length === 0 &&
+    !filter.notYetSourced &&
+    (!filter.mine || filter.text.trim() !== "")
   );
 }
 
@@ -169,7 +184,7 @@ export function matchesFilter(
 }
 
 /**
- * The URL keys, named once and **exported**, because the reduce bar's search field is a
+ * The URL keys, named once and **exported**, because the list's search field is a
  * `GET` form and its hidden inputs have to spell them the same way this module reads
  * them. A private copy there would be the same four strings maintained in two places,
  * free to drift the moment one is renamed.
@@ -193,7 +208,7 @@ export const worklistFilterKeys = {
  * **Every unreadable value falls back to the default rather than erroring.** These
  * arrive from a URL somebody may have hand-edited or truncated in a chat client, and a
  * hand-edited link should show the reader a list, not a stack trace. The cost is that a
- * typo is silent — which is why the reduce bar always draws the state it actually
+ * typo is silent — which is why the list always says the filter it actually
  * applied rather than echoing what was asked for.
  *
  * No params at all is {@link landingFilter}, so `mine` is read as *off only when the URL

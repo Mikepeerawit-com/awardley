@@ -8,7 +8,7 @@ import { locales } from "@/i18n/config";
  * The two answers `/choose-language` offers, one form each.
  *
  * **A component rather than markup inside the page**, for the reason `ScreenHeader` and
- * `TenderRow` are components: the page is an `async` Server Component that reads the
+ * `ListScreen` are components: the page is an `async` Server Component that reads the
  * session and redirects, so no browser test can reach it, and a screen with no sync seam
  * cannot be measured at all. This was markup in the page until #135, and the fixture that
  * stood in for it in `@/test/screens` was a hand-copy — which is a guard watching a

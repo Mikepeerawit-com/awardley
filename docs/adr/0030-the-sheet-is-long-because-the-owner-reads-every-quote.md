@@ -1,6 +1,6 @@
 # The working sheet is long because the Owner reads every Quote, and that is correct
 
-> **28 December 2026.** The colours, type and words are [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md)'s. Standing: why the sheet is as long as it is.
+> **28 December 2026.** One Item is open at a time since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), so the page no longer shows every Quote at once. Standing: the Owner judges fit before price, and no Quote of an opened Item is hidden or cut short.
 
 _Written by [#151](https://github.com/Mikepeerawit-com/tender-tracker/issues/151), the
 question [ADR-0026](0026-the-tender-detail-has-parts.md) declined to take._

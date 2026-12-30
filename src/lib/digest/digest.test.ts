@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { worklistGroup, type ClassifiedTender } from "@/lib/tenders/progress";
+import { requestState } from "@/lib/tenders/next-step";
 import type { ItemOutcome } from "@/lib/tenders/outcome";
 
 import { digestLines, isOpen, nextMilestone, type DigestTender } from "./digest";
@@ -133,21 +133,22 @@ describe("which Tenders the Digest lists", () => {
       for (const submittedAt of [null, "2026-08-08T03:00:00Z"]) {
         for (const clientSubmissionDeadline of ["2026-08-05", "2026-09-01"]) {
           const tender = aTender({ items, submittedAt, clientSubmissionDeadline });
-          const classified: ClassifiedTender = {
-            submittedAt,
-            internalQuoteDeadline: tender.internalQuoteDeadline,
-            clientSubmissionDeadline,
-            items: items.map((item) => ({
-              ...item,
-              quoteCount: 0,
-              noSupplierFoundCount: 0,
-            })),
-          };
+          const { group } = requestState(
+            {
+              ...tender,
+              items: items.map((item, index) => ({
+                ...item,
+                ...{ id: String(index), finders: [], priced: false, noSupplier: false },
+              })),
+            },
+            { id: null, isOwner: true, priceSheet: "yes" },
+            today,
+          );
 
           expect({ items, submittedAt, open: isOpen(items) }).toEqual({
             items,
             submittedAt,
-            open: worklistGroup(classified, today) !== null,
+            open: group !== "finished",
           });
         }
       }

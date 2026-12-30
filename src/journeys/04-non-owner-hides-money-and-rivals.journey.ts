@@ -5,9 +5,11 @@ import {
   captureAppResponses,
   escapeRegex,
   goBack,
+  itemRow,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openRequestMenu,
   signInInBrowser,
   waitVisible,
   withPhoneSession,
@@ -20,7 +22,7 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * other people's Quotes anywhere on any screen they can reach.
  *
  * Breaks in the app that would turn this journey red:
- * - `loadTenderScreen` or `ownsTender` handing the comparison sheet, Outcome panel, or
+ * - `loadTenderScreen` or `ownsTender` handing the comparison sheet, the Outcomes, or
  *   money figures to a non-Owner (or serialising them into the RSC payload, violating
  *   ADR-0020).
  * - `loadItemSourcingScreen` returning another Assignee's Quote to a non-Owner on the
@@ -246,9 +248,11 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
       t.comparison.totals.bidTotal,
       t.comparison.totals.landedCost,
       t.comparison.totals.margin,
-      t.comparison.label.selectedQuote,
-      t.comparison.header.allDecided,
-      t.tenders.sections.items,
+      t.comparison.selected,
+      t.comparison.quote.ruledOut,
+      t.tenders.request.columns.supplierPrice,
+      t.tenders.request.key.choose,
+      t.tenders.outcome.title,
     ];
 
     await withPhoneSession(browser, "04-non-owner-hides-money-and-rivals", async (page) => {
@@ -328,20 +332,21 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
         .click();
       await waitVisible(page.getByRole("heading", { level: 1, name: clientName }));
       await waitVisible(
-        page.getByRole("heading", { level: 2, name: t.tenders.yourItems.title }),
+        page.getByRole("heading", { level: 2, name: t.tenders.item.plural }),
       );
+      // Two Items, so none stands open until it is pressed.
+      await itemRow(page, productName).getByRole("button", { name: productName }).click();
       await waitVisible(page.getByText(ownSupplier));
       await waitVisible(page.getByText(/289\.50/));
+      expect(await page.getByText(t.tenders.outcome.title).count()).toBe(0);
       expect(
-        await page.getByRole("heading", { level: 2, name: t.tenders.outcome.title }).count(),
-      ).toBe(0);
+        await itemRow(page, pendingProductName).getByText(t.tenders.request.words.none).count(),
+      ).toBe(1);
       await assertNoSecretsOrMoney(page, tenderPath, ownSupplier);
 
       // 2. Item sourcing screen for the quoted Item: colleague sees only their own Quote.
-      await page
-        .getByRole("listitem")
-        .filter({ hasText: productName })
-        .getByRole("button", { name: t.tenders.sourcing.source })
+      await itemRow(page, productName)
+        .getByRole("link", { name: t.tenders.request.price.addAnother })
         .click();
       await waitVisible(
         page.getByRole("heading", { level: 2, name: "1 price from you" }),
@@ -374,7 +379,7 @@ describe("Journey 4: non-Owner colleague sees no selling price, margin or other 
       );
       await goBack(page, t);
       await waitVisible(page.getByRole("heading", { level: 1, name: clientName }));
-      await page.getByRole("button", { name: t.tenders.edit }).click();
+      await (await openRequestMenu(page, t)).getByRole("link", { name: t.tenders.edit }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.tenders.edit }));
       await assertNoSecretsOrMoney(page, editPath, clientName);
 

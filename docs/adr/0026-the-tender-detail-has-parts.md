@@ -1,6 +1,6 @@
 # The Tender detail has parts, and what is looked up folds away
 
-> **28 December 2026.** The way back and the reference are in the page's own top line since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), and the chips it describes are words. Standing: the parts, the folds and the jump bar, until the client request's own part is built.
+> **28 December 2026.** The parts, the folds and the jump bar are replaced by [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md): a head, one next step, Details and the Items, one open at a time. Standing: what is looked up is out of the way of the work, and nothing was removed.
 
 > **Amends [ADR-0022](0022-one-region-one-left-edge.md) with nothing, and settles what it
 > left open.** That decision gave every screen one region and one left edge and made the

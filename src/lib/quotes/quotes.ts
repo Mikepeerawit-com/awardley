@@ -516,7 +516,7 @@ export async function deleteQuote(
  *
  * A judgement about **fit**, never about price — the wrong product, an Alternative that is
  * not near enough, photographs that do not show what the client described. The Quote stays
- * on the sheet as a stub, so nothing is hidden by price and nothing is deleted; what the
+ * under its Item, last and in grey, so nothing is hidden by price and nothing is deleted; what the
  * mark buys is that the Owner stops carrying an offer they have already dismissed.
  *
  * **Only the Tender's Owner may**, as with `selectQuote`: ADR-0020 keeps everybody
@@ -784,6 +784,38 @@ export async function listQuotesByItem(
 }
 
 /**
+ * Which of these Items have Quotes and every one of them Ruled Out, so that there is nothing to
+ * choose. Only the Owner is told what is Ruled Out, and for anybody else there is never one.
+ */
+export async function itemsAllRuledOut(
+  { tenderId, itemIds }: { tenderId: string; itemIds: string[] },
+  store: SessionCookieStore,
+): Promise<Set<string>> {
+  const rulings = await rulingsOn(tenderId, store);
+
+  if (rulings.size === 0) return new Set();
+
+  const supabase = createSessionClient(store);
+  const quotes = await everyRowAbout<{ id: string; tender_item_id: string }>(
+    itemIds,
+    (ids, from, to) =>
+      supabase
+        .from("quotes")
+        .select("id, tender_item_id")
+        .in("tender_item_id", ids)
+        .order("id")
+        .range(from, to),
+  );
+  const standing = new Set(
+    quotes.filter(({ id }) => !rulings.has(id)).map((quote) => quote.tender_item_id),
+  );
+
+  return new Set(
+    quotes.map((quote) => quote.tender_item_id).filter((itemId) => !standing.has(itemId)),
+  );
+}
+
+/**
  * What is known about the sourcing of every Item on a Tender, however many there are.
  *
  * Returns an entry only for Items something is known about. An Item absent from the map
@@ -959,7 +991,21 @@ export async function answeredBy(
   userId: string,
   store: SessionCookieStore,
 ): Promise<Set<string>> {
-  if (itemIds.length === 0) return new Set();
+  const { priced, noSupplier } = await answersBy(itemIds, userId, store);
+
+  return new Set([...priced, ...noSupplier]);
+}
+
+/**
+ * The same person's answers with the two kept apart: which of these Items they have Quoted,
+ * and which they have marked No Supplier Found. Their own rows, and nobody else's.
+ */
+export async function answersBy(
+  itemIds: string[],
+  userId: string,
+  store: SessionCookieStore,
+): Promise<{ priced: Set<string>; noSupplier: Set<string> }> {
+  if (itemIds.length === 0) return { priced: new Set(), noSupplier: new Set() };
 
   const supabase = createSessionClient(store);
   // Independent of each other, so they go together rather than one after the other.
@@ -985,7 +1031,10 @@ export async function answeredBy(
     ),
   ]);
 
-  return new Set([...quotes, ...refusals].map((row) => row.tender_item_id));
+  return {
+    priced: new Set(quotes.map((row) => row.tender_item_id)),
+    noSupplier: new Set(refusals.map((row) => row.tender_item_id)),
+  };
 }
 
 /**

@@ -62,19 +62,17 @@ type ScreenRow = {
   blocks: Block[];
 };
 
-type CardRow = {
+type PriceRows = {
   locale: string;
   item: string;
-  cards: number;
+  prices: number;
   median: number;
   shortest: number;
   tallest: number;
-  identity: number;
-  money: number;
 };
 
 const screenRows: ScreenRow[] = [];
-const cardRows: CardRow[] = [];
+const priceRows: PriceRows[] = [];
 let faces: ResolvedFace[] = [];
 
 describe("how long each screen is", () => {
@@ -104,9 +102,9 @@ describe("how long each screen is", () => {
       blocks: topLevelBlocks(),
     });
 
-    // Every quote card this screen happened to draw, so the per-card cost is measured on
-    // the real screen rather than on a card built here to be measured.
-    cardRows.push(...quoteCards(locale));
+    // Every price this screen happened to draw, so what one costs is measured on the real
+    // screen rather than on a row built here to be measured.
+    priceRows.push(...pricesDrawn(locale));
 
     cleanup();
   });
@@ -199,83 +197,27 @@ function labelOf(element: Element): string {
   return id !== null && id !== "" ? `#${id}` : element.tagName.toLowerCase();
 }
 
-/**
- * Every quote card drawn on this screen, and where the card's own division falls.
- *
- * Below 768px a Quote is a card and the row is a grid; the hairline ADR-0026 put between
- * *describing* a Quote and *pricing* it is a `max-md:` border on the first money cell. So
- * the split is read off the border rather than off a count of cells, which would go stale
- * the first time a cell moved.
- */
-function quoteCards(locale: string): CardRow[] {
-  return [...document.querySelectorAll("table")].flatMap((table) => {
-    const rows = [...table.querySelectorAll("tbody tr")];
+/** The prices under each open Item of this screen, and how tall a row they take. */
+function pricesDrawn(locale: string): PriceRows[] {
+  return [...document.querySelectorAll("li.item")].flatMap((item) => {
+    const heights = [...item.querySelectorAll(".price-row")]
+      .map((row) => Math.round(row.getBoundingClientRect().height))
+      .sort((a, b) => a - b);
 
-    if (rows.length === 0) return [];
-
-    const heights = rows.map((row) => row.getBoundingClientRect().height);
-
-    // **One card's numbers, not three columns of independent medians.** Taking a median
-    // per column let `identity` and `money` come off different cards than the height
-    // beside them, so the two halves did not add up to the card they were printed against
-    // — 121 + 176 against a stated 326. The split is read off the median-height card
-    // itself, so the row is three facts about one Quote and a reader may add them.
-    const typical = rows[rankOfMedian(heights)];
-    const split = splitOf(typical);
-
-    return [
-      {
-        locale,
-        item: nameOfItemOwning(table),
-        cards: rows.length,
-        median: Math.round(typical.getBoundingClientRect().height),
-        shortest: Math.round(Math.min(...heights)),
-        tallest: Math.round(Math.max(...heights)),
-        identity: Math.round(split.identity),
-        money: Math.round(split.money),
-      },
-    ];
+    return heights.length === 0
+      ? []
+      : [
+          {
+            locale,
+            item: item.querySelector("h3")!.textContent.trim().slice(0, 34),
+            prices: heights.length,
+            // The lower middle on an even count, so it is a row that was really drawn.
+            median: heights[Math.floor((heights.length - 1) / 2)],
+            shortest: heights[0],
+            tallest: heights[heights.length - 1],
+          },
+        ];
   });
-}
-
-/**
- * Which card is the median one by height.
- *
- * The *lower* middle on an even count, so this always names a card that exists rather
- * than averaging two of them into a card nobody drew.
- */
-function rankOfMedian(heights: number[]): number {
-  const order = heights.map((height, index) => ({ height, index }));
-
-  order.sort((a, b) => a.height - b.height);
-
-  return order[Math.floor((order.length - 1) / 2)].index;
-}
-
-/** Where the card stops describing the Quote and starts pricing it. */
-function splitOf(row: Element): { identity: number; money: number } {
-  const top = row.getBoundingClientRect().top;
-  const height = row.getBoundingClientRect().height;
-
-  const hairline = [...row.children].find(
-    (cell) => parseFloat(getComputedStyle(cell).borderTopWidth) > 0,
-  );
-
-  if (hairline === undefined) return { identity: height, money: 0 };
-
-  const identity = hairline.getBoundingClientRect().top - top;
-
-  return { identity, money: height - identity };
-}
-
-/** Which Tender Item's quotes these are, named by the disclosure the table sits inside. */
-function nameOfItemOwning(table: Element): string {
-  // `ItemDisclosure` is a button and a panel inside one `<li>`, not a `<details>`: the
-  // twisty is the only element that names the Item without also carrying its quantity,
-  // its chips and its whole pricing line.
-  const twisty = table.closest("li")?.querySelector("button[aria-controls]");
-
-  return twisty?.getAttribute("aria-label")?.trim().slice(0, 34) ?? "—";
 }
 
 /** A markdown header row with one column per locale, so the two tables cannot disagree. */
@@ -341,10 +283,10 @@ function reportPage(): string {
     })
     .join("");
 
-  const cards = cardRows
+  const prices = priceRows
     .map(
       (row) =>
-        `| ${row.locale} | ${row.item} | ${row.cards} | ${row.median}px | ${row.shortest}–${row.tallest}px | ${row.identity}px | ${row.money}px |`,
+        `| ${row.locale} | ${row.item} | ${row.prices} | ${row.median}px | ${row.shortest}–${row.tallest}px |`,
     )
     .join("\n");
 
@@ -371,15 +313,14 @@ two to what ships.
 ${headerRow("Screen")}
 ${lengths}
 ${parts}
-## What one quote card costs
+## What one price costs
 
-Ranked Quotes below 768px are one stacked card each. \`identity\` is the half above the
-card's hairline — supplier, sourcer, what was actually offered — and \`money\` is the half
-below it. Medians and the spread, over the cards each screen really drew — a narrow range
-means the length of an Item is close to \`cards × card\`, and a wide one means it is not.
+Under an open Item each price is a row of two or three lines on a phone. The median and the
+spread, over the rows each screen really drew: a narrow range means the length of an Item is
+close to \`prices × row\`, and a wide one means it is not.
 
-| Locale | Item | Cards | Card (median) | Card (range) | identity | money |
-|---|---|---|---|---|---|---|
-${cards}
+| Locale | Item | Prices | Row (median) | Row (range) |
+|---|---|---|---|---|
+${prices}
 `;
 }

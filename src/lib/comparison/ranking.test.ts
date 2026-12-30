@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   itemBanners,
-  itemsNeedingDecision,
-  needsDecision,
   rankQuotes,
   type ComparedItem,
   type ComparedQuote,
@@ -355,23 +353,5 @@ describe("banners stack, refusal first", () => {
       "all_alternatives",
       "duplicate_supplier",
     ]);
-  });
-});
-
-describe("openness is derived from the work left", () => {
-  it("opens an Item with no Selected Quote and folds a decided one", () => {
-    expect(needsDecision(item)).toBe(true);
-    expect(needsDecision({ ...item, selectedQuoteId: "a" })).toBe(false);
-  });
-
-  it("counts the Items the header is about", () => {
-    const items = [
-      item,
-      { ...item, selectedQuoteId: "a" },
-      { ...item, selectedQuoteId: "b" },
-      item,
-    ];
-
-    expect(itemsNeedingDecision(items)).toBe(2);
   });
 });

@@ -151,10 +151,9 @@
     "hint": "拖入或选择 PDF、Excel 或 Word 文件，每个不超过 20 MB。",
     "everyone": "公司里的所有人都可以打开。",
     "uploading": "正在上传 {done} / {total}…",
-    "count": "{count, plural, other {# 个文件}}",
     "none": "还没有文件。",
     "unreadable": "文件无法加载，请刷新页面。",
-    "about": "{size}，{name}，{date}",
+    "about": "{size} · {name}，{date}",
     "remove": "移除",
     "removeNamed": "移除 {name}",
     "removePrompt": "确定移除 {name} 吗？",
@@ -191,15 +190,25 @@
       "refine": "更多筛选",
       "progressLabel": "进度",
       "mine": "我的",
-      "notYetSourced": "待填价格或“找不到供应商”",
+      "notYetSourced": "还缺价格",
       "everything": "全部",
       "clear": "清除",
       "showing": "{onList} 份中的 {matched} 份",
-      "noMatch": "没有符合条件的客户询价。清除搜索和筛选后可查看全部 {onList} 份。",
+      "noMatch": "没有符合这些筛选条件的客户询价。",
       "suppressedMissed": "有 {count} 份已过答复客户截止日的客户询价被此筛选隐藏。",
       "revealedMissed": "有 {count} 份已过答复客户截止日的客户询价不受此筛选限制，正在显示。",
       "showMissed": "查看",
-      "hideMissed": "隐藏"
+      "hideMissed": "隐藏",
+      "notYetSourcedHint": "其中至少有一个产品项既没有价格，也没有记为“找不到供应商”。你不是负责人时，只看由你找价格的产品项和你自己填写的内容。",
+      "sent": "已发给客户",
+      "noMatchText": "没有与“{text}”相符的客户询价。搜索范围是编号、客户和用途。",
+      "noMatchTextHere": "当前显示范围内没有与“{text}”相符的客户询价。搜索范围是编号、客户和用途。",
+      "clearText": "清除搜索",
+      "searchEverything": "在全部中搜索",
+      "closeSearch": "关闭搜索",
+      "mineEmpty": "没有进行中的客户询价与你有关。",
+      "showEverything": "显示全部",
+      "only": "只显示"
     },
     "empty": "还没有客户询价。",
     "allClear": "没有要处理的。这里的客户询价都已完成。",
@@ -210,7 +219,6 @@
     "tenderTitle": "用途",
     "owner": "负责人",
     "formerMember": "{name}（已停用）",
-    "ownedBy": "负责人：{name}",
     "dateReceived": "收到日期",
     "internalQuoteDeadline": "价格截止日",
     "internalQuoteHint": "找价格的同事必须在此之前填好价格。",
@@ -223,66 +231,46 @@
     "notes": "备注",
     "itemCount": "{count, plural, other {# 个产品项}}",
     "sections": {
-      "jump": "本页内容",
-      "items": "产品项与价格",
-      "facts": "详情",
-      "unassignedImages": "尚未指定产品项的图片"
+      "facts": "详情"
     },
     "group": {
-      "submission_missed": {
+      "missed": {
         "title": "已过答复客户截止日",
         "hint": "没有标记为已发给客户，而答复客户截止日已过。在填写客户的任何一项答复之前，它会一直留在这里。"
       },
-      "new": {
-        "title": "新询价",
-        "hint": "还需要找价格。"
+      "needs_you": {
+        "title": "需要你处理"
       },
-      "sourcing": {
-        "title": "还缺价格",
-        "hint": "价格填齐后，交由负责人处理。"
+      "waiting": {
+        "title": "等待同事"
       },
-      "quoted": {
-        "title": "等待负责人处理",
-        "hint": "由负责人决定发给客户的内容。"
+      "with_client": {
+        "title": "等待客户答复"
       },
-      "submitted": {
-        "title": "等待客户答复",
-        "hint": "已发给客户，还有产品项等待客户答复。"
+      "finished": {
+        "title": "已完成"
       }
     },
     "progress": {
       "new": "新询价",
-      "sourcing": "还缺价格",
+      "sourcing": "正在找价格",
       "quoted": "等待负责人处理",
-      "submitted": "等待客户答复"
+      "submitted": "已发给客户"
+    },
+    "progressHint": {
+      "new": "还需要找价格。",
+      "sourcing": "价格填齐后，交由负责人处理。",
+      "quoted": "由负责人决定发给客户的内容。"
     },
     "row": {
-      "submissionMissed": "答复客户已逾期 {days} 天",
-      "unsourced": "{total} 个产品项中 {count} 个待填价格或“找不到供应商”",
-      "awaitingDecision": "{date} 起等待客户答复",
       "due": {
         "internal_quote": {
           "today": "价格今天截止",
           "tomorrow": "价格明天截止",
           "on": "价格截止日 {date}",
           "passed": "价格截止日 {date}，已逾期"
-        },
-        "client_submission": {
-          "today": "今天答复客户",
-          "tomorrow": "明天答复客户",
-          "on": "答复客户截止日 {date}",
-          "passed": "答复客户截止日 {date}，已逾期"
         }
       }
-    },
-    "outstanding": {
-      "title": "要找的价格",
-      "hint": "以下产品项你既没有填写价格，也没有记为找不到供应商。"
-    },
-    "yourItems": {
-      "title": "产品项",
-      "hint": "这里是你自己填写的价格。所有人的价格由负责人比较。",
-      "yourQuotes": "你的价格"
     },
     "item": {
       "plural": "产品项",
@@ -359,18 +347,10 @@
       "repeated_item": "有两个产品项的物料编码和客户申请编号相同。"
     },
     "sourcing": {
-      "quoted": "{count, plural, other {# 个价格}}",
-      "noSupplierFound": "找不到供应商：{count, plural, other {# 位同事}}",
-      "notYetSourced": "你没有填写价格",
-      "nobodyYet": "尚未填写价格或“找不到供应商”",
       "source": "填写价格"
     },
     "outcome": {
       "title": "客户的答复",
-      "hint": "我们的价格是否已发给客户，以及客户对各产品项的决定。",
-      "notSubmitted": "尚未发给客户。",
-      "submittedOn": "已于 {date} 发给客户。",
-      "submittedHint": "发给客户后请手动标记。",
       "record": "标记为已发给客户",
       "recording": "保存中…",
       "clear": "其实还没发出",
@@ -385,11 +365,6 @@
         "cancelled": "客户已取消",
         "partial": "部分中标"
       },
-      "tenderOutcome": "这份客户询价：",
-      "noOutcome": "尚未答复。",
-      "noOutcomeNote": "尚未发给客户。",
-      "awaitingDecision": "等待客户答复。",
-      "awaitingDecisionNote": "已发给客户，还有产品项等待客户答复。",
       "explain": {
         "won": "发给客户的产品项均已中标。",
         "lost": "发给客户的产品项均未中标。",
@@ -448,6 +423,161 @@
         "due": "请填写“答复客户截止日”。"
       },
       "showAll": "显示全部 {count, number} 个"
+    },
+    "columns": {
+      "next": "下一步",
+      "count": "已有价格的产品项",
+      "people": "找价格的同事",
+      "due": "期限"
+    },
+    "rowName": "{client}，{title}，{reference}",
+    "step": {
+      "ask": "请同事找价格",
+      "askSelf": "找价格",
+      "add": "{count, plural, =1 {填写价格} other {填写 # 个价格}}",
+      "askAgain": "{people, select, none {再问一次} other {再问 {people}}}",
+      "wait": "还差 {count, number} 个价格",
+      "choose": "{count, plural, other {选择价格}}",
+      "noSupplier": "{count, number} 项找不到供应商",
+      "priceSheet": "制作价格表",
+      "chosen": "价格都已选定",
+      "client": "{count, plural, =0 {尚未答复} other {还差 # 项答复}}",
+      "won": "{offered, number} 项里中标 {won} 项",
+      "owner": "负责人：{name}"
+    },
+    "count": {
+      "all": "<priced>{priced}</priced> / {total}",
+      "own": "你的 {total} 项中 <priced>{priced}</priced> 项"
+    },
+    "due": {
+      "late": "已逾期",
+      "prices": "价格截止日 <day></day>",
+      "client": "答复客户截止日 <day></day>",
+      "sent": "已发给客户 <day></day>",
+      "finished": "已完成 <day></day>"
+    },
+    "when": {
+      "prices": "<words>价格截止日 </words>{day}",
+      "pricesLate": "<late>已逾期</late> · <words>截止 </words>{day}",
+      "client": "<words>答复客户截止日 </words>{day}",
+      "clientLate": "<late>已逾期</late> · <words>答复客户截止 </words>{day}",
+      "sent": "{day}起",
+      "finished": "{day}完成"
+    },
+    "ring": {
+      "new": "新询价，还没有请同事找价格",
+      "open": "{total} 个产品项中 {priced} 个已有价格{late, select, yes {，已逾期} other {}}",
+      "own": "你的 {total} 个产品项中 {priced} 个已有价格{late, select, yes {，已逾期} other {}}",
+      "all": "{total} 个产品项都已有价格",
+      "chosen": "{total} 个产品项都已选好价格",
+      "sent": "等待客户答复",
+      "done": "已完成"
+    },
+    "people": {
+      "more": "{names} +{count}",
+      "two": "{first} 和 {last}",
+      "others": "{first} 等 {total} 人",
+      "gone": "已停用",
+      "list": "{first}, {last}"
+    },
+    "finishedMore": "这里显示最近完成的 {shown} 份，共 {total} 份。更早的请用搜索查找。",
+    "request": {
+      "more": "更多",
+      "moreItem": "第 {number} 项的更多操作",
+      "morePrice": "{supplier} 的价格的更多操作",
+      "result": "结果",
+      "sentOn": "发给客户日期",
+      "finishedOn": "完成日期",
+      "numbers": {
+        "two": "{a}、{b}",
+        "three": "{a}、{b}、{c}"
+      },
+      "items": "{count, plural, =1 {第 {numbers} 项} =2 {第 {numbers} 项} =3 {第 {numbers} 项} other {其中 # 个产品项}}",
+      "owed": "显示这些产品项",
+      "itemsFirst": "{count, plural, =1 {第 {numbers} 项} =2 {第 {numbers} 项} =3 {第 {numbers} 项} other {其中 # 个产品项}}",
+      "step": {
+        "ask": "{items}还没有安排同事找价格。",
+        "askSelf": "{items}还没有价格。",
+        "add": "{items}还等你填写价格。",
+        "askAgain": "{people, select, none {再问一次} other {再问 {people}}}：{items}还没有价格。",
+        "noMoreReminders": "Awardley 不会再为这个截止日发提醒。",
+        "wait": "{people, select, none {等待价格} other {等待 {people}}}：{items}还没有价格。",
+        "choose": "请为{items}选定价格。",
+        "allRuledOut": "{items}的价格都已排除。请重新纳入一个，或再填一个价格。",
+        "noSupplier": "{items}找不到供应商。请填写价格，或把“客户的答复”设为“未报价”。",
+        "answeredUnpriced": "{items}已有客户的答复，但还没有价格。请填写价格，或更正客户的答复。",
+        "unsold": "请先填写{items}的售价，再制作价格表。",
+        "priceSheet": "制作价格表并发给客户。",
+        "chosen": "价格都已选定，可以发给客户了。",
+        "unread": "暂时无法读取全部内容，请刷新页面。",
+        "client": "请记下客户的答复：还有 {count} 个产品项尚未答复。",
+        "won": "{offered} 个产品项里中标 {won} 个。",
+        "nothing": "这里没有需要你处理的。"
+      },
+      "key": {
+        "sell": "填写售价",
+        "answer": "填写答复",
+        "choose": "选择价格",
+        "addFor": "为第 {number} 项填写价格"
+      },
+      "about": {
+        "received": "{day}收到",
+        "expected": "预计 {day}决标",
+        "files": "{count} 个文件",
+        "pictures": "{count} 张客户参考图{loose, plural, =0 {} other {，# 张尚未指定产品项}}"
+      },
+      "count": {
+        "priced": "{total} 项中 {priced} 项已有价格",
+        "chosen": "{total} 项都已选定价格",
+        "own": "你的 {total} 项中 {priced} 项已有价格",
+        "answered": "{total, plural, other {你的 # 项都已处理}}",
+        "won": "{count} 项中标",
+        "lost": "{count} 项未中标",
+        "open": "{count} 项尚未答复",
+        "no_bid": "{count} 项未报价",
+        "cancelled": "{count} 项客户已取消"
+      },
+      "columns": {
+        "supplierPrice": "供应商价格",
+        "yourPrices": "你的价格",
+        "each": "每单位"
+      },
+      "words": {
+        "not_chosen": "尚未选定",
+        "all_ruled_out": "价格都已排除",
+        "different_only": "只有替代品",
+        "no_supplier": "找不到供应商",
+        "none": "还没有价格"
+      },
+      "found": "{count} 个价格",
+      "price": {
+        "about": "约 {amount}",
+        "lineTotal": "整项 {amount}",
+        "notComparable": "单位不同，无法算出整项价格",
+        "on": "{name} · {day}",
+        "different": "替代品",
+        "delivery": "交期",
+        "note": "备注",
+        "photos": "照片",
+        "photo": "照片 {number}",
+        "addAnother": "再填一个价格",
+        "clear": "取消选定",
+        "clearing": "取消选定中…",
+        "reopen": "重新纳入"
+      },
+      "notFinder": "这个产品项找价格的同事里没有你。",
+      "picture": "图片 {number}",
+      "pictureOf": "{name}：对应哪个产品项",
+      "itemNumber": "第 {number} 项",
+      "itemOption": "{number}. {name}",
+      "people": {
+        "title": "第 {number} 项找价格的同事",
+        "you": "你",
+        "saved": "已保存。",
+        "savedAdded": "已保存。Awardley 不会通知 {name}。"
+      },
+      "editItem": "编辑产品项",
+      "noneFromYou": "你还没有为这个产品项填写价格。"
     }
   },
   "quotes": {
@@ -546,29 +676,12 @@
     }
   },
   "comparison": {
-    "header": {
-      "undecided": "{count, plural, =1 {共 {total} 个产品项，还有 1 个尚未选定价格} other {共 {total} 个产品项，还有 # 个尚未选定价格}}",
-      "undecidedRest": "它们已在下方展开；其他产品项则收起。",
-      "allDecided": "每个产品项都已选好价格。",
-      "allDecidedRest": "可以制作价格表了。",
-      "unpriced": "还有 {count, plural, other {# 个产品项}}没有售价。"
-    },
     "label": {
-      "selectedQuote": "已选定价格",
       "landedCost": "到岸成本，每单位",
       "selling": "售价，每单位",
       "marginPerUnit": "毛利，每单位",
       "marginOnLine": "毛利，整行"
     },
-    "twisty": {
-      "open": "展开 {item} 的价格",
-      "fold": "收起 {item}"
-    },
-    "referenceImages": {
-      "label": "客户参考图",
-      "open": "查看 {item} 的 {count, plural, other {# 张客户参考图}}"
-    },
-    "needsDecision": "尚未选定 ↓",
     "provisional": "暂估",
     "pricing": {
       "landedCost": "{item} 的到岸成本，每单位（{currency}）",
@@ -594,55 +707,27 @@
     "noQuotes": "这个产品项还没有找到价格。",
     "select": "选定",
     "selecting": "选定中…",
-    "selected": "✓ 已选定",
-    "deselecting": "取消选定…",
+    "selected": "已选定",
     "derivedNote": "{currency}金额仅用于比较，按随每个价格保存的汇率换算。付给供应商的仍是他们自己价格的币种。",
     "quote": {
-      "rank": "排名",
       "supplier": "供应商",
-      "sourcedBy": "找到价格的同事",
-      "quotedProduct": "供应商报的产品",
-      "unitPrice": "单价",
-      "lineTotal": "整行价格",
-      "photos": "照片",
-      "asRequested": "与要求一致",
-      "requested": "客户要求：{product}",
-      "lowest": "最低",
-      "notComparable": "无法比较",
-      "openPhotos": "查看 {supplier} 的 {count, plural, other {# 张照片}}",
       "ruleOut": "排除",
-      "ruleOutQuote": "排除 {supplier} 的价格",
       "rulingOut": "排除中…",
-      "rulingOutQuote": "正在排除 {supplier} 的价格…",
       "ruleOutPrompt": "确定排除来自 {supplier} 的价格吗？",
       "ruleOutClearsSelection": "这是本产品项已选定的价格，排除它会同时取消选定。",
       "ruleOutConfirm": "确认排除",
       "ruleOutCancel": "保留",
       "ruledOut": "已排除",
       "reopen": "重新纳入 {supplier} 的价格",
-      "reopening": "重新纳入中…",
-      "reopeningQuote": "正在重新纳入 {supplier} 的价格…"
+      "reopening": "重新纳入中…"
     },
     "banner": {
-      "unitMismatch": {
-        "title": "未作排名。",
-        "body": "有价格所用的单位不是「{unit}」。此处一律不排名、不标最低——若默默换算包装规格，会把错的供应商标成最优。"
-      },
-      "allAlternatives": {
-        "title": "没有完全一致的产品。",
-        "body": "{count, plural, other {# 个价格，且全部都是替代品}}，对应客户要求的「{product}」。此处排的是不同的产品。"
-      },
-      "allRuledOut": {
-        "title": "该产品项的价格已全部排除。",
-        "body": "{count, plural, other {共找到 # 个价格，已被你全部排除}}。这不是“找不到供应商”——确实找到了供应商，只是没有一个价格合适。可请找价格的同事再找，或重新纳入其中一个。"
-      },
-      "tooClose": {
-        "title": "按现有汇率，差距不足以定论。",
-        "body": "{runnerUp} 比 {leader} 高 {gap}%，但 {supplier} 的汇率当时未能查到，用的是最近已知的汇率（{date}）。差距这么小，可能是汇率造成的。别只看价格，两个价格都要再核对一下。"
-      },
+      "unitMismatch": "有价格所用的单位不是“{unit}”，因此不能只看数字判断哪个最便宜。",
+      "allAlternatives": "{count, plural, =1 {这个产品项唯一的价格是替代品的，不是客户要求的产品。} other {这个产品项的 # 个价格都是替代品的，不是客户要求的产品。}}",
+      "allRuledOut": "{count, plural, =1 {这个产品项唯一的价格已排除。请重新纳入，或再填一个价格。} other {这个产品项的 # 个价格都已排除。请重新纳入一个，或再填一个价格。}}",
+      "tooClose": "{runnerUp} 只比 {leader} 高 {gap}%，而 {supplier} 用的是最近已知的汇率（{date}）。选定前请再核对这两个价格。",
       "duplicateSupplier": {
-        "title": "同一供应商，给了不止一个价格。",
-        "body": "{supplier} 给了 {prices}——全部保留，差异本身就是要看的东西。",
+        "body": "{supplier} 给了不止一个价格：{prices}。",
         "price": "{amount}（给 {name}）",
         "and": "，"
       }
@@ -895,5 +980,9 @@
       "subject": "【Awardley】确认您的邮箱",
       "body": "请打开以下链接，设置密码并创建组织。链接 24 小时内有效。如非本人操作，请忽略此邮件。"
     }
+  },
+  "day": {
+    "short": "{month}月{day}日",
+    "full": "{year}年{month}月{day}日"
   }
 }

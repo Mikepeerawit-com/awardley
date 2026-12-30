@@ -34,8 +34,6 @@ vi.mock("@/app/actions/tenders", () => ({
     posted.outcome(previous, formData),
   recordSubmissionAction: (previous: unknown, formData: FormData) =>
     posted.submission(previous, formData),
-  clearSubmissionAction: (previous: unknown, formData: FormData) =>
-    posted.submission(previous, formData),
 }));
 
 type Outcome = "won" | "lost" | "no_bid" | "cancelled" | null;
@@ -102,6 +100,47 @@ describe("the Outcome picker", () => {
     rerender(picked("won"));
 
     await waitFor(() => expect(picker()).toHaveProperty("value", "won"));
+  });
+
+  it("keeps what was picked when it is refused, and saves that with the next press", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderPicker("lost");
+
+    posted.outcome.mockResolvedValueOnce({ error: "failed" });
+    await user.selectOptions(picker(), "won");
+    await screen.findByText(messages.tenders.error.failed);
+    expect(picker()).toHaveProperty("value", "won");
+
+    // Picking what is picked already saves nothing, so there is a button for it now.
+    const save = screen.getByRole("button", { name: messages.tenders.outcome.save });
+
+    expect(save.className).not.toContain("sr-only");
+    await user.click(save);
+    expect(posted.outcome).toHaveBeenCalledTimes(2);
+    expect(lastPost(posted.outcome).outcome).toBe("won");
+    rerender(picked("won"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(picker()).toHaveProperty("value", "won");
+    expect(save.className).toBe("sr-only");
+  });
+
+  it("keeps the last of two refused picks, and follows what is saved again after a save", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderPicker(null);
+
+    posted.outcome.mockResolvedValueOnce({ error: "failed" });
+    await user.selectOptions(picker(), "won");
+    await screen.findByRole("alert");
+    posted.outcome.mockResolvedValueOnce({ error: "failed" });
+    await user.selectOptions(picker(), "no_bid");
+    await waitFor(() => expect(posted.outcome).toHaveBeenCalledTimes(2));
+    expect(picker()).toHaveProperty("value", "no_bid");
+
+    await user.selectOptions(picker(), "lost");
+    rerender(picked("lost"));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    rerender(picked("cancelled"));
+    expect(picker()).toHaveProperty("value", "cancelled");
   });
 
   it("posts an empty Outcome when the decision is taken back off", async () => {

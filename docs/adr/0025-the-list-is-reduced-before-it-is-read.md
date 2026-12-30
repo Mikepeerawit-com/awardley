@@ -1,6 +1,6 @@
 # The tender list is reduced before it is read, and the filter is a link
 
-> **28 December 2026.** The filter is drawn as quiet words, not pills, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md), and the screen's words changed. Standing: every rule about what is filtered and how it is said.
+> **28 December 2026.** The filter is quiet words, with Progress beside the search, and finished Tenders stand in Everything, since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Standing: every rule about what is filtered, and that it is a link.
 
 > **Amends [ADR-0007](0007-dashboard-is-an-action-board.md).** That decision's structure
 > holds entirely — the screen answers "what do I do next", there are still no metric cards,

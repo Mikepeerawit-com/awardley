@@ -106,13 +106,15 @@ export function expectNoSidewaysScroll(): void {
  *
  * **Controls that are not {@link drawn} are not counted.** Settings writes its pages as tabs for a
  * computer and hides them on a phone (ADR-0045), and a `display: none`
- * element reports `offsetTop` of `0` — so an undrawn control would invent a second row on
+ * element reports a top of `0` — so an undrawn control would invent a second row on
  * a phone out of a bar that renders one.
  */
 export function controlRows(root: HTMLElement): number {
   const tops = [...root.querySelectorAll<HTMLElement>("a, button")]
     .filter(drawn)
-    .map((control) => control.offsetTop);
+    // On the page and not inside whatever box is positioned round it: two rows of a list are
+    // two rows, though each control stands equally far down its own.
+    .map((control) => Math.round(control.getBoundingClientRect().top));
 
   return new Set(tops).size;
 }
@@ -172,7 +174,8 @@ export function drawn(element: HTMLElement | undefined | null): boolean {
 /**
  * Every element whose own content is wider than the box drawn for it.
  *
- * Three things are excluded, and only three. `.sr-only` *is* a one-pixel box with its
+ * Four things are excluded, and only four. What is not {@link drawn} has no box to be wider
+ * than: a panel folded away is measured by the record that opens it. `.sr-only` *is* a one-pixel box with its
  * content clipped out of it, so overflowing is how it works rather than a way it has
  * failed. A form control scrolls its own value by design — a price longer than its field
  * is a text box doing its job, not a page pushed sideways, and how wide the value
@@ -181,17 +184,102 @@ export function drawn(element: HTMLElement | undefined | null): boolean {
  * truncating element *always* measures wider than its box — that is the mechanism, not a
  * fault. A long name in the top line is one, deliberately (#56).
  *
- * What unites all three is that none can widen the page: an element too wide for its
+ * What unites them is that none can widen the page: an element too wide for its
  * parent is caught on the parent, one that clips has already given up the excess, and the
  * page itself is measured separately by {@link expectNoSidewaysScroll}.
  */
 export function overflowing(root: HTMLElement): string[] {
   return [...root.querySelectorAll<HTMLElement>("*")]
+    .filter(drawn)
     .filter((element) => element.closest(".sr-only") === null)
     .filter((element) => !["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName))
     .filter((element) => !clipsHorizontally(element))
     .filter((element) => element.scrollWidth > element.clientWidth)
     .map(describeBox);
+}
+
+/**
+ * Every two texts that lie on top of each other, by their words.
+ *
+ * Neither text is too wide for its box, so {@link overflowing} sees nothing: a line that has
+ * wrapped is taller than the place left for it, and the small line under it is drawn over it.
+ *
+ * What is compared is the letters, one font size high in the middle of each line, and not the
+ * line itself: lines set close share a pixel or two of air. What is cut off by its own box is
+ * measured as far as it is seen. What floats or stays put is laid over the page on purpose, so
+ * its words are held only against the others inside it.
+ */
+export function overlapping(root: HTMLElement): string[] {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const lines: { words: string; owner: HTMLElement; layer: Element | null; box: Box }[] = [];
+
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    const owner = text.parentElement!;
+    const words = (text.textContent ?? "").trim();
+
+    if (words === "" || !owner.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      continue;
+    if (owner.closest(".sr-only, select, svg") !== null) continue;
+
+    const range = document.createRange();
+    range.selectNodeContents(text);
+
+    const size = Number.parseFloat(getComputedStyle(owner).fontSize);
+
+    for (const { left, right, top, bottom } of range.getClientRects()) {
+      const middle = (top + bottom) / 2;
+      const box = seenOf(owner, { left, right, top: middle - size / 2, bottom: middle + size / 2 });
+
+      lines.push({ words: words.slice(0, 40), owner, layer: layerOf(owner), box });
+    }
+  }
+
+  const found = lines.flatMap((one, index) =>
+    lines
+      .slice(index + 1)
+      .filter(({ owner, layer }) => owner !== one.owner && layer === one.layer)
+      .filter(
+        ({ box }) =>
+          Math.min(one.box.right, box.right) - Math.max(one.box.left, box.left) > 1 &&
+          Math.min(one.box.bottom, box.bottom) - Math.max(one.box.top, box.top) > 1,
+      )
+      .map(({ words }) => `"${one.words}" and "${words}"`),
+  );
+
+  return [...new Set(found)];
+}
+
+type Box = { left: number; right: number; top: number; bottom: number };
+
+/** As much of the box as the elements round it leave to be seen. */
+function seenOf(owner: HTMLElement, box: Box): Box {
+  let seen = box;
+
+  for (let around: HTMLElement | null = owner; around; around = around.parentElement) {
+    if (around === document.body || getComputedStyle(around).overflow === "visible") continue;
+
+    const edge = around.getBoundingClientRect();
+
+    seen = {
+      left: Math.max(seen.left, edge.left),
+      right: Math.min(seen.right, edge.right),
+      top: Math.max(seen.top, edge.top),
+      bottom: Math.min(seen.bottom, edge.bottom),
+    };
+  }
+
+  return seen;
+}
+
+/** The nearest box around the element that floats over the page, or stays put as it moves. */
+function layerOf(owner: HTMLElement): Element | null {
+  for (let around: HTMLElement | null = owner; around; around = around.parentElement) {
+    if (["fixed", "sticky"].includes(getComputedStyle(around).position)) return around;
+    if (around.matches("[role=dialog], header details[open] > :not(summary)")) return around;
+  }
+
+  return null;
 }
 
 /** Whether the element hides its own horizontal overflow rather than passing it on. */
@@ -422,4 +510,69 @@ export function describeElement(element: HTMLElement): string {
     .join(" ");
 
   return `<${element.localName}> ${words.slice(0, 60)}`.trim();
+}
+
+/** The 44px floor under everything a thumb has to hit (`buildspec_2`). */
+export const thumb = 44;
+
+/**
+ * The part of a screen a reader can press now: the menu, the box or the filters that are open
+ * over it, or the whole of it. What is open covers the page behind, and that page is measured
+ * by the record that draws it at rest.
+ */
+export function inReach(container: HTMLElement): HTMLElement {
+  return (
+    [...document.querySelectorAll<HTMLElement>("[role=dialog], header details[open]")].find(drawn) ??
+    container
+  );
+}
+
+/**
+ * How large a control is **to a thumb**, which is not always the box drawn for it.
+ *
+ * Two controls are larger than they look. A radio input is 13×13 whatever anybody writes on
+ * it, and sits in a `<label>` that answers for it. And the key in a row is 28px to look at and
+ * 44 to press (ADR-0045), its area being its own `::after`; the link of a row is the row.
+ *
+ * So whatever is drawn under the floor is **pressed at**, up and down and to either side of
+ * its middle, until something else answers. That is the browser's own answer to the only
+ * question there is, and it sees what no box can: an area another control has been laid over.
+ */
+export function reach(control: HTMLElement): { width: number; height: number } {
+  const target = control.closest("label") ?? control;
+  const drawnAs = target.getBoundingClientRect();
+
+  if (drawnAs.width >= thumb && drawnAs.height >= thumb) return drawnAs;
+
+  target.scrollIntoView({ block: "center" });
+
+  // A control saving its own press answers nothing for that moment, and is no smaller for it.
+  const { pointerEvents } = target.style;
+  target.style.pointerEvents = "auto";
+
+  const { x, y, width, height } = target.getBoundingClientRect();
+  const middle = { x: x + width / 2, y: y + height / 2 };
+  const answers = (dx: number, dy: number) =>
+    target.contains(document.elementFromPoint(middle.x + dx, middle.y + dy));
+  const run = (stepX: number, stepY: number) => {
+    let length = 0;
+
+    while (length < 2 * thumb && answers(stepX * (length + 0.5), stepY * (length + 0.5))) length++;
+
+    return length;
+  };
+  const reached = { width: run(-1, 0) + run(1, 0), height: run(0, -1) + run(0, 1) };
+
+  target.style.pointerEvents = pointerEvents;
+
+  return reached;
+}
+
+/** Why this control is too small for a thumb, or `null` if it is not. */
+export function undersized(control: HTMLElement): string | null {
+  const { width, height } = reach(control);
+
+  if (width >= thumb && height >= thumb) return null;
+
+  return `${Math.round(width)}×${Math.round(height)} — ${describeElement(control)}`;
 }

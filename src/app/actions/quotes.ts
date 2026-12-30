@@ -114,7 +114,7 @@ export async function deleteQuoteAction(
 }
 
 /**
- * The Owner's judgement that a Quote is unsuitable, from the working sheet's card.
+ * The Owner's judgement that a Quote is unsuitable, from the menu of its price.
  *
  * The Quote boundary rather than the sheet's, because this is a write on a `quotes` row and
  * everything under `@/lib/quotes` is reached from here — which is also what lets the card
@@ -149,7 +149,7 @@ export async function ruleOutQuoteAction(
 }
 
 /**
- * The stub pressed: the Quote rejoins the ranking and the sheet gets longer again.
+ * "Reopen" pressed: the Quote rejoins the ranking.
  *
  * Nothing to confirm and nothing to carry — `clearRuledOut` argues why, and why the Item
  * does not get its selection back on the way through.

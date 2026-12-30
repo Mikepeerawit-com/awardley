@@ -10,12 +10,13 @@ import {
 } from "@/app/actions/comparison";
 import { ChangeFigure } from "@/components/ui/change-figure";
 import { Input } from "@/components/ui/input";
+import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
 import { marginOf } from "@/lib/comparison/pricing";
 import type { SheetItem } from "@/lib/comparison/sheet";
 
 /**
- * Pricing, inline in the Item's row: landed cost, selling price, and the Margin between
- * them.
+ * Pricing, at the foot of the opened Item: landed cost, selling price, and the Margin
+ * between them (ADR-0045).
  *
  * **Margin computes live, in the browser, as the selling price is typed.** That is the
  * whole reason this is a client component. Somebody works out what to bid by moving the
@@ -125,8 +126,8 @@ export function ItemPricing({
   );
 
   return (
-    <div className="flex min-w-0 flex-[1_1_18rem] flex-col gap-field">
-      <div className="grid grid-cols-2 gap-field">
+    <div className="item-block flex min-w-0 flex-col gap-2">
+      <div className="grid grid-cols-2 items-end gap-3 lg:grid-cols-[176px_176px]">
         <PriceField
           action={setLandedCostAction}
           name="landedCostPerUnit"
@@ -165,7 +166,7 @@ export function ItemPricing({
       </div>
 
       {/* Below the fields, never beside them — see the note at the top. */}
-      <dl className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <dl className="flex flex-wrap items-baseline gap-x-8 gap-y-1">
         <MarginFigure
           label={t("label.marginPerUnit")}
           value={margin?.perUnit ?? null}
@@ -231,14 +232,16 @@ function PriceField({
 }) {
   const t = useTranslations("comparison.pricing");
   const [state, formAction, isPending] = useActionState(action, initialState);
+  useUnfoldsWhenRefused(state);
   const form = useRef<HTMLFormElement>(null);
 
   return (
     <form ref={form} action={formAction} className="flex min-w-0 flex-col gap-1">
       {children}
 
-      <span className="field-label" aria-hidden>
-        {caption}
+      <span className="field-label flex flex-wrap justify-between gap-x-2" aria-hidden>
+        <span>{caption}</span>
+        <span>{currency}</span>
       </span>
 
       <Input

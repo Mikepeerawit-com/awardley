@@ -39,7 +39,7 @@ function draw(
       locale={locale}
       messages={locale === "en" ? en : (zhHans as unknown as typeof en)}
     >
-      <TenderFiles tenderId="a-tender" files={files} timezone={timezone} />
+      <TenderFiles tenderId="a-tender" files={files} timezone={timezone} today="2026-08-12" />
     </NextIntlClientProvider>,
   );
 }
@@ -220,9 +220,15 @@ describe("adding files", () => {
 
       await waitFor(() => expect(status.textContent).toBe(steps[0]));
       expect(area().getAttribute("aria-busy")).toBe("true");
-      expect(
-        screen.getByRole<HTMLButtonElement>("button", { name: messages.files.adding }).disabled,
-      ).toBe(true);
+
+      // Said to be unavailable and refusing, but never `disabled`, which drops the keyboard.
+      const adding = screen.getByRole<HTMLButtonElement>("button", { name: messages.files.adding });
+      const choosing = vi.spyOn(HTMLInputElement.prototype, "click");
+
+      expect([adding.getAttribute("aria-disabled"), adding.disabled]).toEqual(["true", false]);
+      await userEvent.click(adding);
+      expect(choosing).not.toHaveBeenCalled();
+      choosing.mockRestore();
 
       first.resolve({ error: null });
       await waitFor(() => expect(status.textContent).toBe(steps[1]));
@@ -234,8 +240,8 @@ describe("adding files", () => {
       await waitFor(() => expect(status.textContent).toBe(""));
       expect(area().getAttribute("aria-busy")).toBeNull();
       expect(
-        screen.getByRole<HTMLButtonElement>("button", { name: messages.files.add }).disabled,
-      ).toBe(false);
+        screen.getByRole("button", { name: messages.files.add }).getAttribute("aria-disabled"),
+      ).toBeNull();
     },
   );
 });
@@ -248,8 +254,7 @@ describe("the list and display", () => {
 
     expect(link.getAttribute("href")).toBe("/tenders/a-tender/files/a-file");
     expect(link.getAttribute("target")).toBe("_blank");
-    expect(screen.getByText("1 file")).toBeTruthy();
-    expect(screen.getByText("1.5 MB · Nok · Aug 3, 2026")).toBeTruthy();
+    expect(screen.getByText("1.5 MB · Nok, 3 Aug")).toBeTruthy();
   });
 
   it("leaves the page alone for a file that downloads", () => {
@@ -289,19 +294,19 @@ describe("the list and display", () => {
       listed({ id: "max-mb", name: "twenty.pdf", byteSize: maxFileBytes }),
     ]);
 
-    expect(screen.getByText("5 files")).toBeTruthy();
-    expect(screen.getByText(/^1 kB · Nok ·/)).toBeTruthy();
-    expect(screen.getByText(/^47 kB · Nok ·/)).toBeTruthy();
-    expect(screen.getByText(/^1,024 kB · Nok ·/)).toBeTruthy();
-    expect(screen.getByText(/^1 MB · Nok ·/)).toBeTruthy();
-    expect(screen.getByText(/^20 MB · Nok ·/)).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getByText(/^1 kB · Nok, /)).toBeTruthy();
+    expect(screen.getByText(/^47 kB · Nok, /)).toBeTruthy();
+    expect(screen.getByText(/^1,024 kB · Nok, /)).toBeTruthy();
+    expect(screen.getByText(/^1 MB · Nok, /)).toBeTruthy();
+    expect(screen.getByText(/^20 MB · Nok, /)).toBeTruthy();
   });
 
   it.each([
-    ["en", "Asia/Bangkok", "Aug 3, 2026"],
-    ["en", "America/New_York", "Aug 2, 2026"],
-    ["zh-Hans", "Asia/Bangkok", "2026年8月3日"],
-    ["zh-Hans", "America/New_York", "2026年8月2日"],
+    ["en", "Asia/Bangkok", "3 Aug"],
+    ["en", "America/New_York", "2 Aug"],
+    ["zh-Hans", "Asia/Bangkok", "8月3日"],
+    ["zh-Hans", "America/New_York", "8月2日"],
   ] as const)(
     "formats the date in the organisation's timezone (%s, %s -> %s)",
     (locale, timezone, expectedDate) => {
@@ -309,20 +314,6 @@ describe("the list and display", () => {
       expect(screen.getByText((text) => text.includes(expectedDate))).toBeTruthy();
     },
   );
-
-  it.each([
-    ["en", 1, "1 file"],
-    ["en", 3, "3 files"],
-    ["zh-Hans", 1, "1 个文件"],
-    ["zh-Hans", 3, "3 个文件"],
-  ] as const)("counts files in singular and plural (%s, %i)", (locale, count, expected) => {
-    const batch = Array.from({ length: count }, (_unused, index) =>
-      listed({ id: `f-${index}`, name: `spec-${index + 1}.pdf` }),
-    );
-
-    draw(batch, locale);
-    expect(screen.getByText(expected)).toBeTruthy();
-  });
 });
 
 describe("removing and keyboard focus", () => {
@@ -373,7 +364,9 @@ describe("removing and keyboard focus", () => {
     // Pending state: Remove shows its working word and Keep it hides.
     const working = await screen.findByRole<HTMLButtonElement>("button", { name: m.removing });
 
-    expect(working.disabled).toBe(true);
+    expect(working.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(working);
+    await userEvent.click(working);
     expect(screen.queryByRole("button", { name: m.removeCancel })).toBeNull();
 
     pendingRemove.resolve({ error: "not_yours" });
@@ -399,7 +392,7 @@ describe("removing and keyboard focus", () => {
     await userEvent.click(screen.getByRole("button", { name: m.removeConfirm }));
     rerender(
       <NextIntlClientProvider locale="en" messages={en}>
-        <TenderFiles tenderId="a-tender" files={[second, third]} timezone="Asia/Bangkok" />
+        <TenderFiles tenderId="a-tender" files={[second, third]} timezone="Asia/Bangkok" today="2026-08-12" />
       </NextIntlClientProvider>,
     );
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Second list.xlsx" }));
@@ -409,7 +402,7 @@ describe("removing and keyboard focus", () => {
     await userEvent.click(screen.getByRole("button", { name: m.removeConfirm }));
     rerender(
       <NextIntlClientProvider locale="en" messages={en}>
-        <TenderFiles tenderId="a-tender" files={[second]} timezone="Asia/Bangkok" />
+        <TenderFiles tenderId="a-tender" files={[second]} timezone="Asia/Bangkok" today="2026-08-12" />
       </NextIntlClientProvider>,
     );
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Second list.xlsx" }));
@@ -419,7 +412,7 @@ describe("removing and keyboard focus", () => {
     await userEvent.click(screen.getByRole("button", { name: m.removeConfirm }));
     rerender(
       <NextIntlClientProvider locale="en" messages={en}>
-        <TenderFiles tenderId="a-tender" files={[]} timezone="Asia/Bangkok" />
+        <TenderFiles tenderId="a-tender" files={[]} timezone="Asia/Bangkok" today="2026-08-12" />
       </NextIntlClientProvider>,
     );
     expect(document.activeElement).toBe(screen.getByRole("button", { name: m.add }));

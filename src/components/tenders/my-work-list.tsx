@@ -85,7 +85,7 @@ function MyWorkItem({ item }: { item: MyWorkRow }) {
   const t = useTranslations("tenders");
   const format = useFormatter();
 
-  // `prefetch={false}` for the reason `tender-row.tsx` sets out at length: every route
+  // `prefetch={false}` because every route
   // here is dynamic, so the prefetch is bought and thrown away, one per row, all landing
   // at the moment somebody is about to tap.
   return (

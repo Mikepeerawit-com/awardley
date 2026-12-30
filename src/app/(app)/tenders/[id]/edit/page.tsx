@@ -21,8 +21,11 @@ import { getTender, mayHandOver } from "@/lib/tenders/tenders";
 
 export default async function EditTenderPage({
   params,
+  searchParams,
 }: PageProps<"/tenders/[id]/edit">) {
   const { id } = await params;
+  // The Item somebody pressed "Edit item" on, whose fold is then the open one.
+  const { item: asked } = await searchParams;
   const store = await cookies();
   const user = await currentUser(store);
 
@@ -96,14 +99,16 @@ export default async function EditTenderPage({
               removable={tender.items.length > 1}
               // A fold over a list of one is a tap in front of the only thing there is
               // to edit.
-              defaultOpen={tender.items.length === 1}
+              defaultOpen={tender.items.length === 1 || item.id === asked}
             />
           ))}
 
-          <AddTenderItemsForm
-            tenderId={tender.id}
-            takenCodes={tender.items.flatMap((item) => item.materialCode ?? [])}
-          />
+          <div id="add-items" className="scroll-mt-14 lg:scroll-mt-2">
+            <AddTenderItemsForm
+              tenderId={tender.id}
+              takenCodes={tender.items.flatMap((item) => item.materialCode ?? [])}
+            />
+          </div>
         </Section>
       </Measure>
 

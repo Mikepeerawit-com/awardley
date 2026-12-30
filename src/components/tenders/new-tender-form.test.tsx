@@ -55,6 +55,7 @@ function newTenderPage(orgId = "org-one", locale = "en", words = messages, today
     <NextIntlClientProvider locale={locale} messages={words}>
       <NewTenderForm
         orgId={orgId}
+        company={orgId === "org-one" ? "Heron Trading" : "Kestrel Trading"}
         members={members}
         defaultOwnerId="user-ari"
         today={today}
@@ -323,6 +324,7 @@ describe("which organisation a new Tender is for", () => {
 
     rerender(newTenderPage("org-two"));
     fillIn();
+    rerender(newTenderPage("org-one"));
     await user.click(button("Save client request"));
 
     expect(posted(create)).toMatchObject({ shownOrgId: "org-one" });
@@ -339,6 +341,7 @@ describe("which organisation a new Tender is for", () => {
     expect(await screen.findByText("1 item found")).toBeDefined();
 
     fillIn();
+    rerender(newTenderPage("org-one"));
     fireEvent.click(button("Save client request"));
     await waitFor(() => expect(create).toHaveBeenCalled());
 
@@ -371,6 +374,9 @@ describe("which organisation a new Tender is for", () => {
       { id: "user-cy", name: "Cy Example", former: false },
     ]));
     fillIn();
+    expect(field(messages.tenders.owner).value).toBe("user-bo");
+    expect(field(messages.tenders.dateReceived).value).toBe("2026-08-10");
+    rerender(newTenderPage("org-one"));
     await user.click(button("Save client request"));
 
     expect(posted(create)).toMatchObject({
@@ -378,6 +384,42 @@ describe("which organisation a new Tender is for", () => {
       ownerUserId: "user-bo",
       dateReceived: "2026-08-10",
     });
+  });
+
+  it.each([
+    ["en", messages],
+    ["zh-Hans", zhHans],
+  ])("is said, and nothing is sent, while the page is of another, in %s", async (locale, words) => {
+    const { rerender } = render(newTenderPage("org-one", locale, words));
+    const user = userEvent.setup();
+    const save = () => button(words.tenders.form.create);
+    const client = () => field(words.tenders.client);
+
+    await user.click(screen.getByLabelText(words.tenders.list.label));
+    await user.paste(clean);
+    fireEvent.change(client(), { target: { value: "Example Clinic" } });
+    fireEvent.change(field(words.tenders.clientSubmissionDeadline), {
+      target: { value: "2026-08-28" },
+    });
+    rerender(newTenderPage("org-two", locale, words));
+
+    const said = screen.getByRole("alert");
+
+    expect(said.textContent).toBe(
+      words.tenders.form.elsewhere.replaceAll("{company}", "Heron Trading"),
+    );
+    expect(save().disabled).toBe(true);
+    expect(save().getAttribute("aria-describedby")).toBe(said.id);
+    await user.click(save());
+    // Sent with Enter, past the button.
+    fireEvent.submit(client().form!);
+    expect(create).not.toHaveBeenCalled();
+    expect(client().value).toBe("Example Clinic");
+
+    rerender(newTenderPage("org-one", locale, words));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(save());
+    expect(posted(create)).toMatchObject({ shownOrgId: "org-one", clientName: "Example Clinic" });
   });
 
   it("follows the page while nothing has been typed", async () => {

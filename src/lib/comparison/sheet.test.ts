@@ -391,6 +391,135 @@ describe("selecting the winning Quote", () => {
     expect(sheet.items[0].selectedQuoteId).toBeNull();
   });
 
+  /** Two prices for the gloves, and what is Selected and costed after each step. */
+  async function twoPrices() {
+    const store = await signedInAs(owner.email);
+    const [a, b] = [
+      await createQuote(aQuote({ tenderItemId: glovesId }), store),
+      await createQuote(
+        aQuote({ tenderItemId: glovesId, supplierName: suppliers.beta, unitPrice: 595 }),
+        store,
+      ),
+    ];
+
+    if (!a.ok || !b.ok) throw new Error("could not record both Quotes");
+
+    const ask = (act: "choose" | "take_back", quoteId: string) =>
+      selectQuote({ tenderItemId: glovesId, quoteId, act }, store);
+    const decided = async () => {
+      const [gloves] = (await getComparisonSheet(tenderId, store)).items;
+
+      return [gloves.selectedQuoteId, gloves.landedCostPerUnit];
+    };
+
+    return { a: a.quoteId, b: b.quoteId, ask, decided };
+  }
+
+  it("leaves a Quote Selected that is chosen again", async () => {
+    // Pressed again because the first answer was lost, or on two devices at once.
+    const { a, ask, decided } = await twoPrices();
+
+    expect(await ask("choose", a)).toEqual({ ok: true });
+    expect(await ask("choose", a)).toEqual({ ok: true });
+    expect(await decided()).toEqual([a, 620]);
+  });
+
+  it("takes back the choice that is asked for, and the Unconfirmed cost with it", async () => {
+    const { a, ask, decided } = await twoPrices();
+
+    await ask("choose", a);
+    expect(await ask("take_back", a)).toEqual({ ok: true });
+    expect(await decided()).toEqual([null, null]);
+    // Taken back already, on another device: there is nothing to do, and nothing is chosen.
+    expect(await ask("take_back", a)).toEqual({ ok: false, reason: "changed" });
+    expect(await decided()).toEqual([null, null]);
+  });
+
+  it("changes nothing when another Quote was Selected before the choice was taken back", async () => {
+    const { a, b, ask, decided } = await twoPrices();
+
+    await ask("choose", a);
+    await ask("choose", b);
+    expect(await ask("take_back", a)).toEqual({ ok: false, reason: "changed" });
+    expect(await decided()).toEqual([b, 595]);
+  });
+
+  describe("when who may choose changes after the Owner was read, and before the write", () => {
+    const service = createServiceClient();
+    /** Runs `first` once, with the write to the Item already on its way. */
+    const before = (first: () => PromiseLike<{ error: unknown }>) => {
+      const real = globalThis.fetch;
+      let isDone = false;
+
+      vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+        const [to, init] = asked;
+
+        if (!isDone && init?.method === "PATCH" && String(to).includes("/rest/v1/tender_items?")) {
+          isDone = true;
+          expect((await first()).error).toBeNull();
+        }
+
+        return real(...asked);
+      });
+
+      return () => isDone;
+    };
+    const ownedBy = (id: string) =>
+      service.from("tenders").update({ owner_user_id: id }).eq("id", tenderId);
+    const disabled = (at: string | null) =>
+      service.from("memberships").update({ disabled_at: at }).eq("user_id", owner.id);
+
+    afterEach(async () => {
+      vi.unstubAllGlobals();
+      await disabled(null);
+      await ownedBy(owner.id);
+    });
+
+    it.each(["take_back", "choose"] as const)("changes nothing for the last Owner: %s", async (act) => {
+      const { a, b, ask, decided } = await twoPrices();
+
+      await ask("choose", a);
+
+      const wasHandedOver = before(() => ownedBy(rival.id));
+
+      expect(await ask(act, act === "choose" ? b : a)).toEqual({
+        ok: false,
+        reason: "handed_over",
+      });
+      expect(wasHandedOver()).toBe(true);
+      vi.unstubAllGlobals();
+      await ownedBy(owner.id);
+      expect(await decided()).toEqual([a, 620]);
+    });
+
+    it("takes nothing back for somebody who is no longer a member", async () => {
+      const { a, ask, decided } = await twoPrices();
+
+      await ask("choose", a);
+
+      const wasDisabled = before(() => disabled("2026-08-01T00:00:00Z"));
+
+      expect(await ask("take_back", a)).toEqual({ ok: false, reason: "failed" });
+      expect(wasDisabled()).toBe(true);
+      vi.unstubAllGlobals();
+      await disabled(null);
+      expect(await decided()).toEqual([a, 620]);
+    });
+  });
+
+  it("takes nothing back for somebody who is not the Owner", async () => {
+    const { a, ask, decided } = await twoPrices();
+
+    await ask("choose", a);
+    expect(
+      await selectQuote(
+        { tenderItemId: glovesId, quoteId: a, act: "take_back" },
+        await signedInAs(rival.email),
+      ),
+    ).toEqual({ ok: false, reason: "not_owner" });
+    expect(await decided()).toEqual([a, 620]);
+  });
+
   it("refuses a Quote that belongs to another Item, and leaves the selection alone", async () => {
     // The composite foreign key is what refuses this, not a check in the app. Without it
     // the Item's Selected price, its THB conversion and every total built on

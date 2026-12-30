@@ -88,7 +88,7 @@ export function PriceSheetPanel({
           {t("close")}
         </Button>
       ) : (
-        <Download tenderId={tenderId} onClose={onClose} />
+        <Download tenderId={tenderId} mark={summary.mark} onClose={onClose} />
       )}
     </div>
   );
@@ -147,7 +147,16 @@ function Understood({ summary }: { summary: PriceSheetSummary }) {
   );
 }
 
-function Download({ tenderId, onClose }: { tenderId: string; onClose: () => void }) {
+function Download({
+  tenderId,
+  mark,
+  onClose,
+}: {
+  tenderId: string;
+  /** Of what is on the page, so that no file is made of anything else. */
+  mark: string;
+  onClose: () => void;
+}) {
   const t = useTranslations("priceSheet");
   const id = useId();
   const [vat, setVat] = useState(defaultVat);
@@ -173,6 +182,7 @@ function Download({ tenderId, onClose }: { tenderId: string; onClose: () => void
         document.getElementById(id)?.focus();
       }}
     >
+      <input type="hidden" name="shown" value={mark} />
       <div className="flex min-w-0 flex-col gap-label">
         <Label htmlFor={id}>{t("vat")}</Label>
         <Input

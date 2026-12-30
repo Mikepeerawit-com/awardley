@@ -231,9 +231,26 @@ function readsAgree({ tender, ...view }: RequestView, items: RequestItem[]): boo
 }
 
 /**
+ * What the price sheet would say by this page's own figures: what the reader has in front of
+ * them when they press Download, and so what the download carries the mark of.
+ */
+export function shownPriceSheet(items: RequestItem[]): PriceSheetSummary {
+  return priceSheetSummary(
+    items.map(({ productName, quantity, unit, outcome, chosen, sheet }) => ({
+      productName,
+      quantity,
+      unit,
+      outcome,
+      sellingPricePerUnit: sheet?.sellingPricePerUnit ?? null,
+      offeredInstead: offeredInstead(chosen),
+    })),
+  );
+}
+
+/**
  * Whether the price sheet can be believed. It comes from a read of its own, and what it would
- * hold has to be what this page shows: as many lines, as many of them with a selling price, as
- * many Items left out, and the same product offered in place of each one asked for.
+ * hold has to be what this page shows: the same lines at the same prices, by their mark, and as
+ * many Items left out.
  */
 function sheetRead(
   sheet: Extract<RequestView, { screen: "comparison" }>["priceSheet"],
@@ -242,24 +259,13 @@ function sheetRead(
   if (sheet === null) return "no";
   if (sheet === "unreadable" || sheet === "unknown") return "unread";
 
-  const shown = priceSheetSummary(
-    items.map(({ productName, outcome, chosen, sheet }) => ({
-      productName,
-      outcome,
-      sellingPricePerUnit: sheet?.sellingPricePerUnit ?? null,
-      offeredInstead: offeredInstead(chosen),
-    })),
-  );
-  // Both reads have the Items in the client's order.
-  const said = (summary: PriceSheetSummary) =>
-    JSON.stringify([
-      summary.total,
-      summary.priced,
-      summary.leftOut,
-      summary.alternatives.map((one) => [one.productName, one.offeredInstead]),
-    ]);
+  const shown = shownPriceSheet(items);
 
-  return said(sheet) === said(shown) ? "yes" : "unread";
+  return (["mark", "total", "priced", "leftOut"] as const).every(
+    (fact) => sheet[fact] === shown[fact],
+  )
+    ? "yes"
+    : "unread";
 }
 
 /**

@@ -499,7 +499,14 @@ describe("an item folded while something in it is being saved", () => {
 /** What is left once every price is chosen: the price sheet only when it can be made. */
 describe("the next step when every item has a price chosen", () => {
   const line = (sellingPricePerUnit: number | null, outcome: PriceSheetItem["outcome"] = null) =>
-    ({ productName: "Gauze", outcome, sellingPricePerUnit, offeredInstead: null }) as const;
+    ({
+      productName: "Gauze",
+      quantity: 10,
+      unit: "piece",
+      outcome,
+      sellingPricePerUnit,
+      offeredInstead: null,
+    }) as const;
   const makeIt = {
     en: "Make the price sheet and send it to the client.",
     "zh-Hans": "制作价格表并发给客户。",
@@ -565,6 +572,7 @@ describe("the next step when every item has a price chosen", () => {
       ({ outcome, sellingPricePerUnit }, index) =>
         anItem({
           id: `i${index}`,
+          productName: "Gauze",
           quotes: [aPrice({ id: `q${index}`, tenderItemId: `i${index}` })],
           selectedQuoteId: `q${index}`,
           sellingPricePerUnit,
@@ -958,11 +966,11 @@ describe("the owner's keys", () => {
 
     await userEvent.click(button("Choose: Supplier b"));
     expect(posted.calls).toEqual([
-      ["select", { tenderId: "a-tender", tenderItemId: "one", quoteId: "b" }],
+      ["select", { tenderId: "a-tender", tenderItemId: "one", quoteId: "b", act: "choose" }],
     ]);
   });
 
-  it("take the choice back, by choosing the chosen one again", async () => {
+  it("take the choice back, and say that this is what is meant", async () => {
     draw(ownersView([chosen]));
     noButton("Choose: Supplier a");
 
@@ -970,7 +978,7 @@ describe("the owner's keys", () => {
 
     await userEvent.click(more.getByRole("button", { name: "Take back the choice" }));
     expect(posted.calls).toEqual([
-      ["select", { tenderId: "a-tender", tenderItemId: "one", quoteId: "a" }],
+      ["select", { tenderId: "a-tender", tenderItemId: "one", quoteId: "a", act: "take_back" }],
     ]);
   });
 
@@ -1450,5 +1458,178 @@ describe.each([
 
     expect(await screen.findByText(said.offline)).toBeDefined();
     expect(posted.calls).toEqual([]);
+  });
+});
+
+/** The figures under the Items: of what the client is offered, and final only when they are. */
+describe.each([
+  ["en", messages],
+  ["zh-Hans", zhHans],
+] as const)("the totals under the items (%s)", (locale, words) => {
+  const { totals, provisional } = words.comparison;
+  const sold = (id: string, sellingPricePerUnit: number, over: Partial<WholeItem> = {}) =>
+    anItem({
+      id,
+      quantity: 1,
+      quotes: [aPrice({ id: `q-${id}` })],
+      selectedQuoteId: `q-${id}`,
+      landedCostPerUnit: sellingPricePerUnit - 20,
+      landedCostConfirmedAt: "2026-08-14T02:00:00Z",
+      sellingPricePerUnit,
+      ...over,
+    });
+  const total = (label: string) =>
+    screen.getByText(label, { selector: "dt" }).nextElementSibling!.textContent;
+
+  it.each(["no_bid", "cancelled"] as const)("leave out an item that is %s", (outcome) => {
+    draw(ownersView([sold("one", 100), sold("two", 900, { outcome })]), { locale, item: "two" });
+
+    expect(total(totals.bidTotal)).toBe("THB 100");
+    expect(total(totals.landedCost)).toBe("THB 80");
+    expect(total(totals.margin)).toMatch(/20$/);
+    expect(
+      screen.getByText(
+        locale === "en" ? "1 of 1 item with a selling price" : "共 1 个产品项，1 个有售价",
+      ),
+    ).toBeDefined();
+    // Its own row keeps its own figures.
+    expect(row("two").getByDisplayValue("900")).toBeDefined();
+  });
+
+  it("are not drawn where every item is left out", () => {
+    draw(ownersView([sold("one", 100, { outcome: "no_bid" })]), { locale });
+
+    expect(screen.queryByText(totals.bidTotal)).toBeNull();
+  });
+
+  it("say that the cost and the profit are provisional while a price has no cost", () => {
+    const uncosted = { landedCostPerUnit: null, landedCostConfirmedAt: null };
+    const { unmount } = draw(ownersView([sold("one", 100, uncosted)]), { locale });
+
+    expect(total(totals.bidTotal)).toBe("THB 100");
+    expect(total(totals.landedCost)).toBe(provisional);
+    expect(total(totals.margin)).toBe(provisional);
+    unmount();
+    draw(ownersView([sold("one", 100), sold("two", 100, uncosted)]), { locale });
+    expect(total(totals.landedCost)).toBe(provisional);
+    expect(total(totals.margin)).toBe(provisional);
+  });
+
+  it("say a confirmed cost of nothing as nothing", () => {
+    draw(ownersView([sold("one", 100, { landedCostPerUnit: 0 })]), { locale });
+
+    expect(total(totals.landedCost)).toBe("THB 0");
+    expect(total(totals.margin)).toMatch(/100$/);
+  });
+});
+
+/** Four decimals are stored, and a price of less than a coin is a price. */
+describe.each(["en", "zh-Hans"] as const)("the price of one unit (%s)", (locale) => {
+  const { select } = (locale === "en" ? messages : zhHans).comparison;
+  const small = anItem({
+    id: "one",
+    quantity: 1000,
+    quotes: [
+      aPrice({ id: "a", supplierName: "Sunmed", unitPrice: 0.004 }),
+      aPrice({ id: "b", supplierName: "Sunmed", unitPrice: 0.0041 }),
+      aPrice({
+        id: "c",
+        supplierName: "Kanghua",
+        unitPrice: 0.5,
+        currency: "CNY",
+        unitPriceReporting: 2.345678,
+      }),
+      aPrice({ id: "d", supplierName: "Osaka", unitPrice: 12, currency: "JPY", unitPriceReporting: 2.5 }),
+    ],
+    selectedQuoteId: "a",
+  });
+
+  it("is shown and named with its own decimals where they are more than its currency has", () => {
+    const { container } = draw(ownersView([small]), { locale });
+    const shown = [...container.querySelectorAll(".c-price .money")].map((one) => one.textContent);
+
+    // The chosen one on the item's row, then every price under it, cheapest first.
+    expect(shown).toEqual(["0.004", "0.004", "0.0041", "0.50", "12"]);
+    expect(button(`${select}: Sunmed (THB 0.0041)`)).toBeDefined();
+    expect(screen.getByRole("note").textContent).toMatch(/THB 0\.004\D.*THB 0\.0041\D/);
+    // Converted with six decimals, and said with the four that would be a cost.
+    expect(screen.getByText(/THB 2\.3457/)).toBeDefined();
+    expect(screen.getByText(/THB 2\.50/)).toBeDefined();
+    // The line stays in whole units.
+    expect(screen.getAllByText(/THB 4 |THB 4$/).length).toBeGreaterThan(0);
+  });
+});
+
+describe("a choice that was changed on another device", () => {
+  const priced = (ids: string[], selectedQuoteId: string | null) =>
+    ownersView([
+      anItem({ id: "one", quotes: ids.map((id) => aPrice({ id })), selectedQuoteId }),
+    ]);
+  const page = (view: RequestView, locale: "en" | "zh-Hans") => (
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "en" ? messages : zhHans}
+      timeZone="Asia/Bangkok"
+    >
+      <RequestScreen
+        view={view}
+        readerId={mali.id}
+        asked={{ item: null, people: null }}
+        today={today}
+      />
+    </NextIntlClientProvider>
+  );
+
+  describe.each(["en", "zh-Hans"] as const)("in %s", (locale) => {
+    const said = locale === "en" ? messages : zhHans;
+    const more = (supplier: string) =>
+      button(said.tenders.request.morePrice.replace("{supplier}", supplier));
+
+    /** Takes back "a", which is no longer the one. `left` is what the page then has. */
+    async function takeBackA(left: RequestView) {
+      const { rerender } = render(page(priced(["a", "b"], "a"), locale));
+
+      posted.answer = { error: "changed" };
+      await userEvent.click(more("Supplier a"));
+      await userEvent.click(
+        within(await screen.findByRole("dialog")).getByRole("button", {
+          name: said.tenders.request.price.clear,
+        }),
+      );
+      // The page the answer comes with.
+      rerender(page(left, locale));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+      const alert = screen.getByRole("alert");
+
+      expect(alert.textContent).toBe(said.comparison.error.changed);
+      expect(alert.closest(".item")).not.toBeNull();
+      expect(alert.closest(".price-row")).toBeNull();
+    }
+
+    it("is shown, and said on the item where it was to be taken back", async () => {
+      await takeBackA(priced(["a", "b"], "b"));
+
+      expect(button(`${said.comparison.select}: Supplier a`)).toBeDefined();
+      await waitFor(() => expect(document.activeElement).toBe(more("Supplier a")));
+
+      // Gone with the next press.
+      posted.answer = {};
+      await userEvent.click(button(`${said.comparison.select}: Supplier a`));
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it.each([
+      ["another is chosen", ["b"], "b"],
+      ["none is left", [], null],
+    ] as const)("is said when the price is gone too, and %s", async (_what, ids, chosen) => {
+      await takeBackA(priced([...ids], chosen));
+
+      expect(screen.queryByText("Supplier a")).toBeNull();
+      // The row that was pressed is gone, and the keyboard goes on from its Item.
+      await waitFor(() =>
+        expect(document.activeElement?.closest("h3")?.closest(".item")).not.toBeNull(),
+      );
+    });
   });
 });

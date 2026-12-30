@@ -131,7 +131,37 @@ describe("which Items are on the sheet", () => {
       total: 3,
       leftOut: 2,
       alternatives: [{ productName: "Lost", offeredInstead: "Paper cover" }],
+      mark: expect.stringMatching(/^[0-9a-f]{16}$/),
     });
+  });
+});
+
+describe("the mark of what the sheet says", () => {
+  const two = [item({ productName: "Gown" }), item({ productName: "Cap" })];
+  const mark = (items: Item[]) => priceSheetSummary(items).mark;
+
+  it.each([
+    ["the name", { productName: "Mask" }],
+    ["the quantity", { quantity: 2 }],
+    ["the unit", { unit: "box" }],
+    ["the selling price", { sellingPricePerUnit: 10.0001 }],
+    ["no selling price", { sellingPricePerUnit: null }],
+    ["what is offered instead", { offeredInstead: "Paper cap" }],
+    ["a line fewer", { outcome: "no_bid" as const }],
+  ])("is another one for %s", (_what, change) => {
+    expect(mark([two[0], { ...two[1], ...change }])).not.toBe(mark(two));
+  });
+
+  it("is another one in another order", () => {
+    expect(mark([two[1], two[0]])).not.toBe(mark(two));
+  });
+
+  it("is the same for what the client is not told, or is told of an Item left out", () => {
+    const out = item({ productName: "Swab", outcome: "cancelled" });
+
+    expect(mark([{ ...two[0], outcome: "won" }, two[1]])).toBe(mark(two));
+    expect(mark([...two, out])).toBe(mark([...two, { ...out, sellingPricePerUnit: 900 }]));
+    expect(mark([...two, out])).toBe(mark(two));
   });
 });
 

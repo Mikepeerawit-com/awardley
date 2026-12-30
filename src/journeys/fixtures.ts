@@ -1,8 +1,15 @@
 import type { Locale } from "@/i18n/config";
 import { plusDays, todayIn } from "@/lib/calendar-date";
-import { selectQuote, setLandedCost, setSellingPrice } from "@/lib/comparison/sheet";
+import {
+  getComparisonSheet,
+  selectQuote,
+  setLandedCost,
+  setSellingPrice,
+  type SheetItem,
+} from "@/lib/comparison/sheet";
 import { filesBucket } from "@/lib/files/files";
 import type { FxBoundary } from "@/lib/fx/rates";
+import { switchActiveOrg } from "@/lib/org/active-org";
 import { createQuote, type QuoteFields } from "@/lib/quotes/quotes";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 import { createServiceClient } from "@/lib/supabase/service-client";
@@ -152,6 +159,32 @@ export class JourneyWorld {
     if (membershipError) throw membershipError;
 
     return { id, orgId, name, email, password, locale };
+  }
+
+  /** Gives `member` a place in another organisation as well. */
+  async joinOrg(member: JourneyMember, orgId: string): Promise<void> {
+    const { error } = await this.service
+      .from("memberships")
+      .insert({ user_id: member.id, org_id: orgId });
+
+    if (error) throw error;
+  }
+
+  /** Opens another of the member's organisations, as they would on another device. */
+  async openOrg(member: JourneyMember, orgId: string): Promise<void> {
+    if (!(await switchActiveOrg(orgId, await this.signedInStore(member)))) {
+      throw new Error(`${member.email} could not open ${orgId}`);
+    }
+  }
+
+  /** What the Owner has decided on an Item, as another device of theirs would read it. */
+  async decidedOn(owner: JourneyMember, tenderId: string, itemId: string): Promise<SheetItem> {
+    const { items } = await getComparisonSheet(tenderId, await this.signedInStore(owner));
+    const item = items.find(({ id }) => id === itemId);
+
+    if (!item) throw new Error(`No Item ${itemId}`);
+
+    return item;
   }
 
   /**

@@ -6,6 +6,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Account } from "@/components/frame/account-settings";
+import { FrameOrgProvider } from "@/components/frame/page-org";
 import en from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
 
@@ -65,6 +66,30 @@ describe.each([
 
   const index = (account: Account, moneyLayer = true) =>
     inLocale(locale, messages, <SettingsIndex account={account} moneyLayer={moneyLayer} />);
+
+  it.each(["people", "group-robot", "currency-conversion", "billing"] as const)(
+    "loads %s whole, and has nothing on it used before, where the menu names another company",
+    (at) => {
+      const reload = vi.fn();
+
+      vi.stubGlobal("location", { ...window.location, reload });
+
+      const under = (frame: string) => (
+        <FrameOrgProvider value={frame}>
+          <SettingsScreen at={at} moneyLayer orgId="org-harbor">
+            <button>Save</button>
+          </SettingsScreen>
+        </FrameOrgProvider>
+      );
+      const reach = (root: HTMLElement) => within(root).getByText("Save").closest("[inert]");
+
+      expect(reach(inLocale(locale, messages, under("org-harbor")))).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+      expect(reach(inLocale(locale, messages, under("org-other")))).not.toBeNull();
+      expect(reload).toHaveBeenCalledTimes(1);
+      vi.unstubAllGlobals();
+    },
+  );
 
   it("offers an Org Admin the company's four pages, under the company's name", () => {
     index(administrator);

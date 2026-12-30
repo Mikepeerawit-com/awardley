@@ -13,7 +13,13 @@ import {
   type WholeItem,
 } from "@/test/requests";
 
-import { openedItem, otherUnit, requestItems, requestPageState } from "./request-items";
+import {
+  openedItem,
+  otherUnit,
+  requestItems,
+  requestPageState,
+  shownPriceSheet,
+} from "./request-items";
 
 /** What the page of a client request says about each Item, for the Owner and for a colleague. */
 
@@ -202,9 +208,40 @@ describe("the next step of the page", () => {
     const items = [chosen, { ...chosen, id: "two" }];
 
     expect(step(ownersView(items)).kind).toBe("price_sheet");
-    expect(step(ownersView(items, { priceSheet: { ...sheet, alternatives: [] } }))).toEqual({
+    // The mark aside, so that the count alone is enough.
+    const { mark } = shownPriceSheet(requestItems(ownersView(items), mali.id));
+
+    expect(step(ownersView(items, { priceSheet: { ...sheet, alternatives: [], mark } }))).toEqual({
       kind: "unread",
     });
+  });
+
+  it.each<[string, Partial<WholeItem>]>([
+    ["selling price", { sellingPricePerUnit: 150 }],
+    ["name", { productName: "Something else" }],
+    ["quantity", { quantity: 20 }],
+    ["unit", { unit: "box of 50" }],
+  ])("is no price sheet with another %s than the page shows", (_fact, over) => {
+    const two = [chosen, { ...chosen, id: "two" }];
+    const other = ownersView([chosen, { ...two[1], ...over }]);
+
+    if (other.screen !== "comparison") throw new Error("not the Owner's");
+
+    expect(step(ownersView(two, { priceSheet: other.priceSheet }))).toEqual({ kind: "unread" });
+    // The other way round, as when the change came between the two reads.
+    expect(step({ ...other, priceSheet: (ownersView(two) as typeof other).priceSheet })).toEqual({
+      kind: "unread",
+    });
+    expect(step(other).kind).toBe("price_sheet");
+  });
+
+  it("is no price sheet with the same lines in another order", () => {
+    const two = [chosen, { ...chosen, id: "two", sellingPricePerUnit: 150 }];
+    const turned = ownersView([{ ...two[0], sellingPricePerUnit: 150 }, { ...two[1], sellingPricePerUnit: 120 }]);
+
+    if (turned.screen !== "comparison") throw new Error("not the Owner's");
+
+    expect(step(ownersView(two, { priceSheet: turned.priceSheet }))).toEqual({ kind: "unread" });
   });
 
   it("is no price sheet that offers another product than the one shown as chosen", () => {

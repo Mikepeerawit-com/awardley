@@ -76,6 +76,7 @@ vi.mock("@/components/admin/billing-trial-form", () => stand("BillingTrialForm")
 vi.mock("@/components/tenders/new-tender-form", () => stand("NewTenderForm"));
 vi.mock("@/components/ui/section", () => stand("Section"));
 vi.mock("@/components/ui/screen-header", () => stand("ScreenHeader"));
+vi.mock("@/components/frame/page-org", () => stand("PageOrg"));
 vi.mock("@/components/panel/panel-route", () => stand("PanelRoute"));
 vi.mock("@/components/quotes/add-quote", () => stand("AddQuote"));
 vi.mock("@/components/quotes/correct-quote", () => stand("CorrectQuote"));

@@ -291,6 +291,7 @@
     },
     "form": {
       "create": "Save client request",
+      "elsewhere": "This client request was started for {company}. Change back to {company} to save it. What you have filled in stays here.",
       "save": "Save",
       "saving": "Saving…",
       "cancel": "Cancel"
@@ -751,7 +752,9 @@
     "error": {
       "forbidden": "You are not signed in.",
       "not_owner": "Only the owner of this client request can choose a price.",
+      "handed_over": "This client request has just been handed to somebody else, so nothing was changed.",
       "not_found": "That price is no longer on this item.",
+      "changed": "The choice for this item was changed in the meantime. Nothing was taken back, and the page shows what is chosen now.",
       "failed": "Could not save the choice. Try again."
     }
   },
@@ -773,6 +776,7 @@
     "download": "Download",
     "starting": "Your download is starting.",
     "cannotDownload": "This price sheet cannot be downloaded — go back and refresh the page.",
+    "changed": "Something in this client request has changed, so no price sheet was made. Go back, refresh the page and look at the request again.",
     "file": {
       "sheet": "Price sheet",
       "client": "Client",

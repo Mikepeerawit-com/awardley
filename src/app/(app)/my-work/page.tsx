@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
 import { MyWorkList } from "@/components/tenders/my-work-list";
+import { PageOrg } from "@/components/frame/page-org";
 import { Screen } from "@/components/screen";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
@@ -42,8 +43,10 @@ export default async function MyWorkPage() {
   const items = await listMyWork(today, user.orgId, store);
 
   return (
-    <Screen flush top={{ kind: "title", title: t("title"), mark: true }}>
-      <MyWorkList items={items} today={today} />
-    </Screen>
+    <PageOrg orgId={user.orgId}>
+      <Screen flush top={{ kind: "title", title: t("title"), mark: true }}>
+        <MyWorkList items={items} today={today} />
+      </Screen>
+    </PageOrg>
   );
 }

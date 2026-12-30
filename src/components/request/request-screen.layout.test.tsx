@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { RequestScreen } from "@/components/request/request-screen";
 import { desk, drawWideLetters, expectNoSidewaysScroll, phone } from "@/test/layout";
-import { anan, anItem, aPrice, colleaguesView, gaveUp, mali, ownersView } from "@/test/requests";
+import { anan, anItem, aPrice, colleaguesView, gaveUp, mali, ownersView, ploy } from "@/test/requests";
 import { locales, Screen, screens } from "@/test/screens";
 
 /**
@@ -48,6 +48,86 @@ describe.each(locales)("a client request, in %s", (locale, messages) => {
     expect(points.length).toBeGreaterThan(5);
     expect(new Set(amounts.map((amount) => amount.textContent!.length)).size).toBeGreaterThan(1);
     expect(Math.max(...points) - Math.min(...points)).toBeLessThan(1);
+  });
+
+  // Four decimals are stored: a page with one such price gives every price the room for it.
+  it.each(widths)("shows prices of up to four decimals in one line and whole at $width px", async ({ width, height }) => {
+    await page.viewport(width, height);
+    const priced = (id: string, unitPrice: number, currency = "THB") =>
+      aPrice({
+        id,
+        supplierName: `Laem Chabang Medical ${id}`,
+        unitPrice,
+        currency,
+        unitPriceReporting: unitPrice * 5.012345,
+      });
+    const quotes = [
+      priced("a", 0.004),
+      priced("b", 0.0041, "CNY"),
+      priced("c", 12345678.5, "CNY"),
+      priced("d", 1200, "JPY"),
+    ];
+    const { container } = render(
+      <Screen locale={locale} messages={messages} at="requests">
+        <RequestScreen
+          view={ownersView([
+            anItem({
+              id: "one",
+              quantity: 1000,
+              quotes,
+              assignees: [anan, ploy],
+              selectedQuoteId: "b",
+              landedCostPerUnit: 0.0205,
+              sellingPricePerUnit: 0.0305,
+            }),
+            anItem({
+              id: "two",
+              quotes: [priced("e", 640)],
+              assignees: [anan, ploy],
+              selectedQuoteId: "e",
+            }),
+          ])}
+          readerId={mali.id}
+          asked={{ item: "one", people: null }}
+          today="2026-08-12"
+        />
+      </Screen>,
+    );
+    const amounts = [...container.querySelectorAll<HTMLElement>(".c-price .money")].filter(
+      (amount) => amount.getClientRects().length > 0,
+    );
+
+    expect(amounts.map((amount) => amount.textContent)).toEqual(
+      expect.arrayContaining(["0.004", "0.0041", "12,345,678.50", "1,200", "640.00"]),
+    );
+    // In digits of one width, as above.
+    for (const amount of amounts) amount.textContent = amount.textContent!.replace(/\d/g, "0");
+
+    const points = amounts.flatMap(pointOf);
+
+    expect(points.length).toBeGreaterThan(4);
+    expect(Math.max(...points) - Math.min(...points)).toBeLessThan(1);
+
+    for (const wide of [false, true]) {
+      // On a computer the columns are measured in the digits themselves, whatever their width.
+      if (wide) drawWideLetters(container, { of: `h3 button, .c-supplier, .c-means${width < 1024 ? ", .c-price > span" : ""}` });
+
+      for (const row of container.querySelectorAll(".item-row, .price-row")) {
+        const [price, amount, name] = [".c-price", ".c-price .money", ".c-name, .c-supplier"].map(
+          (cell) => row.querySelector(cell)!.getBoundingClientRect(),
+        );
+
+        // On one line, on the screen, and beside the name instead of over it.
+        expect(price.height).toBeLessThanOrEqual(24);
+        expect(amount.right).toBeLessThanOrEqual(width);
+        expect(row.querySelector(".c-price")!.scrollWidth).toBeLessThanOrEqual(
+          row.querySelector(".c-price")!.clientWidth,
+        );
+        expect(name.width).toBeGreaterThan(80);
+        expect(name.right).toBeLessThanOrEqual(price.left + 0.5);
+      }
+      expectNoSidewaysScroll();
+    }
   });
 
   // A price for a box is not a price for a piece, on a phone as little as on a computer.

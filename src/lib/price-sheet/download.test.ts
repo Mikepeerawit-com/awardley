@@ -5,6 +5,7 @@ import { signIn } from "@/lib/auth/session";
 import { setLandedCost, setSellingPrice, selectQuote } from "@/lib/comparison/sheet";
 import { respondingRates } from "@/lib/fx/rate-stub";
 import { readPriceSheetItems } from "@/lib/price-sheet/items";
+import { cannotDownloadPriceSheet } from "@/lib/price-sheet/words";
 import {
   createQuote,
   recordNoSupplierFound,
@@ -425,6 +426,46 @@ describe("the answer", () => {
     expect(await everythingIn(await download("owner", { vat: "?vat=0" }))).toContain(
       "<v>210953.12</v></c><c r=\"K10\" s=\"8\"><v>0.00</v>",
     );
+  });
+
+  it("is of what the page showed, or is no file and says that something changed", async () => {
+    const [gauze] = itemIds;
+    const mark = async () => {
+      const view = await loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner);
+
+      if (view.screen !== "comparison" || typeof view.priceSheet !== "object" || !view.priceSheet) {
+        throw new Error("the Owner has no price sheet");
+      }
+
+      return view.priceSheet.mark;
+    };
+    const sell = async (sellingPricePerUnit: number) =>
+      must(await setSellingPrice({ tenderItemId: gauze, sellingPricePerUnit }, stores.owner));
+    const shown = await mark();
+    const asked = `?shown=${shown}&vat=7`;
+
+    expect((await download("owner", { vat: asked })).status).toBe(200);
+
+    try {
+      await sell(price.selling + 1);
+
+      for (const locale of ["en", "zh-Hans"] as const) {
+        const refused = await download("owner", { vat: asked, locale });
+
+        expect(refused.status).toBe(409);
+        expect(refused.headers.get("content-disposition")).toBeNull();
+        expect(await refused.text()).toBe(cannotDownloadPriceSheet(locale, "changed"));
+      }
+      // As the page would ask once it is loaded again, and as one from before asks.
+      expect((await download("owner", { vat: `?shown=${await mark()}&vat=7` })).status).toBe(200);
+      expect((await download("owner")).status).toBe(200);
+      // Nobody else is told that anything changed.
+      expect((await download("mate", { vat: asked })).status).toBe(404);
+    } finally {
+      await sell(price.selling);
+    }
+
+    expect(await mark()).toBe(shown);
   });
 
   it("is a sheet with empty prices and zero totals while nothing has a price", async () => {

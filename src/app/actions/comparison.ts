@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 
 import {
+  selectionActs,
   selectQuote,
   setLandedCost,
   setSellingPrice,
@@ -30,22 +31,26 @@ export async function selectQuoteAction(
   _previous: SelectionState,
   formData: FormData,
 ): Promise<SelectionState> {
+  const asked = text(formData, "act");
   const result = await selectQuote(
     {
       tenderItemId: text(formData, "tenderItemId"),
       quoteId: text(formData, "quoteId"),
+      // Neither, from a page that was open before the buttons said which.
+      act: selectionActs.find((act) => act === asked),
     },
     await cookies(),
   );
 
-  if (!result.ok) return { error: result.reason };
+  // The choice moved under this page, which is drawn again to show the one that stands.
+  if (!result.ok && result.reason !== "changed") return { error: result.reason };
 
   // The whole `/tenders/[id]` subtree, and the list with it: a Selected Quote moves the
   // Tender's derived Progress, which the worklist on the list screen is drawn from.
   revalidatePath(`/tenders/${text(formData, "tenderId")}`, "layout");
   revalidatePath("/tenders");
 
-  return {};
+  return result.ok ? {} : { error: result.reason };
 }
 
 function text(formData: FormData, name: string): string {

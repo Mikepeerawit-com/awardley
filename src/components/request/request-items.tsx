@@ -5,7 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { ItemPricing } from "@/components/comparison/item-pricing";
 import { PanelLink } from "@/components/panel/panel-link";
-import { Amount, decimalsOf, useMoney } from "@/components/request/amount";
+import { Amount, placesFor, useMoney } from "@/components/request/amount";
 import type { ClientPicture } from "@/components/request/client-pictures";
 import { ItemMenu, PeopleKey } from "@/components/request/item-menu";
 import { ItemPrices } from "@/components/request/item-prices";
@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { ChangeFigure } from "@/components/ui/change-figure";
 import { todayIn } from "@/lib/calendar-date";
 import { sheetTotals } from "@/lib/comparison/pricing";
-import type { SheetItem } from "@/lib/comparison/sheet";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { Member } from "@/lib/org/members";
 import { itemOutcomes } from "@/lib/tenders/outcome";
@@ -138,7 +137,7 @@ export function RequestItems({
       </Link>
       {isOwner && moneyLayer ? (
         <Totals
-          items={items.flatMap(({ sheet }) => sheet ?? [])}
+          items={items}
           reportingCurrency={reportingCurrency}
         />
       ) : null}
@@ -371,12 +370,17 @@ function Totals({
   items,
   reportingCurrency,
 }: {
-  items: SheetItem[];
+  items: RequestItem[];
   reportingCurrency: string;
 }) {
   const t = useTranslations("comparison");
   const money = useMoney();
-  const totals = sheetTotals(items);
+  const totals = sheetTotals(
+    items.flatMap(({ sheet, outcome }) => (sheet === null ? [] : { ...sheet, outcome })),
+  );
+
+  // Every Item not offered or cancelled: there is nothing to add up.
+  if (totals.itemCount === 0) return null;
 
   return (
     <div className="border-hairline-soft border-t px-4 pt-3 lg:pr-11 lg:pl-12">
@@ -386,7 +390,9 @@ function Totals({
       <dl className="mt-2 flex flex-col gap-x-8 gap-y-2 text-sm lg:flex-row lg:flex-wrap">
         <Total label={t("totals.bidTotal")}>{money(totals.bidTotal, reportingCurrency, 0)}</Total>
         <Total label={t("totals.landedCost")}>
-          {money(totals.landedCostTotal, reportingCurrency, 0)}
+          {totals.landedCostProvisional
+            ? t("provisional")
+            : money(totals.landedCostTotal, reportingCurrency, 0)}
         </Total>
         <Total label={t("totals.margin")}>
           {totals.marginProvisional ? (
@@ -424,20 +430,18 @@ function Total({ label, children }: { label: string; children: ReactNode }) {
  */
 function columns(
   items: RequestItem[],
-  number: (value: number, options?: { minimumFractionDigits: number; maximumFractionDigits: number }) => string,
+  number: (value: number) => string,
 ): CSSProperties {
   const longest = (words: string[]) => Math.max(0, ...words.map((word) => word.length));
-  const amounts = items.flatMap(({ prices }) =>
-    prices.map(({ unitPrice, currency }) => {
-      const digits = decimalsOf(currency);
-
-      return number(unitPrice, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-    }),
-  );
+  const prices = items.flatMap((item) => item.prices);
+  const places = placesFor(prices);
+  const whole = longest(prices.map(({ unitPrice }) => number(Math.trunc(unitPrice))));
 
   return {
     "--q": `max(24px, ${longest(items.map((item) => number(item.quantity)))}ch)`,
-    "--amount": `${longest(amounts)}ch`,
+    // The point is counted as one of the digits, which are wider.
+    "--amount": `${whole + 1 + places}ch`,
+    "--places": places,
     "--no": String(items.length).length,
   } as CSSProperties;
 }

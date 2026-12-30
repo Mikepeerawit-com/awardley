@@ -51,6 +51,7 @@ const ordinarySummary: PriceSheetSummary = {
   priced: 15,
   total: 18,
   leftOut: 2,
+  mark: "a-mark",
   alternatives: [
     { productName: "Surgical gown, sterile, size L", offeredInstead: "MediShield sterile gown L" },
   ],
@@ -60,6 +61,7 @@ const longAlternativesSummary: PriceSheetSummary = {
   priced: 16,
   total: 18,
   leftOut: 1,
+  mark: "a-mark",
   alternatives: Array.from({ length: 15 }, (_unused, index) => ({
     productName: `Examination glove lot ${index + 1}`,
     offeredInstead: `CarePlus alternative glove ${index + 1}`,
@@ -70,6 +72,7 @@ const unbrokenNamesSummary: PriceSheetSummary = {
   priced: 3,
   total: 4,
   leftOut: 1,
+  mark: "a-mark",
   alternatives: [
     {
       productName:
@@ -237,9 +240,9 @@ describe.each(locales)(`price-sheet step at ${phone.width}×${phone.height} in %
 
   const emptyStates: [string, PriceSheetSummary | "unreadable"][] = [
     ["unreadable", "unreadable"],
-    ["no priced items", { priced: 0, total: 18, leftOut: 0, alternatives: [] }],
-    ["every item no bid or cancelled", { priced: 0, total: 0, leftOut: 4, alternatives: [] }],
-    ["one item", { priced: 1, total: 1, leftOut: 0, alternatives: [] }],
+    ["no priced items", { priced: 0, total: 18, leftOut: 0, alternatives: [], mark: "a-mark" }],
+    ["every item no bid or cancelled", { priced: 0, total: 0, leftOut: 4, alternatives: [], mark: "a-mark" }],
+    ["one item", { priced: 1, total: 1, leftOut: 0, alternatives: [], mark: "a-mark" }],
   ];
 
   it.each(emptyStates)("holds in the %s state", (stateName, summary) => {

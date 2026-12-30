@@ -83,7 +83,21 @@ export type ComparisonSheet = {
  * Every reason selecting a Quote can be refused. Deliberately short: this is a decision,
  * not a workflow, and there is no confirm step for a refusal to interrupt.
  */
-export const selectionProblems = ["forbidden", "not_owner", "not_found", "failed"] as const;
+export const selectionProblems = [
+  "forbidden",
+  "not_owner",
+  "not_found",
+  /** Asked to take back a choice that is no longer the one. Nothing was changed. */
+  "changed",
+  /** Handed to somebody else while it was on its way. Nothing was changed. */
+  "handed_over",
+  "failed",
+] as const;
+
+/** What a button on the sheet asks for. The two never stand for each other. */
+export const selectionActs = ["choose", "take_back"] as const;
+
+export type SelectionAct = (typeof selectionActs)[number];
 
 export type SelectionProblem = (typeof selectionProblems)[number];
 
@@ -183,23 +197,31 @@ export async function getComparisonSheet(
 }
 
 /**
- * Select the winning Quote for one Tender Item — or, on the Quote already Selected, take
- * the selection back off it.
+ * Select the winning Quote for one Tender Item, or take that selection back.
  *
  * One click, no confirmation. Deciding is not a workflow: the person doing it is looking
  * at eight ranked prices and has already decided, and a dialog asking whether they meant
- * it is a step that only ever gets clicked through. Pressing the Selected row again is
- * the undo, which is why this toggles rather than only ever setting.
+ * it is a step that only ever gets clicked through. Taking the choice back is the undo.
+ *
+ * **What was pressed is what is asked for**, and not worked out from what stands when it
+ * arrives, which another device may have moved. `choose` of the Selected Quote leaves it
+ * Selected. `take_back` takes back this Quote and no other. A page from before the two were told
+ * apart says neither, and there the Selected Quote pressed again is the undo, as it was.
  *
  * **Only the Tender's Owner may.** ADR-0020 makes comparing the Owner's act and draws
- * the button for nobody else. It is refused here too, and by the database (ADR-0044). Being an Assignee, or an Org Admin, does not come into it.
+ * the button for nobody else. It is refused here too, and by the database (ADR-0044), which
+ * asks who the Owner is in the write itself. So every write here is the caller's own session's.
+ * Being an Assignee, or an Org Admin, does not come into it.
+ *
+ * What is Selected is read just before the write and is not a condition in it: no session may
+ * ask about that column, not even the Owner's.
  *
  * Selecting also **pre-fills the Landed Cost**, and the database does that in the same
  * statement, by `prefillLandedCost`'s rule (ADR-0014). Only the selection is sent. The
  * database refuses a Quote that is Ruled Out (ADR-0032).
  */
 export async function selectQuote(
-  { tenderItemId, quoteId }: { tenderItemId: string; quoteId: string },
+  { tenderItemId, quoteId, act }: { tenderItemId: string; quoteId: string; act?: SelectionAct },
   store: SessionCookieStore,
 ): Promise<SelectionResult> {
   const caller = await currentUser(store);
@@ -211,17 +233,19 @@ export async function selectQuote(
 
   if ("reason" in item) return { ok: false, reason: item.reason };
 
-  const { data: decision, error: unread } = await standingDecision({
-    tenderItemId,
-    tenderId: item.tender_id,
-    orgId: item.org_id,
-  });
+  const place = { tenderItemId, tenderId: item.tender_id, orgId: item.org_id };
 
-  // Pressing the Selected Quote takes the selection off, so what is Selected has to be known.
-  if (unread !== null) return { ok: false, reason: "failed" };
-  if (decision === null) return { ok: false, reason: "not_found" };
+  let selection: string | null = quoteId;
 
-  const selection = decision.selected_quote_id === quoteId ? null : quoteId;
+  if (act !== "choose") {
+    const { data: decision, error: unread } = await standingDecision(place);
+
+    // The selection comes off only the Selected Quote, so what is Selected has to be known.
+    if (unread !== null) return { ok: false, reason: "failed" };
+    if (decision === null) return { ok: false, reason: "not_found" };
+    if (decision.selected_quote_id === quoteId) selection = null;
+    else if (act === "take_back") return { ok: false, reason: "changed" };
+  }
 
   // Not there to read is not there to select. A Quote on another Item is readable, and is
   // refused below by the composite foreign key.
@@ -235,6 +259,12 @@ export async function selectQuote(
     .eq("id", tenderItemId)
     .select("id")
     .maybeSingle();
+
+  // The Owner a moment ago, and no longer when it was written. A page from before that had words
+  // of its own is told what it can say.
+  if (error?.code === "42501") {
+    return { ok: false, reason: act === undefined ? "not_owner" : "handed_over" };
+  }
 
   // A Quote belonging to a *different* Item fails the composite foreign key rather than
   // being written, which is the schema doing what a check here would have had to. From

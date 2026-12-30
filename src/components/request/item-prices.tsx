@@ -2,7 +2,8 @@ import { Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { PanelLink } from "@/components/panel/panel-link";
-import { Amount, useMoney } from "@/components/request/amount";
+import { Amount, useMoney, usePrice } from "@/components/request/amount";
+import { ChoiceMoved } from "@/components/request/choice-moved";
 import type { ClientPicture } from "@/components/request/client-pictures";
 import { ChooseKey, FoundOneKey, ReopenKey } from "@/components/request/keys";
 import { addKey } from "@/components/request/looks";
@@ -74,23 +75,25 @@ export function ItemPrices({
           <BannerWords banner={banner} unit={item.unit} today={today} />
         </p>
       ))}
-      {prices.length > 0 ? (
-        <ul>
-          {prices.map((quote) => (
-            <Price
-              key={quote.id}
-              tenderId={tenderId}
-              item={item}
-              quote={quote}
-              isOwner={isOwner}
-              finder={names.get(quote.sourcedByUserId) ?? quote.sourcedByName}
-              photos={photos.get(quote.id) ?? []}
-              reportingCurrency={reportingCurrency}
-              today={today}
-            />
-          ))}
-        </ul>
-      ) : null}
+      <ChoiceMoved>
+        {prices.length > 0 ? (
+          <ul>
+            {prices.map((quote) => (
+              <Price
+                key={quote.id}
+                tenderId={tenderId}
+                item={item}
+                quote={quote}
+                isOwner={isOwner}
+                finder={names.get(quote.sourcedByUserId) ?? quote.sourcedByName}
+                photos={photos.get(quote.id) ?? []}
+                reportingCurrency={reportingCurrency}
+                today={today}
+              />
+            ))}
+          </ul>
+        ) : null}
+      </ChoiceMoved>
       {noSupplier.map((refusal) => (
         <Refusal
           key={refusal.userId}
@@ -150,6 +153,7 @@ function Price({
   const chosenWord = useTranslations("comparison")("selected");
   const format = useFormatter();
   const money = useMoney();
+  const price = usePrice();
   const say = useDay(today);
   const isOut = quote.ruledOut !== null;
   const isChosen = item.chosen?.id === quote.id;
@@ -158,7 +162,7 @@ function Price({
   // Two prices from one supplier are told apart by the price, in the name of every key too.
   const called =
     item.prices.filter(({ supplierName }) => supplierName === quote.supplierName).length > 1
-      ? `${quote.supplierName} (${money(quote.unitPrice, quote.currency)})`
+      ? `${quote.supplierName} (${price(quote.unitPrice, quote.currency)})`
       : quote.supplierName;
   const isConverted = quote.currency !== reportingCurrency;
   const rate = isConverted
@@ -171,7 +175,7 @@ function Price({
   const means = [
     unit === null ? null : words("perUnit", { unit }),
     isOwner && isConverted
-      ? t("about", { amount: money(quote.unitPriceReporting, reportingCurrency) })
+      ? t("about", { amount: price(quote.unitPriceReporting, reportingCurrency) })
       : null,
     isOwner && isConverted && quote.fxRateIsStale ? words("staleRate") : null,
     lineTotal === undefined
@@ -324,7 +328,7 @@ function BannerWords({
 }) {
   const t = useTranslations("comparison.banner");
   const format = useFormatter();
-  const money = useMoney();
+  const price = usePrice();
   const say = useDay(today);
 
   switch (banner.kind) {
@@ -348,7 +352,7 @@ function BannerWords({
         prices: banner.quotes
           .map((quote) =>
             t("duplicateSupplier.price", {
-              amount: money(quote.unitPrice, quote.currency),
+              amount: price(quote.unitPrice, quote.currency),
               name: quote.sourcedByName,
             }),
           )

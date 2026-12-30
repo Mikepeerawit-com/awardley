@@ -183,7 +183,7 @@ beforeAll(async () => {
       owner,
     ),
   ));
-  itemIds = (await getTender(tenderId, owner))!.items.map((item) => item.id);
+  itemIds = (await getTender(tenderId, orgId, owner))!.items.map((item) => item.id);
 
   const [gauze, sutures, drapes, swabs, splints] = itemIds;
 
@@ -359,7 +359,7 @@ describe("what is in the file", () => {
   });
 
   it("is what the step on the screen said it would be", async () => {
-    const screen = await loadTenderScreen(tenderId, people.owner.id, stores.owner);
+    const screen = await loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner);
 
     expect(screen).toMatchObject({
       screen: "comparison",
@@ -408,7 +408,7 @@ describe("what is in the file", () => {
 describe("the answer", () => {
   it("is a file to keep, named after the Tender and never cached", async () => {
     const response = await download("owner");
-    const reference = (await getTender(tenderId, stores.owner))!.reference;
+    const reference = (await getTender(tenderId, orgId, stores.owner))!.reference;
 
     expect(Object.fromEntries(response.headers)).toMatchObject({
       "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -431,7 +431,7 @@ describe("the answer", () => {
     const { tenderId: unpriced } = must(
       await createTender({ ...tenderFields(), items: [asked("Bandage")] }, stores.owner),
     );
-    const [{ id: bandage }] = (await getTender(unpriced, stores.owner))!.items;
+    const [{ id: bandage }] = (await getTender(unpriced, orgId, stores.owner))!.items;
 
     must(await addAssignee({ tenderItemId: bandage, userId: people.owner.id }, stores.owner));
     must(
@@ -454,7 +454,7 @@ describe("the answer", () => {
     // twice because `everythingIn` holds every part as stored and as read.
     expect(text).toMatch(/<c r="H7"[^>]*><v>\d+<\/v><\/c><\/row>/);
     expect(text.match(/<c r="[JKL]8" s="8"><v>0\.00<\/v>/g)).toHaveLength(3 * 2);
-    expect(await loadTenderScreen(unpriced, people.owner.id, stores.owner)).toMatchObject({
+    expect(await loadTenderScreen(unpriced, { id: people.owner.id, orgId }, stores.owner)).toMatchObject({
       priceSheet: {
         priced: 0,
         total: 1,
@@ -467,7 +467,7 @@ describe("the answer", () => {
     const { tenderId: over } = must(
       await createTender({ ...tenderFields(), items: [asked("Bandage")] }, stores.owner),
     );
-    const [{ id }] = (await getTender(over, stores.owner))!.items;
+    const [{ id }] = (await getTender(over, orgId, stores.owner))!.items;
 
     must(
       await setItemOutcome(
@@ -506,7 +506,7 @@ describe("when a read fails", () => {
     }
   }
 
-  const screenNow = () => loadTenderScreen(tenderId, people.owner.id, stores.owner);
+  const screenNow = () => loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner);
 
   it("never hides the Alternative when the Quotes did not come back", async () => {
     const [screen, items] = await failing(/\/rest\/v1\/quotes\?/, () =>
@@ -603,7 +603,7 @@ describe("who gets it", () => {
 
   it("is not told to anybody else on the screen either", async () => {
     for (const who of ["mate", "admin"] as const) {
-      expect(await loadTenderScreen(tenderId, people[who].id, stores[who])).not.toHaveProperty(
+      expect(await loadTenderScreen(tenderId, { id: people[who].id, orgId }, stores[who])).not.toHaveProperty(
         "priceSheet",
       );
     }
@@ -615,7 +615,7 @@ describe("who gets it", () => {
       const calls = vi.spyOn(globalThis, "fetch");
 
       try {
-        await loadTenderScreen(tenderId, people[who].id, stores[who]);
+        await loadTenderScreen(tenderId, { id: people[who].id, orgId }, stores[who]);
 
         return calls.mock.calls.filter(([input]) =>
           ownRead.test(decodeURIComponent(input instanceof Request ? input.url : String(input))),
@@ -644,7 +644,7 @@ describe("who gets it", () => {
 
     try {
       await refused(await download("owner"));
-      expect(await loadTenderScreen(tenderId, people.owner.id, stores.owner)).toMatchObject({
+      expect(await loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner)).toMatchObject({
         screen: "comparison",
         priceSheet: null,
       });

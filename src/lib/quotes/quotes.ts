@@ -4,7 +4,8 @@ import { currentUser } from "@/lib/auth/session";
 import { isCalendarDate } from "@/lib/calendar-date";
 import { isConvertibleCurrency } from "@/lib/fx/currencies";
 import { freezeRate, type FrozenRate, type FxBoundary } from "@/lib/fx/rates";
-import { getOrgSettings } from "@/lib/org/org";
+import { inOrg } from "@/lib/org/in-org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
@@ -222,7 +223,7 @@ export async function createQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await assigneeStanding(input.tenderItemId, caller.id, supabase);
+  const standing = await assigneeStanding(input.tenderItemId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -230,12 +231,12 @@ export async function createQuote(
 
   if (problem) return { ok: false, reason: problem };
 
-  const { fxBufferPct } = await getOrgSettings(store);
+  const { fxBufferPct } = await orgSettingsOf(standing.orgId);
   const rate = await freezeRate(
     {
       currency: input.currency,
       // The Tender's stamped currency, read a line above with the Assignee check rather
-      // than taken from `getOrgSettings`: the org setting is only what the *next* Tender
+      // than taken from the settings: the org setting is only what the *next* Tender
       // will open in, and an org that changed it must not re-denominate one already under
       // way. Nothing here writes the column either — a BEFORE INSERT trigger stamps it,
       // for the reason `assign_tender_reference` is a trigger.
@@ -348,7 +349,7 @@ export async function updateQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await correctableQuote(input.quoteId, caller.id, supabase);
+  const standing = await correctableQuote(input.quoteId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -374,7 +375,7 @@ export async function updateQuote(
         currency: standing.quote.currency,
         reporting: standing.quote.reportingCurrency,
         on: input.quotedAt,
-        bufferPct: (await getOrgSettings(store)).fxBufferPct,
+        bufferPct: (await orgSettingsOf(standing.quote.orgId)).fxBufferPct,
       },
       supabase,
       boundary,
@@ -488,7 +489,7 @@ export async function deleteQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await correctableQuote(quoteId, caller.id, supabase);
+  const standing = await correctableQuote(quoteId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -653,7 +654,7 @@ export async function recordNoSupplierFound(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const standing = await assigneeStanding(tenderItemId, caller.id, supabase);
+  const standing = await assigneeStanding(tenderItemId, caller, supabase);
 
   if ("reason" in standing) return { ok: false, reason: standing.reason };
 
@@ -1057,7 +1058,7 @@ export async function answersBy(
  */
 async function assigneeStanding(
   tenderItemId: string,
-  callerId: string,
+  caller: { id: string; orgId: string },
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<{ reason: QuoteProblem } | { orgId: string; reportingCurrency: string }> {
   if (!tenderItemId) return { reason: "not_found" };
@@ -1068,13 +1069,13 @@ async function assigneeStanding(
       "id, org_id, assignees:tender_item_assignees(user_id), " +
         "tender:tenders(reporting_currency)",
     )
-    .eq("id", tenderItemId)
+    .match(inOrg(caller.orgId, tenderItemId))
     .maybeSingle()
     .overrideTypes<ItemStandingDbRow, { merge: false }>();
 
   if (!data) return { reason: "not_found" };
 
-  if (!data.assignees.some((row) => row.user_id === callerId)) {
+  if (!data.assignees.some((row) => row.user_id === caller.id)) {
     return { reason: "not_assignee" };
   }
 
@@ -1110,7 +1111,7 @@ async function assigneeStanding(
  */
 async function correctableQuote(
   quoteId: string,
-  callerId: string,
+  caller: { id: string; orgId: string },
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<{ reason: QuoteProblem } | { quote: StandingQuote }> {
   if (!quoteId) return { reason: "not_found" };
@@ -1126,7 +1127,7 @@ async function correctableQuote(
         "item:tender_items!quotes_tender_item_id_fkey(" +
         "tender_id, org_id, tender:tenders(owner_user_id, reporting_currency))",
     )
-    .eq("id", quoteId)
+    .match(inOrg(caller.orgId, quoteId))
     .maybeSingle()
     .overrideTypes<CorrectableQuoteDbRow, { merge: false }>();
 
@@ -1134,7 +1135,7 @@ async function correctableQuote(
 
   const permitted = mayCorrectQuote({
     sourcedByUserId: data.created_by_user_id,
-    callerId,
+    callerId: caller.id,
     ownerUserId: data.item?.tender?.owner_user_id ?? null,
   });
 
@@ -1188,7 +1189,7 @@ async function judgeableQuote(
       "tender_item_id, item:tender_items!quotes_tender_item_id_fkey(" +
         "tender_id, org_id, tender:tenders!tender_items_tender_id_fkey(owner_user_id))",
     )
-    .eq("id", quoteId)
+    .match(inOrg(caller.orgId, quoteId))
     .maybeSingle()
     .overrideTypes<JudgeableQuoteDbRow, { merge: false }>();
 

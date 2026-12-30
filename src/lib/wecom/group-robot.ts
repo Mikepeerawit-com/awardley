@@ -1,6 +1,7 @@
 import "server-only";
 
-import { currentUser } from "@/lib/auth/session";
+import { currentUser, type SessionUser } from "@/lib/auth/session";
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
@@ -27,6 +28,7 @@ export type GroupRobotStatus = { configured: boolean; updatedAt: string | null }
 
 export const groupRobotRefusals = [
   "not_admin",
+  "other_org",
   "not_a_wecom_webhook",
   "save_failed",
 ] as const;
@@ -103,11 +105,12 @@ export function normaliseWebhook(pasted: string): string | null {
  * afterwards still reports success.
  */
 export async function setGroupRobot(
-  { webhook }: { webhook: string | null },
+  { webhook, shownOrgId }: { webhook: string | null; shownOrgId?: string },
   store: SessionCookieStore,
 ): Promise<SetGroupRobotResult> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) {
     return { ok: false, reason: "not_admin" };
   }
@@ -158,10 +161,8 @@ export async function setGroupRobot(
  * looking at the wrong account off to set one up that already exists.
  */
 export async function groupRobotStatus(
-  store: SessionCookieStore,
+  caller: Pick<SessionUser, "orgId" | "isOrgAdmin"> | null,
 ): Promise<GroupRobotStatus | null> {
-  const caller = await currentUser(store);
-
   if (!caller?.isOrgAdmin) return null;
 
   const { data } = await createServiceClient()

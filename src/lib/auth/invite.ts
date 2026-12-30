@@ -1,6 +1,7 @@
 import "server-only";
 
 import { membershipCapReached } from "@/lib/org/members";
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
@@ -8,6 +9,7 @@ import { currentUser } from "./session";
 
 export const inviteRefusals = [
   "not_admin",
+  "other_org",
   "plan_limit",
   "rate_limit",
   "already_invited",
@@ -37,7 +39,7 @@ export const inviteStatuses = [...inviteRefusals, "sent", "incomplete"] as const
 
 export type InviteStatus = (typeof inviteStatuses)[number];
 
-export const wecomUserIdRefusals = ["not_admin", "not_found", "taken"] as const;
+export const wecomUserIdRefusals = ["not_admin", "other_org", "not_found", "taken"] as const;
 
 export type WecomUserIdRefusal = (typeof wecomUserIdRefusals)[number];
 
@@ -57,12 +59,13 @@ export type WecomUserIdStatus = (typeof wecomUserIdStatuses)[number];
  * a server action is a public HTTP endpoint. Anyone signed in can POST to it.
  */
 export async function invite(
-  { email, name }: { email: string; name: string },
+  { email, name, shownOrgId }: { email: string; name: string; shownOrgId?: string },
   store: SessionCookieStore,
   instant: Date,
 ): Promise<InviteResult> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) {
     return { ok: false, reason: "not_admin" };
   }
@@ -81,7 +84,7 @@ export async function invite(
   // would mean looking the address up in Auth before every invite — a third call, on a
   // path that is at its cap and is refused either way — and the readmission path in
   // `members.ts` can afford the finer answer only because the row it reads is its own.
-  if (await membershipCapReached(caller.orgId, store)) {
+  if (await membershipCapReached(caller.orgId)) {
     return { ok: false, reason: "plan_limit" };
   }
 
@@ -195,11 +198,16 @@ async function takeInviteSlot(
  * else's account, and because a typo drops that one person from every reminder silently.
  */
 export async function setWecomUserid(
-  { userId, wecomUserid }: { userId: string; wecomUserid: string | null },
+  {
+    userId,
+    wecomUserid,
+    shownOrgId,
+  }: { userId: string; wecomUserid: string | null; shownOrgId?: string },
   store: SessionCookieStore,
 ): Promise<{ ok: true } | { ok: false; reason: WecomUserIdRefusal }> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) {
     return { ok: false, reason: "not_admin" };
   }

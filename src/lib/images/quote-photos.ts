@@ -6,7 +6,8 @@ import type {
   PendingImage,
   StoredImageUpload,
 } from "@/lib/images/images";
-import { getOrgSettings } from "@/lib/org/org";
+import { inOrg } from "@/lib/org/in-org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { capReached } from "@/lib/plan/plan";
 import {
   confirmUploaded,
@@ -92,12 +93,12 @@ export async function signQuotePhotoUploads(
   const { data: quote } = await supabase
     .from("quotes")
     .select("id, tender_item_id")
-    .eq("id", quoteId)
+    .match(inOrg(caller.orgId, quoteId))
     .maybeSingle();
 
   if (!quote) return { ok: false, reason: "not_found" };
 
-  const { plan } = await getOrgSettings(store);
+  const { plan } = await orgSettingsOf(caller.orgId);
 
   // A null cap is no cap, and the cheapest question is the one not asked: counting an
   // Item's photos to hand the answer to a `capReached` that would say no whatever it is

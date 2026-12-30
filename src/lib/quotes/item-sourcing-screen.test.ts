@@ -163,7 +163,7 @@ async function aTenderWithTwoItems(store: SessionCookieStore): Promise<void> {
 
   tenderId = result.tenderId;
 
-  const tender = await getTender(tenderId, store);
+  const tender = await getTender(tenderId, orgId, store);
 
   itemId = tender!.items[0].id;
   otherItemId = tender!.items[1].id;
@@ -385,7 +385,7 @@ afterAll(async () => {
 /** The screen as one reader gets it. `withMembers` is off unless a case is about it. */
 const load = (who: Viewer, tenderItemId: string, withMembers = false) =>
   loadItemSourcingScreen(
-    { tenderId, tenderItemId, withMembers, ownerUserId: owner.id, callerId: who.id },
+    { tenderId, tenderItemId, withMembers, ownerUserId: owner.id, callerId: who.id, orgId },
     who.store,
   );
 

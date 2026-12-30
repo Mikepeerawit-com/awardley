@@ -12,10 +12,12 @@ import {
 } from "@/lib/billing/checkout";
 import { stripeBoundary } from "@/lib/billing/stripe";
 import { startTrial, trialRefusals } from "@/lib/billing/trial";
+import { postedShownOrg } from "@/lib/org/posted-shown-org";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 
 /**
- * The three things an Administrator can do about paying, as endpoints.
+ * The three things an Administrator can do about paying, as endpoints, and two addresses kept
+ * for pages of an earlier version (at the end).
  *
  * **Every one of them is a public endpoint and none of them is the gate.** A Server
  * Action is an address anybody can post to, so the question of who may start a trial or
@@ -50,13 +52,16 @@ export type CheckoutState = { status?: (typeof checkoutRefusals)[number] };
 
 export type PortalState = { status?: (typeof portalRefusals)[number] };
 
-// Neither the previous state nor the form is read — the trial takes no input — and a
-// function of fewer parameters is what `useActionState` accepts, so they are not named.
-export async function startTrialAction(): Promise<TrialState> {
+// The trial takes no input. All the form says is which organisation it was drawn for.
+export async function beginTrialAction(
+  _previous: TrialState,
+  formData: FormData,
+): Promise<TrialState> {
   const result = await startTrial(
     runInstantFromHeaders(await headers()),
     await cookies(),
     stripeBoundary(),
+    postedShownOrg(formData),
   );
 
   if (!result.ok) return { status: result.reason };
@@ -79,17 +84,45 @@ export async function startCheckoutAction(
   // way to reach Stripe with one this screen happened to like.
   const quantity = Number(String(formData.get("quantity") ?? ""));
 
-  const result = await startCheckout({ quantity }, await cookies(), stripeBoundary());
+  const result = await startCheckout(
+    { quantity, shownOrgId: postedShownOrg(formData) },
+    await cookies(),
+    stripeBoundary(),
+  );
 
   if (!result.ok) return { status: result.reason };
 
   redirect(result.url);
 }
 
-export async function openPortalAction(): Promise<PortalState> {
-  const result = await openPortal(await cookies(), stripeBoundary());
+export async function manageBillingAction(
+  _previous: PortalState,
+  formData: FormData,
+): Promise<PortalState> {
+  const result = await openPortal(
+    await cookies(),
+    stripeBoundary(),
+    postedShownOrg(formData),
+  );
 
   if (!result.ok) return { status: result.reason };
 
   redirect(result.url);
+}
+
+/**
+ * **Where the trial and portal forms of an earlier version still post.** Next writes how many
+ * parameters an action declares into its address, and these two declared none; the forms of
+ * this version say which organisation they were drawn for, so they have actions of their own
+ * above. Under the same name, and still without a parameter, a page left open finds these and
+ * is taken to the page that explains. They do nothing else. The billing page imports this file
+ * whole, or Next would leave them out.
+ */
+export async function startTrialAction(): Promise<never> {
+  redirect("/out-of-date");
+}
+
+/** See {@link startTrialAction}. */
+export async function openPortalAction(): Promise<never> {
+  redirect("/out-of-date");
 }

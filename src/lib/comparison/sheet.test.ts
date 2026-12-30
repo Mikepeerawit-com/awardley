@@ -195,7 +195,7 @@ beforeAll(async () => {
 
   tenderId = created.tenderId;
 
-  const tender = await getTender(tenderId, store);
+  const tender = await getTender(tenderId, orgId, store);
 
   glovesId = tender!.items[0].id;
   syringesId = tender!.items[1].id;
@@ -329,7 +329,7 @@ it("still finds the Quotes at the far end of 500 Items", async () => {
 
   if (!created.ok) throw new Error(created.reason);
 
-  const last = (await getTender(created.tenderId, store))!.items[count - 1].id;
+  const last = (await getTender(created.tenderId, orgId, store))!.items[count - 1].id;
 
   await addAssignee({ tenderItemId: last, userId: owner.id }, store);
   await createQuote(aQuote({ tenderItemId: last }), store);
@@ -1680,7 +1680,7 @@ describe("a landed cost, once its Quote is Selected", () => {
         if (!created.ok) throw new Error(created.reason);
 
         tender = created.tenderId;
-        item = (await getTender(tender, owners))!.items[0].id;
+        item = (await getTender(tender, orgId, owners))!.items[0].id;
         await done(addAssignee({ tenderItemId: item, userId: rival.id }, owners));
         theirs = await quoted({ tenderItemId: item });
         await done(selectQuote({ tenderItemId: item, quoteId: theirs }, owners));

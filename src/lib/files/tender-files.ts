@@ -14,6 +14,7 @@ import {
   type TenderFile,
   type UploadedFile,
 } from "@/lib/files/files";
+import { inOrg } from "@/lib/org/in-org";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -55,7 +56,7 @@ export async function signTenderFileUploads(
   const { data: tender } = await supabase
     .from("tenders")
     .select("id")
-    .eq("id", tenderId)
+    .match(inOrg(caller.orgId, tenderId))
     .maybeSingle();
 
   if (!tender) return { ok: false, reason: "not_found" };
@@ -177,7 +178,7 @@ export async function openTenderFile(
   const { data: file } = await supabase
     .from("tender_files")
     .select("storage_path, file_name, content_type")
-    .eq("id", fileId)
+    .match(inOrg(caller.orgId, fileId))
     .eq("tender_id", tenderId)
     .maybeSingle();
 
@@ -220,7 +221,7 @@ export async function removeTenderFile(
       "storage_path, uploaded_by_user_id, " +
         "tender:tenders!tender_files_tender_id_fkey(owner_user_id)",
     )
-    .eq("id", fileId)
+    .match(inOrg(caller.orgId, fileId))
     .maybeSingle()
     .overrideTypes<
       Pick<TenderFileDbRow, "uploaded_by_user_id" | "tender"> & { storage_path: string },

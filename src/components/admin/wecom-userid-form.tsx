@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { setWecomUseridAction, type WecomState } from "@/app/actions/admin";
+import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -21,9 +22,15 @@ export function WecomUseridForm({
     setWecomUseridAction,
     initialState,
   );
+  const { keep, typed } = useTyped(state.status);
 
   return (
-    <form action={formAction} className="flex w-full flex-wrap items-center gap-1.5 lg:w-auto">
+    <form
+      action={formAction}
+      onSubmit={keep}
+      className="flex w-full flex-wrap items-center gap-1.5 lg:w-auto"
+    >
+      <ShownOrgField />
       <input type="hidden" name="userId" value={userId} />
       {/* Where there are no columns to head, the field says what it is for itself. */}
       <span aria-hidden className="text-ink-faint w-full text-xs lg:w-auto xl:hidden">
@@ -31,7 +38,7 @@ export function WecomUseridForm({
       </span>
       <Input
         name="wecomUserid"
-        defaultValue={value ?? ""}
+        defaultValue={typed("wecomUserid", value ?? "")}
         placeholder={t("placeholder")}
         aria-label={t("label")}
         autoCapitalize="none"

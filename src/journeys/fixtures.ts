@@ -187,7 +187,7 @@ export class JourneyWorld {
       throw new Error(`Could not create Tender: ${result.reason}`);
     }
 
-    const tender = await getTender(result.tenderId, store);
+    const tender = await getTender(result.tenderId, owner.orgId, store);
 
     if (!tender) {
       throw new Error(`Created Tender ${result.tenderId} could not be read back.`);

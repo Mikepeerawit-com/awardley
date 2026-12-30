@@ -2,6 +2,9 @@ import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 
+// Next builds only the actions a screen refers to. This refers to all of them: two are there for
+// a page left open since an earlier version, and no form of this one names them.
+import "@/app/actions/billing";
 import { BillingPortalForm } from "@/components/admin/billing-portal-form";
 import { BillingSubscribeForm } from "@/components/admin/billing-subscribe-form";
 import { BillingTrialForm } from "@/components/admin/billing-trial-form";
@@ -12,7 +15,7 @@ import { listHeldOrgs } from "@/lib/org/active-org";
 import { instantDayFormat } from "@/lib/calendar-date";
 import { isPaying } from "@/lib/billing/subscription";
 import { liveMembershipCount } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 
 /**
@@ -65,7 +68,7 @@ export default async function BillingPage({
     trialEndsAt,
     subscriptionStatus,
     hasStripeCustomer,
-  } = await getOrgSettings(store);
+  } = await orgSettingsOf(user.orgId);
 
   // The same count `membershipCapReached` refuses an invitation against, asked here so
   // that what this screen says about the gap and what the People screen enforces cannot
@@ -80,7 +83,7 @@ export default async function BillingPage({
   const maySubscribe = !isPaying(subscriptionStatus);
 
   return (
-    <SettingsScreen at="billing" moneyLayer={plan.moneyLayer}>
+    <SettingsScreen at="billing" moneyLayer={plan.moneyLayer} orgId={user.orgId}>
       <SettingsHead
         title={plan.id === "paid" ? t("plan.paid") : t("plan.free")}
         company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}

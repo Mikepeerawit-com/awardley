@@ -8,7 +8,7 @@ import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
 import { listMembers, ownerOptions } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 
 export default async function NewTenderPage() {
@@ -18,7 +18,7 @@ export default async function NewTenderPage() {
   if (!user) redirect("/login");
 
   const t = await getTranslations("tenders");
-  const [members, settings] = await Promise.all([listMembers(store), getOrgSettings(store)]);
+  const [members, settings] = await Promise.all([listMembers(user.orgId), orgSettingsOf(user.orgId)]);
   const today = todayIn(settings.timezone, runInstantFromHeaders(await headers()));
 
   return (
@@ -37,6 +37,7 @@ export default async function NewTenderPage() {
       {/* Nothing is owned yet, so there is no former Owner to keep. */}
       <Measure>
         <NewTenderForm
+          orgId={user.orgId}
           members={ownerOptions(members, null)}
           defaultOwnerId={user.id}
           today={today}

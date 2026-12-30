@@ -38,7 +38,7 @@ export default async function ItemSourcingPage({
 
   if (!user) redirect("/login");
 
-  const tender = await getTender(id, store);
+  const tender = await getTender(id, user.orgId, store);
 
   // Another org's Tender and a deleted one are the same answer through RLS, and the same
   // answer is the right one to give.
@@ -90,6 +90,7 @@ export default async function ItemSourcingPage({
       withMembers: !isAssignee,
       ownerUserId: tender.ownerUserId,
       callerId: user.id,
+      orgId: user.orgId,
     },
     store,
   );

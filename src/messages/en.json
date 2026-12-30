@@ -12,6 +12,10 @@
     "notFound": {
       "title": "Not found",
       "explain": "There is nothing at this address. The page or the client request may have been removed, or the address is not right."
+    },
+    "outOfDate": {
+      "title": "Page out of date",
+      "explain": "The page you came from was out of date, so nothing was saved or sent: go back, reload it and try again."
     }
   },
   "localeSwitcher": {
@@ -326,6 +330,7 @@
     },
     "error": {
       "forbidden": "You are not signed in, or this is the owner's to change.",
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back, then save again.",
       "not_found": "That client request is no longer there.",
       "not_owner": "Only the owner of a client request can hand it to somebody else. If the owner has been disabled, an Administrator can.",
       "not_owner_outcome": "Only the owner of a client request can mark it as sent, or fill in the client's answer on an item.",
@@ -798,6 +803,7 @@
       "status": {
         "sent": "Invitation sent. They set their own password from the link.",
         "not_admin": "Only an Administrator can invite.",
+        "other_org": "You have changed company since opening this page, so no invitation was sent: change back and try again, or reload the page.",
         "plan_limit": "Your plan's limit of people is reached. Disable somebody who has left, or upgrade.",
         "rate_limit": "Your company has sent 20 invitations in the last 24 hours. Try again later.",
         "already_invited": "That address already has an account.",
@@ -813,6 +819,7 @@
       "status": {
         "saved": "Saved",
         "not_admin": "Only an Administrator can change this.",
+        "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
         "not_found": "That person is not in your company.",
         "taken": "Another person already has that WeCom ID."
       },
@@ -822,6 +829,7 @@
         "status": {
           "sent": "Posted to the group. Ask them to confirm they were @mentioned — WeCom accepts a wrong ID without complaint.",
           "not_admin": "Only an Administrator can send this.",
+          "other_org": "You have changed company since opening this page, so nothing was sent: change back and try again, or reload the page.",
           "not_found": "That person is not in your company.",
           "no_userid": "Save their WeCom ID first.",
           "send_failed": "WeCom would not take the message. Nobody was notified — try again.",
@@ -838,6 +846,7 @@
         "disabled": "Disabled. They can no longer sign in, and nobody can choose them as an owner or to find prices. Everything they own stays as it is.",
         "readmitted": "Restored. They can sign in again.",
         "not_admin": "Only an Administrator can change this.",
+        "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
         "not_found": "That person is not in your company.",
         "last_admin": "This is the only Administrator. Somebody else has to be made one first, or nobody would be able to invite anyone again.",
         "plan_limit": "Your plan's limit of people is reached, so they cannot be restored. Disable somebody else, or upgrade.",
@@ -861,6 +870,7 @@
       "saved": "Saved. Send a test @mention from People to check that it reaches someone.",
       "cleared": "Removed. Nothing is posted to the group until a new address is saved.",
       "not_admin": "Only an Administrator can change this.",
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
       "not_a_wecom_webhook": "That is not a WeCom group address. It should start https://qyapi.weixin.qq.com/ and carry a key.",
       "save_failed": "That could not be saved. The address is unchanged — try again."
     },
@@ -879,6 +889,7 @@
     "status": {
       "saved": "Saved. Prices added from now on use the new figure.",
       "not_admin": "Only an Administrator can change this.",
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
       "not_on_plan": "Prices and profit are not part of your plan.",
       "not_a_percentage": "That is not a number. Enter a percentage, such as 2 or 2.5.",
       "out_of_range": "Enter a percentage between 0 and 10. A 2 typed as 200 would treble every foreign price.",
@@ -920,6 +931,7 @@
     },
     "status": {
       "not_admin": "Only an Administrator can change what the company pays for.",
+      "other_org": "You have changed company since opening this page, so nothing was changed: change back and try again, or reload the page.",
       "trial_used": "This company has already had its free trial.",
       "already_paying": "This company is already paying, so there is no trial left to start.",
       "no_trial": "There is no free trial on offer at the moment.",

@@ -110,6 +110,7 @@ async function createMember(org: string, who: { id: string; email: string }) {
 /** A Tender with one Item, one Assignee, and one THB Quote already on it. */
 async function aQuotedItem(
   who: { id: string; email: string },
+  org = orgId,
 ): Promise<{ tenderId: string; quoteId: string }> {
   const store = await signedInAs(who.email);
   const tender = await createTender(
@@ -136,7 +137,7 @@ async function aQuotedItem(
 
   if (!tender.ok) throw new Error(`could not create a Tender: ${tender.reason}`);
 
-  const full = await getTender(tender.tenderId, store);
+  const full = await getTender(tender.tenderId, org, store);
 
   await addAssignee({ tenderItemId: full!.items[0].id, userId: who.id }, store);
 
@@ -232,7 +233,7 @@ beforeAll(async () => {
   await createMember(otherOrgId, outsider);
 
   ({ quoteId } = await aQuotedItem(assignee));
-  ({ quoteId: otherQuoteId } = await aQuotedItem(outsider));
+  ({ quoteId: otherQuoteId } = await aQuotedItem(outsider, otherOrgId));
 });
 
 afterEach(async () => {
@@ -530,7 +531,7 @@ describe("the plan's cap on one Item's photos", () => {
 
     if (!tender.ok) throw new Error(`could not create a Tender: ${tender.reason}`);
 
-    const full = await getTender(tender.tenderId, store);
+    const full = await getTender(tender.tenderId, orgId, store);
 
     for (const item of full!.items) {
       await addAssignee({ tenderItemId: item.id, userId: assignee.id }, store);

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createServiceClient } from "@/lib/supabase/service-client";
 import { memoryCookieStore } from "@/lib/supabase/session-client";
-import { signIn } from "@/lib/auth/session";
+import { currentUser, signIn } from "@/lib/auth/session";
 
 import {
   groupRobotStatus,
@@ -189,10 +189,10 @@ describe("setGroupRobot", () => {
     const replacement = `${webhook}-two`;
 
     await setGroupRobot({ webhook }, store);
-    const first = await groupRobotStatus(store);
+    const first = await groupRobotStatus(await currentUser(store));
 
     await setGroupRobot({ webhook: replacement }, store);
-    const second = await groupRobotStatus(store);
+    const second = await groupRobotStatus(await currentUser(store));
 
     await expect(webhookFor(orgId)).resolves.toBe(replacement);
     // Strictly greater: the column's default only covers the insert, so a replace that
@@ -261,14 +261,14 @@ describe("groupRobotStatus", () => {
     const store = await signedInAs(admin.email);
     await setGroupRobot({ webhook }, store);
 
-    const status = await groupRobotStatus(store);
+    const status = await groupRobotStatus(await currentUser(store));
 
     expect(JSON.stringify(status)).not.toContain(`abc-${run}`);
     expect(status?.configured).toBe(true);
   });
 
   it("reports an org that has no robot yet", async () => {
-    const status = await groupRobotStatus(await signedInAs(admin.email));
+    const status = await groupRobotStatus(await currentUser(await signedInAs(admin.email)));
 
     expect(status).toEqual({ configured: false, updatedAt: null });
   });
@@ -279,6 +279,6 @@ describe("groupRobotStatus", () => {
     const store = await signedInAs(admin.email);
     await setGroupRobot({ webhook }, store);
 
-    await expect(groupRobotStatus(await signedInAs(member.email))).resolves.toBeNull();
+    await expect(groupRobotStatus(await currentUser(await signedInAs(member.email)))).resolves.toBeNull();
   });
 });

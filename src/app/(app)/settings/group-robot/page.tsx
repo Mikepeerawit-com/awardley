@@ -7,7 +7,7 @@ import { SettingsHead } from "@/components/settings/settings-parts";
 import { SettingsScreen } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
 import { listHeldOrgs } from "@/lib/org/active-org";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { groupRobotStatus } from "@/lib/wecom/group-robot";
 
 /**
@@ -30,9 +30,9 @@ export default async function GroupRobotPage() {
 
   const t = await getTranslations("groupRobot");
   const [status, orgs, settings] = await Promise.all([
-    groupRobotStatus(store),
+    groupRobotStatus(user),
     listHeldOrgs(store),
-    getOrgSettings(store),
+    orgSettingsOf(user.orgId),
   ]);
 
   // Belt and braces with the check above: the gate that matters is the one in the
@@ -40,7 +40,7 @@ export default async function GroupRobotPage() {
   if (status === null) notFound();
 
   return (
-    <SettingsScreen at="group-robot" moneyLayer={settings.plan.moneyLayer}>
+    <SettingsScreen at="group-robot" moneyLayer={settings.plan.moneyLayer} orgId={user.orgId}>
       <SettingsHead
         title={t("title")}
         company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}

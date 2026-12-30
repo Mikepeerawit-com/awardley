@@ -6,7 +6,7 @@ import { MyWorkList } from "@/components/tenders/my-work-list";
 import { Screen } from "@/components/screen";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { listMyWork } from "@/lib/tenders/my-work";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 
@@ -37,9 +37,9 @@ export default async function MyWorkPage() {
 
   if (!user) redirect("/login");
 
-  const { timezone } = await getOrgSettings(store);
+  const { timezone } = await orgSettingsOf(user.orgId);
   const today = todayIn(timezone, runInstantFromHeaders(await headers()));
-  const items = await listMyWork(today, store);
+  const items = await listMyWork(today, user.orgId, store);
 
   return (
     <Screen top={{ kind: "title", title: t("title"), mark: true }}>

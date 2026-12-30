@@ -7,7 +7,7 @@ import {
 } from "@/lib/images/quote-photos";
 import { listReferenceImages, type ReferenceImage } from "@/lib/images/reference-images";
 import { listMembers, type Member } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { remainingUnderCap } from "@/lib/plan/plan";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 import { ownsTender, yourQuotes } from "@/lib/tenders/viewer";
@@ -185,6 +185,7 @@ export async function loadItemSourcingScreen(
     withMembers,
     ownerUserId,
     callerId,
+    orgId,
   }: {
     tenderId: string;
     tenderItemId: string;
@@ -201,6 +202,8 @@ export async function loadItemSourcingScreen(
     ownerUserId: string | null;
     /** Who is reading. Never a role — see `ownsTender`. */
     callerId: string;
+    /** The organisation they are reading in, whose people and settings these are. */
+    orgId: string;
   },
   store: SessionCookieStore,
 ): Promise<ItemSourcingScreenData> {
@@ -209,10 +212,10 @@ export async function loadItemSourcingScreen(
       listQuotes(tenderItemId, store, tenderId),
       listItemSourcing(tenderId, store),
       listReferenceImages(tenderId, store),
-      getOrgSettings(store),
+      orgSettingsOf(orgId),
       // In the batch rather than after it: when it is wanted it starts with the others, and
       // when it is not there is no round trip to start.
-      withMembers ? listMembers(store) : null,
+      withMembers ? listMembers(orgId) : null,
       selectedQuoteId({ tenderId, tenderItemId }, store),
       // A seventh member of the batch rather than a second stage, because it depends on
       // nothing that comes back: the Item's id is the argument this function was called

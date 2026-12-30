@@ -420,6 +420,7 @@ describe.each(locales)(`item-list loading states, read in %s at ${phone.width}px
     ).container;
   const recording = (initialText?: string) => (
     <NewTenderForm
+      orgId="org-example"
       members={[{ id: "user-ari", name: "Ari Example", former: false }]}
       defaultOwnerId="user-ari"
       today="2026-08-12"

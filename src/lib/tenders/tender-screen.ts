@@ -6,7 +6,7 @@ import { listTenderFiles } from "@/lib/files/tender-files";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import { listReferenceImages, type ReferenceImage } from "@/lib/images/reference-images";
 import { listMembers, type Member } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { noPlan, referenceImageCap, remainingUnderCap } from "@/lib/plan/plan";
 import { readPriceSheetItems } from "@/lib/price-sheet/items";
 import {
@@ -154,7 +154,7 @@ export type SourcingItem = {
  * Everything screen 5 draws, read in one round trip's worth of time instead of five.
  *
  * The page awaited six times in a row before it rendered anything — `currentUser`, then
- * `getTender`, then `listMembers`, then `getOrgSettings`, then `listReferenceImages`,
+ * `getTender`, then `listMembers`, then `orgSettingsOf`, then `listReferenceImages`,
  * then `getComparisonSheet` — each one waiting on the last for no reason but the order
  * they happened to be written in. This is the same fix #57 applied to the item sourcing
  * screen in `loadItemSourcingScreen`; the detail page simply never got it, and it is the
@@ -175,8 +175,9 @@ export type SourcingItem = {
  * `currentUser` is deliberately *not* in here. It stays on the page as the gate, and it is
  * free by then: `(app)/layout.tsx` has already asked, and `currentUser` is wrapped in
  * React `cache()`, so the page's call is answered from the request rather than the network.
- * The caller's id arrives as an argument for that reason: asking again in here would undo the
- * arrangement above.
+ * The caller arrives as an argument for that reason: asking again in here would undo the
+ * arrangement above. Their organisation comes with them, and is the one whose people and
+ * settings these are.
  *
  * **The viewer decides the shape, not the reads** (ADR-0020, #92). The same six queries
  * run for everybody, and the price sheet's Items are the one read that does not: only the
@@ -198,14 +199,14 @@ export type SourcingItem = {
  */
 export async function loadTenderScreen(
   tenderId: string,
-  callerId: string,
+  { id: callerId, orgId }: { id: string; orgId: string },
   store: SessionCookieStore,
 ): Promise<TenderScreenData> {
-  const tenderRead = getTender(tenderId, store);
-  const settingsRead = getOrgSettings(store);
-  const [tender, members, settings, referenceImages, files, sheet, sheetItems] = await Promise.all([
+  const tenderRead = getTender(tenderId, orgId, store);
+  const settingsRead = orgSettingsOf(orgId);
+  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems] = await Promise.all([
     tenderRead,
-    listMembers(store),
+    listMembers(orgId),
     settingsRead,
     listReferenceImages(tenderId, store),
     listTenderFiles(tenderId, callerId, store),
@@ -216,6 +217,12 @@ export async function loadTenderScreen(
         : null,
     ),
   ]);
+
+  // Read beside the Tender and by its id alone, so they are its only once it is there: no Tender
+  // of this organisation has nothing on it, whatever came back for the id.
+  const referenceImages = tender === null ? [] : pictures;
+  const files = tender === null ? [] : itsFiles;
+  const sheet = tender === null ? { ...itsSheet, items: [] } : itsSheet;
 
   const facts = {
     tender,

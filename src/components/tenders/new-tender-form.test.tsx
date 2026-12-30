@@ -44,19 +44,27 @@ beforeEach(() => {
   vi.mocked(xlsx.readXlsx).mockClear();
 });
 
-function drawNew() {
-  return render(
-    <NextIntlClientProvider locale="en" messages={messages}>
+const owners = [
+  { id: "user-ari", name: "Ari Example", former: false },
+  { id: "user-bo", name: "Bo Example", former: false },
+];
+
+/** The page of a new Tender, drawn for one organisation. */
+function newTenderPage(orgId = "org-one", locale = "en", words = messages, today = "2026-08-10", members = owners) {
+  return (
+    <NextIntlClientProvider locale={locale} messages={words}>
       <NewTenderForm
-        members={[
-          { id: "user-ari", name: "Ari Example", former: false },
-          { id: "user-bo", name: "Bo Example", former: false },
-        ]}
+        orgId={orgId}
+        members={members}
         defaultOwnerId="user-ari"
-        today="2026-08-10"
+        today={today}
       />
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+}
+
+function drawNew() {
+  return render(newTenderPage());
 }
 
 function drawAdd(takenCodes: string[] = []) {
@@ -69,6 +77,30 @@ function drawAdd(takenCodes: string[] = []) {
 
 const box = () => screen.getByLabelText<HTMLTextAreaElement>("The client's list");
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const picker = () => screen.getByLabelText<HTMLInputElement>("Choose a file", { selector: "input" });
+const book = () =>
+  new File(
+    [
+      workbook([
+        { data: row(["Item", "Qty", "Unit"]) + row(["Shoe cover", 300, "pair"]) },
+      ]) as Uint8Array<ArrayBuffer>,
+    ],
+    "list.xlsx",
+  );
+
+/** The same file, whose bytes come when `arrive` says so. */
+function slowBook() {
+  const file = book();
+  const whole = file.arrayBuffer();
+  let arrive = () => {};
+  const waited = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
+
+  Object.defineProperty(file, "arrayBuffer", { value: () => waited.then(() => whole) });
+
+  return { file, arrive: () => arrive() };
+}
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
 
 async function paste(text: string) {
@@ -275,6 +307,135 @@ describe("recording a Tender from a list", () => {
   });
 });
 
+describe("which organisation a new Tender is for", () => {
+  it("is the one the form was drawn for", async () => {
+    const user = await pasteNew(clean);
+
+    fillIn();
+    await user.click(button("Save client request"));
+
+    expect(posted(create)).toMatchObject({ shownOrgId: "org-one" });
+  });
+
+  it("stays the one it was begun in when the page is drawn for another", async () => {
+    const { rerender } = drawNew();
+    const user = await paste(clean);
+
+    rerender(newTenderPage("org-two"));
+    fillIn();
+    await user.click(button("Save client request"));
+
+    expect(posted(create)).toMatchObject({ shownOrgId: "org-one" });
+    expect(posted(create).itemList).toHaveLength(2);
+  });
+
+  it("stays the one a file was given to, however long that takes to read", async () => {
+    const { file, arrive } = slowBook();
+    const { rerender } = drawNew();
+
+    fireEvent.change(picker(), { target: { files: [file] } });
+    rerender(newTenderPage("org-two"));
+    await act(async () => arrive());
+    expect(await screen.findByText("1 item found")).toBeDefined();
+
+    fillIn();
+    fireEvent.click(button("Save client request"));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+
+    expect(posted(create)).toMatchObject({ shownOrgId: "org-one" });
+    expect(posted(create).itemList).toHaveLength(1);
+  });
+
+  it("follows the page again once a file could not be read", async () => {
+    const file = new File(["x"], "list.xlsx");
+    const { rerender } = drawNew();
+
+    fireEvent.change(picker(), { target: { files: [file] } });
+    expect(await screen.findByRole("alert")).toBeDefined();
+    rerender(newTenderPage("org-two"));
+
+    const user = await paste(clean);
+
+    fillIn();
+    await user.click(button("Save client request"));
+
+    expect(posted(create)).toMatchObject({ shownOrgId: "org-two" });
+  });
+
+  it("keeps the Owners and the day of the one it was begun in", async () => {
+    const { rerender } = drawNew();
+    const user = await paste(clean);
+
+    fireEvent.change(field(messages.tenders.owner), { target: { value: "user-bo" } });
+    rerender(newTenderPage("org-two", "en", messages, "2026-08-11", [
+      { id: "user-cy", name: "Cy Example", former: false },
+    ]));
+    fillIn();
+    await user.click(button("Save client request"));
+
+    expect(posted(create)).toMatchObject({
+      shownOrgId: "org-one",
+      ownerUserId: "user-bo",
+      dateReceived: "2026-08-10",
+    });
+  });
+
+  it("follows the page while nothing has been typed", async () => {
+    const { rerender } = drawNew();
+
+    rerender(newTenderPage("org-two"));
+
+    const user = await paste(clean);
+
+    fillIn();
+    await user.click(button("Save client request"));
+
+    expect(posted(create)).toMatchObject({ shownOrgId: "org-two" });
+  });
+
+  it.each([
+    ["en", messages],
+    ["zh-Hans", zhHans],
+  ])("is said when it was turned down for it, and every field keeps what was typed, in %s", async (locale, words) => {
+    create.mockResolvedValue({ error: "other_org" });
+
+    const { rerender } = render(newTenderPage("org-one", locale, words));
+    const user = userEvent.setup();
+    const typed: Record<string, string> = {
+      [words.tenders.client]: "Example Clinic",
+      [words.tenders.clientSubmissionDeadline]: "2026-08-28",
+      [words.tenders.tenderTitle]: "Shoe covers for August",
+      [words.tenders.dateReceived]: "2026-08-09",
+      [words.tenders.owner]: "user-bo",
+      [words.tenders.internalQuoteDeadline]: "2026-08-20",
+      [words.tenders.expectedDecisionDate]: "2026-09-10",
+      [words.tenders.notes]: "By courier",
+    };
+
+    await user.click(screen.getByLabelText(words.tenders.list.label));
+    await user.paste(clean);
+    for (const [label, value] of Object.entries(typed)) {
+      fireEvent.change(field(label), { target: { value } });
+    }
+
+    await user.click(button(words.tenders.form.create));
+    expect((await screen.findByRole("alert")).textContent).toBe(words.tenders.error.other_org);
+
+    // Away to the other organisation and back, which draws the page again each time.
+    rerender(newTenderPage("org-two", locale, words));
+    rerender(newTenderPage("org-one", locale, words));
+
+    for (const [label, value] of Object.entries(typed)) expect(field(label).value).toBe(value);
+
+    await user.click(button(words.tenders.form.create));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(Object.fromEntries(create.mock.calls[1][1])).toEqual(
+      Object.fromEntries(create.mock.calls[0][1]),
+    );
+    expect(posted(create)).toMatchObject({ shownOrgId: "org-one", ownerUserId: "user-bo" });
+  });
+});
+
 describe("rows that were not read", () => {
   const numbered = ["No.\tItem\tQty\tUnit", "1\tShoe cover\t300\tpair"];
 
@@ -350,17 +511,7 @@ describe("rows that were not read", () => {
 });
 
 describe("a file", () => {
-  const picker = () => screen.getByLabelText<HTMLInputElement>("Choose a file", { selector: "input" });
   const pick = (file: File) => fireEvent.change(picker(), { target: { files: [file] } });
-  const book = () =>
-    new File(
-      [
-        workbook([
-          { data: row(["Item", "Qty", "Unit"]) + row(["Shoe cover", 300, "pair"]) },
-        ]) as Uint8Array<ArrayBuffer>,
-      ],
-      "list.xlsx",
-    );
 
   it.each([
     ["picked", () => pick(book())],

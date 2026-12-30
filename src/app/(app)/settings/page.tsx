@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { PageOrg } from "@/components/frame/page-org";
 import { SettingsIndex } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
 import { listHeldOrgs } from "@/lib/org/active-org";
@@ -34,15 +35,17 @@ export default async function SettingsPage() {
   ]);
 
   return (
-    <SettingsIndex
-      account={{
-        name: user.name,
-        orgs,
-        activeOrgId: user.orgId,
-        isOrgAdmin: user.isOrgAdmin,
-        theme,
-      }}
-      moneyLayer={settings.plan.moneyLayer}
-    />
+    <PageOrg orgId={user.orgId}>
+      <SettingsIndex
+        account={{
+          name: user.name,
+          orgs,
+          activeOrgId: user.orgId,
+          isOrgAdmin: user.isOrgAdmin,
+          theme,
+        }}
+        moneyLayer={settings.plan.moneyLayer}
+      />
+    </PageOrg>
   );
 }

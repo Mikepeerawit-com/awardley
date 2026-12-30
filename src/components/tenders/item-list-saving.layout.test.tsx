@@ -46,6 +46,7 @@ function draw() {
     <NextIntlClientProvider locale="en" messages={messages}>
       <NewTenderForm
         orgId="org-example"
+        company="Example Trading"
         members={[{ id: "user-ari", name: "Ari Example", former: false }]}
         defaultOwnerId="user-ari"
         today="2026-08-12"

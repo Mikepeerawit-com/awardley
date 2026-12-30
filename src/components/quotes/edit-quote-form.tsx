@@ -16,9 +16,9 @@ import {
 import {
   QuoteFieldInputs,
   showInvalidField,
-  usePrice,
   useSaveLabel,
 } from "@/components/quotes/quote-fields";
+import { usePrice } from "@/components/request/amount";
 import { SaveRefusal } from "@/components/quotes/save-refusal";
 import { useAnswers } from "@/components/quotes/use-answers";
 import { useQuoteSave } from "@/components/quotes/use-quote-save";

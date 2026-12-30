@@ -41,8 +41,9 @@ export function NewTenderForm({
   moreOpen = false,
   ...drawn
 }: {
-  /** The organisation this page was drawn for. */
+  /** The organisation this page was drawn for, and its name. */
   orgId: string;
+  company: string;
   members: OwnerOption[];
   defaultOwnerId: string;
   /** The organisation's day, not the server's and not the phone's. */
@@ -69,14 +70,17 @@ export function NewTenderForm({
 
   if (
     (page.orgId === drawn.orgId || blank) &&
-    (["orgId", "members", "defaultOwnerId", "today"] as const).some(
+    (["orgId", "company", "members", "defaultOwnerId", "today"] as const).some(
       (key) => page[key] !== drawn[key],
     )
   ) {
     setPage(drawn);
   }
 
-  const { orgId, members, defaultOwnerId, today } = page;
+  const { orgId, company, members, defaultOwnerId, today } = page;
+  // Begun in one organisation, on a page that names another: saved to the first it would go
+  // where the page does not say. It waits, as it is, until the page is of the first again.
+  const isElsewhere = orgId !== drawn.orgId;
 
   const due = typed.clientSubmissionDeadline ?? "";
   const name = titleName(
@@ -144,7 +148,7 @@ export function NewTenderForm({
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (waiting !== null || isPending) return;
+        if (waiting !== null || isPending || isElsewhere) return;
 
         save({
           ...tender,
@@ -211,7 +215,13 @@ export function NewTenderForm({
       )}
 
       {/* Beside the button that was pressed: above a long list it is off the screen. */}
-      <TenderProblemNotice error={state.error} />
+      {isElsewhere ? (
+        <p id="new-tender-elsewhere" role="alert" className="text-destructive text-sm break-words">
+          {t("form.elsewhere", { company })}
+        </p>
+      ) : (
+        <TenderProblemNotice error={state.error} />
+      )}
 
       <div className="flex min-w-0 flex-col gap-label">
         {!list.showBox && waiting !== null ? (
@@ -225,8 +235,14 @@ export function NewTenderForm({
           {list.showBox ? null : (
             <Button
               type="submit"
-              disabled={isPending || waiting !== null}
-              aria-describedby={waiting === null ? undefined : "new-tender-waiting"}
+              disabled={isPending || waiting !== null || isElsewhere}
+              aria-describedby={
+                isElsewhere
+                  ? "new-tender-elsewhere"
+                  : waiting === null
+                    ? undefined
+                    : "new-tender-waiting"
+              }
             >
               <SaveLabel idle={t("form.create")} isPending={isPending} />
             </Button>

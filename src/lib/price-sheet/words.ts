@@ -41,8 +41,11 @@ export function priceSheetWords(locale: Locale, vatRate: VatRate) {
 export type PriceSheetWords = ReturnType<typeof priceSheetWords>;
 
 /** What a download that is refused says, on a page with nothing else on it. */
-export function cannotDownloadPriceSheet(locale: Locale): string {
+export function cannotDownloadPriceSheet(
+  locale: Locale,
+  why: "cannotDownload" | "changed" = "cannotDownload",
+): string {
   return createTranslator({ locale, messages: catalogues[locale], namespace: "priceSheet" })(
-    "cannotDownload",
+    why,
   );
 }

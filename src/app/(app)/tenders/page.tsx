@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { PageOrg } from "@/components/frame/page-org";
 import { ListScreen } from "@/components/tenders/list-screen";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
@@ -53,12 +54,14 @@ export default async function TendersPage({
   });
 
   return (
-    <ListScreen
-      filter={filter}
-      worklist={worklist}
-      names={shortNames(members)}
-      today={today}
-      timezone={timezone}
-    />
+    <PageOrg orgId={user.orgId}>
+      <ListScreen
+        filter={filter}
+        worklist={worklist}
+        names={shortNames(members)}
+        today={today}
+        timezone={timezone}
+      />
+    </PageOrg>
   );
 }

@@ -24,7 +24,14 @@ async function opened(
         summary={
           changes === "unreadable"
             ? changes
-            : { priced: 15, total: 18, leftOut: 0, alternatives: [], ...changes }
+            : {
+                priced: 15,
+                total: 18,
+                leftOut: 0,
+                alternatives: [],
+                mark: "0123456789abcdef",
+                ...changes,
+              }
         }
       />
     </NextIntlClientProvider>,
@@ -111,6 +118,14 @@ describe("the step", () => {
     screen.getByText("Asked 12.");
     screen.getByText("Offered instead: Other 12.");
   });
+});
+
+it("sends with the download the mark of what it shows, and no amount", async () => {
+  await opened();
+
+  const posted = new FormData(vat().closest("form")!);
+
+  expect(Object.fromEntries(posted)).toEqual({ shown: "0123456789abcdef", vat: "7" });
 });
 
 describe("empty and single-item states", () => {

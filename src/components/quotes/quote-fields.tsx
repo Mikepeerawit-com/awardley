@@ -16,7 +16,7 @@ import {
 
 import { CurrencyChoice, CurrencyName, OtherCurrency } from "@/components/quotes/currency-choice";
 import type { SaveProblem, SaveState } from "@/components/quotes/use-quote-save";
-import { decimalsOf, useMoney } from "@/components/request/amount";
+import { usePrice } from "@/components/request/amount";
 import { Input } from "@/components/ui/input";
 import { useHandsOnFocus } from "@/components/ui/keeps-focus";
 import { Label } from "@/components/ui/label";
@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Unfold } from "@/components/ui/unfolds";
 import { useIsLive } from "@/components/ui/use-is-live";
 import type { SubmittedQuote } from "@/lib/quotes/quote-form";
-import { decimalsStored, storedPrice } from "@/lib/quotes/stored-price";
+import { storedPrice } from "@/lib/quotes/stored-price";
 
 /** What is typed so far, as far as the words on the panel depend on it: see `useAnswers`. */
 export type Typed = {
@@ -341,14 +341,6 @@ export function useSaveLabel(typed: Typed): string {
   if (amount === null || typed.currency === "") return t("save");
 
   return t("saveAmount", { amount: price(amount, typed.currency) });
-}
-
-/** A price in a sentence, with the decimals of its currency or its own where they are more. */
-export function usePrice(): (price: number, currency: string) => string {
-  const money = useMoney();
-
-  return (price, currency) =>
-    money(price, currency, Math.max(decimalsStored(price), decimalsOf(currency)));
 }
 
 /** One labelled input. */

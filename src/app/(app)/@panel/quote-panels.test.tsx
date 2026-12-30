@@ -163,7 +163,7 @@ describe("the panel for correcting a price", () => {
     );
 
     expect(drawn).toContain(
-      "CNY 35.00 is about THB 176.23 (at 5.035, 4 Aug) · Last known rate",
+      "CNY 35.00 is about THB 176.225 (at 5.035, 4 Aug) · Last known rate",
     );
   });
 

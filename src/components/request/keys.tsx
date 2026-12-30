@@ -100,7 +100,7 @@ export function ChooseKey({
   return (
     <RowKey
       action={selectQuoteAction}
-      fields={{ tenderId, tenderItemId: itemId, quoteId }}
+      fields={{ tenderId, tenderItemId: itemId, quoteId, act: "choose" }}
       label={t("select")}
       pending={t("selecting")}
       name={`${t("select")}: ${supplierName}`}

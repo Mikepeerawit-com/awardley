@@ -157,6 +157,7 @@ export function screens(m: Messages) {
       <Measure>
         <NewTenderForm
           orgId="org-example"
+          company="Example Trading"
           members={ownerChoices}
           defaultOwnerId="user-somchai"
           today="2026-08-12"
@@ -2516,7 +2517,13 @@ const sheetItems: SheetItem[] = [
 ];
 
 /** Shut, as the page draws it. */
-const priceSheet: PriceSheetSummary = { priced: 3, total: 4, leftOut: 0, alternatives: [] };
+const priceSheet: PriceSheetSummary = {
+  priced: 3,
+  total: 4,
+  leftOut: 0,
+  alternatives: [],
+  mark: "a-mark",
+};
 
 /**
  * One Item as the sheet reads it: the Item, its Quotes, and the pricing stated beside it.

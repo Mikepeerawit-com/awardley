@@ -23,7 +23,7 @@ export async function AddQuotePanel({ id, itemId }: { id: string; itemId: string
   const told = toldBeforeAdding(screen, item.assignees, user.id);
 
   return (
-    <PanelRoute>
+    <PanelRoute orgId={user.orgId}>
       <AddQuote
         item={facts}
         itemId={item.id}
@@ -77,7 +77,7 @@ export async function CorrectQuotePanel({
   }
 
   return (
-    <PanelRoute>
+    <PanelRoute orgId={user.orgId}>
       <CorrectQuote
         item={facts}
         itemId={item.id}

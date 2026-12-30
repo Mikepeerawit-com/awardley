@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 
+import { PageOrg } from "@/components/frame/page-org";
 import { useBeneath } from "@/components/panel/beneath";
 import { PanelClose } from "@/components/panel/panel";
 import { itemHref } from "@/components/request/opened";
@@ -14,7 +15,14 @@ import { itemHref } from "@/components/request/opened";
  * the reader is where they were. Opened from a reminder there is nothing to go back to, so
  * closing leads to the client request, at the item the panel was about.
  */
-export function PanelRoute({ children }: { children: ReactNode }) {
+export function PanelRoute({
+  orgId,
+  children,
+}: {
+  /** The organisation the panel was read for. One that is loading or not there has none. */
+  orgId?: string;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const { id, itemId } = useParams<{ id: string; itemId: string }>();
   const address = `/tenders/${id}/items/${itemId}/quote`;
@@ -44,5 +52,9 @@ export function PanelRoute({ children }: { children: ReactNode }) {
     router.back();
   }, [address, id, isOver, itemId, router]);
 
-  return <PanelClose value={close}>{children}</PanelClose>;
+  return (
+    <PanelClose value={close}>
+      {orgId === undefined ? children : <PageOrg orgId={orgId}>{children}</PageOrg>}
+    </PanelClose>
+  );
 }

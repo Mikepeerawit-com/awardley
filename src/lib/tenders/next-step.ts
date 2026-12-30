@@ -1,4 +1,4 @@
-import { tenderOutcome, type ItemOutcome, type TenderOutcome } from "@/lib/tenders/outcome";
+import { isOffered, tenderOutcome, type ItemOutcome, type TenderOutcome } from "@/lib/tenders/outcome";
 
 /**
  * **What a client request asks of the person reading it**, worked out once and drawn twice:
@@ -258,11 +258,6 @@ function result(items: StepItem[], outcome: TenderOutcome): NextStep {
 
 function isWaiting(step: NextStep): boolean {
   return step.kind === "wait" || step.kind === "owner";
-}
-
-/** Not one we declined, nor one the client took back. */
-function isOffered(item: StepItem): boolean {
-  return item.outcome !== "no_bid" && item.outcome !== "cancelled";
 }
 
 function ids(items: StepItem[]): string[] {

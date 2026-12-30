@@ -8,6 +8,7 @@ import { deleteQuoteAction, ruleOutQuoteAction } from "@/app/actions/quotes";
 import { SelectionProblemNotice } from "@/components/comparison/selection-problem";
 import { PanelLink } from "@/components/panel/panel-link";
 import { QuoteProblemNotice } from "@/components/quotes/quote-problem";
+import { useChoiceMoved } from "@/components/request/choice-moved";
 import {
   MoreTrigger,
   Pop,
@@ -16,6 +17,7 @@ import {
   useMenuAction,
 } from "@/components/request/pop";
 import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
+import type { SelectionProblem } from "@/lib/comparison/sheet";
 
 /**
  * **What can be done with one price, besides choosing it**, behind its "···": correct it,
@@ -78,7 +80,7 @@ export function PriceMenu({
         <PanelLink href={`${form}?photos=1`} opener={trigger} onClick={close} className={menuRow}>
           {words("photos.attach")}
         </PanelLink>
-        {isChosen ? (
+        {isOwner && isChosen ? (
           <TakeBack tenderId={tenderId} itemId={itemId} quoteId={quoteId} onSaved={close} />
         ) : null}
         {isOwner && !isRuledOut ? (
@@ -123,7 +125,12 @@ export function PriceMenu({
   );
 }
 
-/** Choosing the chosen price again takes the choice back: the one action, its other half. */
+/**
+ * Takes the choice of this price back, and never another price's: `act` says which was meant.
+ *
+ * Where the choice had moved meanwhile the page is drawn again, and this price may no longer be
+ * on it. So the menu closes, and the Item says what happened.
+ */
 function TakeBack({
   tenderId,
   itemId,
@@ -136,13 +143,26 @@ function TakeBack({
   onSaved: () => void;
 }) {
   const t = useTranslations("tenders.request.price");
-  const [state, formAction, isPending] = useMenuAction(selectQuoteAction, onSaved);
+  const sayItMoved = useChoiceMoved();
+  const [state, formAction, isPending] = useMenuAction<SelectionProblem>(
+    async (previous, formData) => {
+      const answer = await selectQuoteAction(previous, formData);
+
+      if (answer.error !== "changed") return answer;
+
+      sayItMoved();
+
+      return {};
+    },
+    onSaved,
+  );
 
   return (
     <form action={formAction}>
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="tenderItemId" value={itemId} />
       <input type="hidden" name="quoteId" value={quoteId} />
+      <input type="hidden" name="act" value="take_back" />
       <button type="submit" className={menuRow} {...whileBusy(isPending)}>
         {t(isPending ? "clearing" : "clear")}
       </button>

@@ -6,6 +6,7 @@ import { useSelectedLayoutSegments } from "next/navigation";
 import type { Account } from "@/components/frame/account-settings";
 import { Announcer } from "@/components/frame/announcer";
 import { Frame } from "@/components/frame/frame";
+import { FrameOrgProvider } from "@/components/frame/page-org";
 import { placeOf } from "@/components/frame/places";
 import { BeneathProvider } from "@/components/panel/beneath";
 
@@ -28,10 +29,12 @@ export function AppFrame({
 
   return (
     <BeneathProvider value={page}>
-      <Frame at={placeOf(page)} account={account}>
-        {children}
-      </Frame>
-      {panel}
+      <FrameOrgProvider value={account.activeOrgId}>
+        <Frame at={placeOf(page)} account={account}>
+          {children}
+        </Frame>
+        {panel}
+      </FrameOrgProvider>
       <Announcer />
     </BeneathProvider>
   );

@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 
+import { PageOrg } from "@/components/frame/page-org";
 import { RequestScreen } from "@/components/request/request-screen";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
@@ -49,12 +50,14 @@ export async function ClientRequest({
   }
 
   return (
-    <RequestScreen
-      view={{ ...view, tender }}
-      readerId={user.id}
-      asked={{ item, people }}
-      today={todayIn(view.timezone, runInstantFromHeaders(await headers()))}
-    />
+    <PageOrg orgId={user.orgId}>
+      <RequestScreen
+        view={{ ...view, tender }}
+        readerId={user.id}
+        asked={{ item, people }}
+        today={todayIn(view.timezone, runInstantFromHeaders(await headers()))}
+      />
+    </PageOrg>
   );
 }
 

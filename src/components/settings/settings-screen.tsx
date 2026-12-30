@@ -8,6 +8,7 @@ import {
   pageRow,
   type Account,
 } from "@/components/frame/account-settings";
+import { PageOrg } from "@/components/frame/page-org";
 import { TopLine } from "@/components/frame/top-line";
 import { ShownOrg } from "@/components/shown-org";
 import { ScreenBody } from "@/components/ui/screen-body";
@@ -129,12 +130,12 @@ export function SettingsScreen({
   children: ReactNode;
 }) {
   return (
-    <>
+    <PageOrg orgId={orgId}>
       <SettingsTop at={at} isOrgAdmin moneyLayer={moneyLayer} />
       <ScreenBody measure="42rem" flush>
         <ShownOrg orgId={orgId}>{children}</ShownOrg>
       </ScreenBody>
-    </>
+    </PageOrg>
   );
 }
 

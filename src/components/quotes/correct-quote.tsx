@@ -5,10 +5,9 @@ import { useFormatter, useTranslations } from "next-intl";
 
 import { Panel } from "@/components/panel/panel";
 import { EditQuoteForm } from "@/components/quotes/edit-quote-form";
-import { usePrice } from "@/components/quotes/quote-fields";
 import { QuotePhotoControls } from "@/components/quotes/quote-photos";
 import { QuotedItem, type QuotedItemFacts } from "@/components/quotes/quoted-item";
-import { useMoney } from "@/components/request/amount";
+import { usePrice } from "@/components/request/amount";
 import { useDay } from "@/components/use-day";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { SubmittedQuote } from "@/lib/quotes/quote-form";
@@ -124,7 +123,6 @@ function Converted({
   const t = useTranslations("quotes");
   const format = useFormatter();
   const inWords = usePrice();
-  const money = useMoney();
   const say = useDay(today);
   // As it was when the panel opened: a save refreshes the page under it.
   const [stored] = useState({ price, ...conversion });
@@ -133,7 +131,7 @@ function Converted({
     <p className="tabular-nums">
       {t("converted", {
         price: inWords(stored.price, currency),
-        amount: money(stored.amount, reportingCurrency),
+        amount: inWords(stored.amount, reportingCurrency),
         rate: t("atRate", {
           rate: format.number(stored.rate, { maximumFractionDigits: 4 }),
           date: say(stored.asOf),

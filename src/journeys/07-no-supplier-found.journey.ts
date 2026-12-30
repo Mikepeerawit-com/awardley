@@ -7,7 +7,9 @@ import {
   launchJourneyBrowser,
   messagesFor,
   openListTools,
+  pricePanel,
   signInInBrowser,
+  waitHidden,
   waitVisible,
   withPhoneSession,
 } from "./browser";
@@ -108,36 +110,49 @@ describe("Journey 7: recording 'no supplier found' clears the Item from unanswer
         page.getByRole("link", { name: new RegExp(escapeRegex(clientName)) }),
       );
 
-      // Open My work via the bottom navigation bar and follow the Item to its quote page.
+      // Open My work via the bottom navigation bar and answer for the Item right there.
       const bottomNav = page.getByRole("navigation", { name: t.nav.destinations });
 
       await bottomNav.getByRole("link", { name: t.myWork.title }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.myWork.title }));
 
-      const myWorkRow = page.getByRole("link", {
-        name: new RegExp(escapeRegex(productName)),
-      });
-
-      await waitVisible(myWorkRow);
-      await myWorkRow.click();
+      await page
+        .getByRole("listitem")
+        .filter({ hasText: productName })
+        .getByRole("button", { name: new RegExp(escapeRegex(t.tenders.sourcing.source)) })
+        .click();
 
       // Record "no supplier found" on the Item.
-      await waitVisible(
-        page.getByRole("heading", { level: 3, name: t.quotes.noSupplier.title }),
-      );
-      await page.getByLabel(t.quotes.noSupplier.note, { exact: true }).fill(refusalNote);
-      await page.getByRole("button", { name: t.quotes.noSupplier.record }).click();
+      await pricePanel(page, t.quotes.addTitle)
+        .getByRole("button", { name: t.quotes.noSupplier.title })
+        .click();
 
-      await waitVisible(
-        page.getByText(
-          `You found no supplier for this item: ${refusalNote}`,
-        ),
-      );
-      await waitVisible(page.getByRole("button", { name: t.quotes.noSupplier.clear }));
+      const answering = pricePanel(page, t.quotes.noSupplier.title);
 
-      // After: My work is empty — this Item is answered.
-      await bottomNav.getByRole("link", { name: t.myWork.title }).click();
+      await answering.getByRole("textbox", { name: t.quotes.noSupplier.note }).fill(refusalNote);
+      await answering.getByRole("button", { name: t.quotes.noSupplier.record }).click();
+
+      // After: the panel is gone and My work is empty — this Item is answered.
+      await waitHidden(answering);
+      expect(new URL(page.url()).pathname).toBe("/my-work");
       await waitVisible(page.getByText(t.myWork.empty));
+
+      // The address a reminder carries opens the same panel, and says what was answered.
+      await page.goto(
+        `${journeyBaseUrl()}/tenders/${tender.id}/items/${tender.items[0].id}/quote`,
+      );
+
+      const reminded = pricePanel(page, t.quotes.addTitle);
+
+      await waitVisible(
+        reminded.getByText(`You found no supplier for this item: ${refusalNote}`),
+      );
+      await waitVisible(reminded.getByRole("button", { name: t.quotes.noSupplier.clear }));
+
+      // There is nothing to go back to, so closing it leads to the client request.
+      await reminded.getByRole("button", { name: t.app.panel.close }).click();
+      await waitHidden(reminded);
+      expect(new URL(page.url()).pathname).toBe(`/tenders/${tender.id}`);
 
       // After: the row says nobody sells it, and is late no longer.
       await bottomNav.getByRole("link", { name: t.tenders.title }).click();

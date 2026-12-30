@@ -7,7 +7,6 @@ import { useState } from "react";
 import {
   addAssigneeAction,
   removeAssigneeAction,
-  type TenderFormState,
 } from "@/app/actions/tenders";
 import { useOpened } from "@/components/request/opened";
 import { PeopleBox } from "@/components/request/people-box";
@@ -123,7 +122,7 @@ function Myself({
   onSaved: () => void;
 }) {
   const t = useTranslations("tenders.assignees");
-  const [state, formAction, isPending] = useMenuAction<TenderFormState>(
+  const [state, formAction, isPending] = useMenuAction(
     isFinder ? removeAssigneeAction : addAssigneeAction,
     onSaved,
   );

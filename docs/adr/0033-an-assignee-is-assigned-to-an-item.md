@@ -1,6 +1,6 @@
 # An Assignee is assigned to a Tender Item, not to a Tender
 
-> **28 December 2026.** People are chosen in a box opened from the Item's row or its ··· since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Standing: an Assignee is assigned to an Item.
+> **28 December 2026.** People are chosen in a box opened from the Item's row or its ··· since [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Somebody who is not on the Item meets one button that puts them on it, in the panel for a price. Standing: an Assignee is assigned to an Item.
 
 _Written by the sellability design session of 15 September 2026._
 

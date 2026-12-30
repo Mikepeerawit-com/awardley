@@ -37,7 +37,7 @@ const { default: RootLayout } = await import("./layout");
 async function documentClasses(theme: "system" | "light" | "dark"): Promise<string[]> {
   chosen.theme = theme;
 
-  const html = await RootLayout({ children: null, params: Promise.resolve({}) });
+  const html = await RootLayout({ children: null, panel: null, params: Promise.resolve({}) });
 
   return String(html.props.className).split(" ");
 }
@@ -89,7 +89,7 @@ describe("the class the server writes on the document", () => {
  */
 describe("the language the server writes on the document", () => {
   it("is the locale the app is rendering in", async () => {
-    const html = await RootLayout({ children: null, params: Promise.resolve({}) });
+    const html = await RootLayout({ children: null, panel: null, params: Promise.resolve({}) });
 
     // `next-intl/server` is stubbed to `zh-Hans` at the head of this file, which is the
     // working language of the app and the half of the type scale with the most riding on

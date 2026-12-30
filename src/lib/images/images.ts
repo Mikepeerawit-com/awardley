@@ -132,6 +132,9 @@ export const imageProblems = [
   "too_large",
   "not_an_image",
   "not_uploaded",
+  // Said by the browser and never by the server: the request went out and no answer came back,
+  // so it may have worked.
+  "unanswered",
   "failed",
 ] as const;
 

@@ -11,7 +11,8 @@ import en from "@/messages/en.json";
 import { MyWorkList } from "./my-work-list";
 
 /**
- * Where a row on **My work** actually goes.
+ * Where a row on **My work** actually goes: its button to the form (ADR-0021), and its name to
+ * the Item in its client request (ADR-0045).
  *
  * The one claim ADR-0021 makes that no other test in this repo can see. The layout guard
  * measures this screen and the read decides what is on it; neither looks at an `href`, and
@@ -36,10 +37,14 @@ const row: MyWorkRow = {
   status: { tone: "signal", days: 1 },
 };
 
+/** Its button, which is a link drawn and read out as one. */
+const addPrice = () =>
+  screen.getByRole("button", { name: `Add price: ${row.productName}, ${row.reference}` });
+
 function renderList(items: MyWorkRow[] = [row]) {
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Bangkok">
-      <MyWorkList items={items} />
+      <MyWorkList items={items} today="2026-08-12" />
     </NextIntlClientProvider>,
   );
 }
@@ -48,9 +53,27 @@ describe("a row on My work", () => {
   it("links straight to the quote form for its own Item", () => {
     renderList();
 
-    expect(screen.getByRole("link").getAttribute("href")).toBe(
+    expect(addPrice().getAttribute("href")).toBe(
       `/tenders/${row.tenderId}/items/${row.itemId}/quote`,
     );
+  });
+
+  it("opens the Item in its client request from its name", () => {
+    renderList();
+
+    expect(screen.getByRole("link", { name: `${row.productName}, ${row.reference}` }).getAttribute("href")).toBe(
+      `/tenders/${row.tenderId}?item=${row.itemId}#item-${row.itemId}`,
+    );
+  });
+
+  it("is told apart by its name alone from the same product for another client", () => {
+    renderList([row, { ...row, itemId: "another", tenderId: "other", reference: "TR-2026-0151" }]);
+
+    for (const role of ["button", "link"]) {
+      const names = screen.getAllByRole(role).map((control) => control.getAttribute("aria-label"));
+
+      expect(new Set(names).size, role).toBe(2);
+    }
   });
 
   it("links at a path this app actually serves", () => {
@@ -79,17 +102,26 @@ describe("a row on My work", () => {
   it("names the Item, its client and its Tender reference", () => {
     renderList();
 
-    // Read off the link rather than the document, so that a string drawn *beside* the
-    // row would not satisfy it: what the criterion asks is that the thing you tap says
-    // which Item it is about.
-    const said = screen.getByRole("link").textContent ?? "";
+    // Read off the row rather than the document, so that a string drawn *beside* it would
+    // not satisfy it.
+    const said = screen.getByRole("listitem").textContent ?? "";
 
     // The Item is the subject — it is what the reminder that summoned somebody named —
     // and the other two say which supplier conversation the row belongs to.
     expect(said).toContain(row.productName);
     expect(said).toContain(row.clientName);
     expect(said).toContain(row.reference);
-    // The deadline that applies, and how far off it is, in the tender row's own words.
-    expect(said).toContain(en.tenders.row.due.internal_quote.tomorrow);
+    // The day the price is needed, and nothing louder while there is time.
+    expect(said).toContain("13 Aug");
+    expect(said).not.toContain(en.tenders.due.late);
+  });
+
+  it("says late once the day has gone by, and how many prices there are to find", () => {
+    renderList([
+      { ...row, internalQuoteDeadline: "2026-08-07", status: { tone: "alarm", days: -5 } },
+    ]);
+
+    expect(screen.getByRole("listitem").textContent).toContain(en.tenders.due.late);
+    expect(screen.getByRole("heading", { name: `${en.myWork.toFind} 1` })).toBeDefined();
   });
 });

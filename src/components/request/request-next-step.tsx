@@ -1,8 +1,8 @@
 import { ChevronDown } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
+import { PanelLink } from "@/components/panel/panel-link";
 import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
 import { GoToItem } from "@/components/request/opened";
 import { RecordSubmissionButton } from "@/components/tenders/outcome-controls";
@@ -60,7 +60,7 @@ export function RequestNextStep({
             variant="outline"
             nativeButton={false}
             aria-label={t("key.addFor", { number: owed[0].number })}
-            render={<Link href={quotePage(owed[0].id)} prefetch={false} />}
+            render={<PanelLink href={quotePage(owed[0].id)} />}
           >
             {list("sourcing.source")}
           </Button>
@@ -79,15 +79,14 @@ export function RequestNextStep({
           <ul className="pl-6">
             {owed.map(({ id, number, productName }) => (
               <li key={id}>
-                <Link
+                <PanelLink
                   href={quotePage(id)}
-                  prefetch={false}
                   className="text-signal-ink flex min-h-11 w-fit max-w-full min-w-11 items-center py-1 hover:underline lg:min-h-7"
                 >
                   <span className="min-w-0 wrap-anywhere">
                     {t("itemOption", { number, name: productName })}
                   </span>
-                </Link>
+                </PanelLink>
               </li>
             ))}
           </ul>
@@ -220,7 +219,7 @@ export function RequestNextStep({
     return (
       <Button
         nativeButton={false}
-        render={<Link href={quotePage(id)} prefetch={false} />}
+        render={<PanelLink href={quotePage(id)} />}
       >
         {list("sourcing.source")}
       </Button>

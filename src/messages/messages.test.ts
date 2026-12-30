@@ -21,7 +21,7 @@ import { imageProblems } from "@/lib/images/images";
 import { lineProblems, listProblems } from "@/lib/item-list/lines";
 import { moneyDirections } from "@/lib/money/direction";
 import { priceSheetWords } from "@/lib/price-sheet/words";
-import { matchTypes, quoteProblems } from "@/lib/quotes/quotes";
+import { quoteProblems } from "@/lib/quotes/quotes";
 import { tenderOutcomes } from "@/lib/tenders/outcome";
 import { groupRobotStatuses } from "@/lib/wecom/group-robot";
 import { testMentionStatuses } from "@/lib/wecom/test-mention";
@@ -180,10 +180,7 @@ describe.each(others)("%s", (locale) => {
         "tenders.request.price.on",
         // A URL WeCom issues. Translating it would make it a different address.
         "groupRobot.placeholder",
-        // A converted amount behind the mathematical sign for it. There is no word in
-        // either language to translate.
-        "quotes.approx",
-        // The per-cent sign beside the box it belongs to, for the same reason: it is a
+        // The per-cent sign beside the box it belongs to: it is a
         // sign rather than a word, and it is the same sign in both languages. It is in
         // the catalogue at all so that the screen holds no string the catalogue does not
         // — a locale that wanted percent written differently would have somewhere to say
@@ -396,10 +393,8 @@ describe.each(locales)("%s wording", (locale) => {
   });
 
   it("says when a row of My work is due, and how far off that is", () => {
-    // All four readings: the day itself, tomorrow, a date further out, and one gone by.
-    const missing = ["today", "tomorrow", "on", "passed"]
-      .map((when) => `tenders.row.due.internal_quote.${when}`)
-      .filter((key) => !flat.has(key));
+    // The day alone, and the word over one that has gone by (ADR-0045).
+    const missing = ["myWork.by", "tenders.due.late"].filter((key) => !flat.has(key));
 
     expect(missing).toEqual([]);
   });
@@ -527,12 +522,11 @@ describe.each(locales)("%s wording", (locale) => {
     expect(missing).toEqual([]);
   });
 
-  it("names both ways a Quote can answer the Item", () => {
-    // Exact and Alternative are radio labels, and a radio labelled
-    // `quotes.matchType.alternative` is one nobody can choose deliberately — which turns
-    // the one field that tells a reviewer they are being offered a different product into
-    // a guess.
-    const missing = matchTypes.filter((match) => !flat.has(`quotes.matchType.${match}`));
+  it("names an Alternative where it is entered and where it is read", () => {
+    // A box labelled with its own key is one nobody can tick deliberately, which turns the
+    // one field that tells a reviewer they are being offered a different product into a guess.
+    const missing = ["quotes.different", "quotes.alternativeProductName", "tenders.request.price.different"]
+      .filter((key) => !flat.has(key));
 
     expect(missing).toEqual([]);
   });
@@ -1326,8 +1320,9 @@ describe("the sourcing refusal reads as something the Assignee did", () => {
       for (const key of ["mine", "mineWithNote"]) expect(said(key)).toMatch(reader);
       for (const key of ["by", "byWithNote"]) expect(said(key)).toMatch(/^\{name\}/);
 
-      // The control and the heading over it are one name for one record.
-      expect(said("record")).toBe(said("title"));
+      // What is pressed, the heading over the note, and the row of the request afterwards are
+      // one name for one record. The first two are one message; the button under them is Save.
+      expect(flat.get("tenders.request.words.no_supplier")).toBe(said("title"));
     },
   );
 });

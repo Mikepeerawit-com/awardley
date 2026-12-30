@@ -6,18 +6,13 @@ import type { QuoteProblem } from "./quotes";
  * Whether a Quote answers the Item as asked, or offers something else.
  *
  * Lives here rather than in `./quotes` for the same reason the currency list lives
- * outside it: the radio group on the add-quote form renders these in the browser, and
- * that module is `server-only`. `./quotes` re-exports it, so the server-side check and
- * the picker cannot drift apart.
+ * outside it: the form reads it in the browser, and that module is `server-only`.
+ * `./quotes` re-exports it, so the server-side check and the form cannot drift apart.
  *
- * A list rather than a bare union: these are radio labels, and a radio reading
- * `quotes.matchType.alternative` is one nobody can choose deliberately — which turns the
- * single field that warns a reviewer they are being offered a different product into a
- * guess. `messages.test.ts` walks this.
+ * The form has one box, "This is a different product" (ADR-0045): ticked it posts
+ * `alternative`, and unticked it posts nothing, which is read as `exact`.
  */
-export const matchTypes = ["exact", "alternative"] as const;
-
-export type MatchType = (typeof matchTypes)[number];
+export type MatchType = "exact" | "alternative";
 
 /**
  * The add-quote form's half of a submit: what was typed, and what came back.
@@ -100,6 +95,16 @@ export function submittedQuote(formData: FormData): SubmittedQuote {
     detailNotes: text(formData, "detailNotes"),
     quotedAt: text(formData, "quotedAt"),
   };
+}
+
+/**
+ * The currency a price is being added in, from the two fields that ask for it: the choice beside
+ * the price, and the list behind "Other". Empty while "Other" is chosen and nothing in the list.
+ */
+export function chosenCurrency(formData: FormData): string {
+  const choice = text(formData, "currencyChoice");
+
+  return choice === "other" ? text(formData, "otherCurrency") : choice;
 }
 
 /**
@@ -191,7 +196,7 @@ export function quoteAsSubmitted(quote: {
  * Tenders they do not own, which is why this asks two questions and neither is about a
  * role.
  *
- * Lives here rather than in `./quotes` for the reason {@link matchTypes} does — that
+ * Lives here rather than in `./quotes` for the reason {@link MatchType} does — that
  * module is `server-only`, and the Quote list and the edit page both have to ask this in
  * a component that renders in a browser test. `./quotes` re-exports it, and its own
  * standing check calls it, so the sentence the server enforces and the one the screens

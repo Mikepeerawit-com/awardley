@@ -1,173 +1,169 @@
 "use client";
 
-import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
+import { clearNoSupplierFoundAction, recordNoSupplierFoundAction } from "@/app/actions/quotes";
+import { announce } from "@/components/frame/announcer";
 import {
-  clearNoSupplierFoundAction,
-  recordNoSupplierFoundAction,
-  type QuoteFormState,
-} from "@/app/actions/quotes";
-import { QuoteProblemNotice } from "@/components/quotes/quote-problem";
+  PanelBody,
+  PanelFoot,
+  panelAside,
+  panelMain,
+  usePanelClose,
+} from "@/components/panel/panel";
+import { Field } from "@/components/quotes/quote-fields";
+import { SaveRefusal } from "@/components/quotes/save-refusal";
+import { useQuoteSave } from "@/components/quotes/use-quote-save";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import type { NoSupplierFound } from "@/lib/quotes/quotes";
-
-const initialState: QuoteFormState = {};
+import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
+import { Textarea } from "@/components/ui/textarea";
 
 /**
- * "I could not source this."
+ * "No supplier found": the other answer to the same question, and the panel's other face.
  *
- * A third state, and the whole reason it exists is that it is *not* silence. An Item
- * nobody has touched and an Item somebody has already given up on mean opposite things
- * when deciding whether to Bid at all — and only one of them is worth chasing an Assignee
- * about. Recording it is also how an Assignee stops the app asking them for work that
- * cannot be done.
+ * It is *not* silence. An Item nobody has touched and an Item somebody has already given up on
+ * mean opposite things when deciding whether to Bid at all, and recording it is how somebody
+ * stops the app asking them for a price that is not to be had.
  *
- * It is per-Assignee, never per-Item, and the screen says so. Assignees compete rather
- * than divide (ADR-0004): one of them failing to find a supplier is a fact about their
- * suppliers, not a verdict on the Item, and a colleague may well be holding a price for
- * the same thing.
- *
- * **The pending words stay in the voice the buttons are written in** (#144). `CONTEXT.md`
- * says this control is stated as something the Assignee did rather than a status they set
- * — *I could not source this* / *I found one after all* — so the beat between the press
- * and the write is *Recording it…* and *Taking it back…*, which are still that act in
- * progress. A bare *Saving…* would answer a sentence about a person in the voice of a
- * form, at the one moment the person is watching to see whether they were heard.
+ * It is per person and never per Item, and the panel says so: one of them finding nobody is a
+ * fact about their suppliers, not a verdict on the Item (ADR-0004).
  */
 export function NoSupplierFoundForm({
   tenderId,
   tenderItemId,
-  mine,
-  others,
   reportingCurrency,
+  about,
+  note,
+  onNote,
+  onInstead,
+  staysOpen,
 }: {
   tenderId: string;
   tenderItemId: string;
-  /** The caller's own record, if they have left one. */
-  mine: NoSupplierFound | null;
-  /** Everybody else's, shown as fact rather than as something to act on. */
-  others: NoSupplierFound[];
-  /** Carried only so the shared refusal notice can name it — see `QuoteProblemNotice`. */
   reportingCurrency: string;
+  /** What the answer is about, at the top of the panel. */
+  about?: React.ReactNode;
+  /** What is typed so far, kept by the panel so that a look at the other face loses none of it. */
+  note: string;
+  onNote: (note: string) => void;
+  /** Back to the price, with whatever was typed there. */
+  onInstead: () => void;
+  /**
+   * Photos are held for the price: the answer is saved, and the panel goes back to them. Asked
+   * when the answer comes, because one may have arrived from the camera meanwhile.
+   */
+  staysOpen: () => boolean;
 }) {
   const t = useTranslations("quotes.noSupplier");
+  const close = usePanelClose();
+  const { state, isBusy, form } = useQuoteSave("noSupplier", async (formData) => {
+    const answer = await recordNoSupplierFoundAction({}, formData);
+
+    if (answer.error !== undefined) return answer;
+
+    announce(t("saved"));
+
+    if (staysOpen()) {
+      onInstead();
+
+      return {};
+    }
+
+    close();
+
+    return { closes: true };
+  });
 
   return (
-    <div className="flex flex-col gap-field">
-      <div className="flex flex-col gap-label">
-        <h3 className="type-subhead">{t("title")}</h3>
-        <p className="type-quiet">{t("hint")}</p>
-      </div>
+    <form {...form} className="flex min-h-0 flex-1 flex-col">
+      <input type="hidden" name="tenderId" value={tenderId} />
+      <input type="hidden" name="tenderItemId" value={tenderItemId} />
 
-      {others.length > 0 ? (
-        <ul className="type-quiet flex flex-col gap-1">
-          {others.map((other) => (
-            <li key={other.userId}>
-              {other.note
-                ? t("byWithNote", { name: other.name, note: other.note })
-                : t("by", { name: other.name })}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <PanelBody>
+        {about}
+        <Field id="noSupplierNote" label={t("note")}>
+          <Textarea
+            id="noSupplierNote"
+            name="note"
+            rows={3}
+            data-first
+            value={note}
+            onChange={(event) => onNote(event.currentTarget.value)}
+          />
+        </Field>
+        <p className="text-muted-foreground mt-3 text-sm break-words">{t("hint")}</p>
+        {isBusy ? null : (
+          <SaveRefusal
+            state={state}
+            tenderId={tenderId}
+            tenderItemId={tenderItemId}
+            reportingCurrency={reportingCurrency}
+          />
+        )}
+      </PanelBody>
 
-      {mine ? (
-        <ClearForm
-          tenderId={tenderId}
-          tenderItemId={tenderItemId}
-          mine={mine}
-          reportingCurrency={reportingCurrency}
-        />
-      ) : (
-        <RecordForm
+      <PanelFoot>
+        <button
+          type="button"
+          className={panelAside}
+          {...whileBusy(isBusy)}
+          onClick={() => (isBusy ? undefined : onInstead())}
+        >
+          {t("instead")}
+        </button>
+        <Button type="submit" focusableWhenDisabled disabled={isBusy} className={panelMain}>
+          {isBusy ? t("recording") : t("record")}
+        </Button>
+      </PanelFoot>
+    </form>
+  );
+}
+
+/**
+ * Taking it back without a price to show for it yet: a supplier rings back, or somebody thinks
+ * of one more to try. Saving a price takes it back too, on the server.
+ */
+export function FoundOneAside({
+  tenderId,
+  tenderItemId,
+  reportingCurrency,
+  isSaving,
+}: {
+  tenderId: string;
+  tenderItemId: string;
+  reportingCurrency: string;
+  /** A price is being saved, which takes the answer back by itself. */
+  isSaving: boolean;
+}) {
+  const t = useTranslations("quotes.noSupplier");
+  const { state, isBusy, press } = useQuoteSave("takingBack", (formData) =>
+    clearNoSupplierFoundAction({}, formData),
+  );
+  // Taken back, "No supplier found" stands here again.
+  const taken = useHandsOnFocus<HTMLDivElement>((gone) => {
+    const foot = gone.parentElement;
+
+    return () => foot?.querySelector("button");
+  });
+
+  return (
+    <div ref={taken} className="flex min-w-0 flex-col items-center lg:items-start">
+      <button
+        type="button"
+        className={panelAside}
+        {...whileBusy(isBusy || isSaving)}
+        onClick={() => (isSaving ? undefined : press({ tenderId, tenderItemId }))}
+      >
+        {isBusy ? t("clearing") : t("clear")}
+      </button>
+      {isBusy ? null : (
+        <SaveRefusal
+          state={state}
           tenderId={tenderId}
           tenderItemId={tenderItemId}
           reportingCurrency={reportingCurrency}
         />
       )}
     </div>
-  );
-}
-
-function RecordForm({
-  tenderId,
-  tenderItemId,
-  reportingCurrency,
-}: {
-  tenderId: string;
-  tenderItemId: string;
-  reportingCurrency: string;
-}) {
-  const t = useTranslations("quotes.noSupplier");
-  const [state, formAction, isPending] = useActionState(
-    recordNoSupplierFoundAction,
-    initialState,
-  );
-
-  return (
-    <form action={formAction} className="flex flex-col gap-field">
-      <input type="hidden" name="tenderId" value={tenderId} />
-      <input type="hidden" name="tenderItemId" value={tenderItemId} />
-
-      <QuoteProblemNotice error={state.error} reportingCurrency={reportingCurrency} />
-
-      <div className="flex flex-col gap-label">
-        <Label htmlFor={`nsf-note-${tenderItemId}`}>{t("note")}</Label>
-        <Input
-          id={`nsf-note-${tenderItemId}`}
-          name="note"
-          placeholder={t("notePlaceholder")}
-        />
-      </div>
-
-      <div>
-        <Button type="submit" variant="outline" disabled={isPending}>
-          {isPending ? t("recording") : t("record")}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
-/**
- * Taking it back, which happens: a supplier rings back, or somebody thinks of one more to
- * try. Entering a Quote clears it too, on the server — an Assignee who has just sourced
- * the Item is no longer somebody who could not.
- */
-function ClearForm({
-  tenderId,
-  tenderItemId,
-  mine,
-  reportingCurrency,
-}: {
-  tenderId: string;
-  tenderItemId: string;
-  mine: NoSupplierFound;
-  reportingCurrency: string;
-}) {
-  const t = useTranslations("quotes.noSupplier");
-  const [state, formAction, isPending] = useActionState(
-    clearNoSupplierFoundAction,
-    initialState,
-  );
-
-  return (
-    <form action={formAction} className="flex flex-col gap-field">
-      <input type="hidden" name="tenderId" value={tenderId} />
-      <input type="hidden" name="tenderItemId" value={tenderItemId} />
-
-      <p className="text-sm">{mine.note ? t("mineWithNote", { note: mine.note }) : t("mine")}</p>
-
-      <QuoteProblemNotice error={state.error} reportingCurrency={reportingCurrency} />
-
-      <div>
-        <Button type="submit" variant="ghost" disabled={isPending}>
-          {isPending ? t("clearing") : t("clear")}
-        </Button>
-      </div>
-    </form>
   );
 }

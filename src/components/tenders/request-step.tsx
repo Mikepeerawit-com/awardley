@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
+import { PanelLink } from "@/components/panel/panel-link";
 import { Button } from "@/components/ui/button";
 import type { NextStep } from "@/lib/tenders/next-step";
 import { cn } from "@/lib/utils";
@@ -12,8 +13,8 @@ export type Names = ReadonlyMap<string, string>;
  * The next step in a row of the list: a button where the reader can take it, and the words
  * alone where they cannot (ADR-0045).
  *
- * A button leads to where the step is done, on a page that exists: an Item's own price form,
- * or the client request opened at the Item it is about.
+ * A button leads to where the step is done: the form for an Item's price, over this list, or
+ * the client request opened at the Item it is about.
  */
 export function RequestStep({
   tenderId,
@@ -28,12 +29,12 @@ export function RequestStep({
 }) {
   const t = useTranslations("tenders");
   const page = `/tenders/${tenderId}`;
-  const key = (href: string, words: string) => (
+  const key = (href: string, words: string, panel = false) => (
     <Button
       variant="outline"
       size="sm"
       nativeButton={false}
-      render={<Link href={href} prefetch={false} />}
+      render={panel ? <PanelLink href={href} /> : <Link href={href} prefetch={false} />}
       className="text-foreground relative h-7 px-3 text-[13px] max-[379px]:px-2.5 after:absolute after:inset-x-0 after:-inset-y-[9px] lg:h-6 lg:px-2 lg:text-xs lg:after:hidden"
     >
       {words}
@@ -52,20 +53,17 @@ export function RequestStep({
         t(names.size > 1 ? "step.ask" : "step.askSelf"),
       );
     case "add":
-      return key(
-        `${page}/items/${step.items[0]}/quote`,
-        t("step.add", { count: step.items.length }),
-      );
-    case "choose":
-      return key(
-        `${page}?item=${step.items[0]}#item-${step.items[0]}`,
-        t("step.choose", { count: step.items.length }),
-      );
     case "all_ruled_out":
     case "answered_unpriced":
       return key(
         `${page}/items/${step.items[0]}/quote`,
         t("step.add", { count: step.items.length }),
+        true,
+      );
+    case "choose":
+      return key(
+        `${page}?item=${step.items[0]}#item-${step.items[0]}`,
+        t("step.choose", { count: step.items.length }),
       );
     case "price_sheet":
       return step.unsold.length > 0

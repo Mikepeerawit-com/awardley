@@ -7,11 +7,13 @@ import {
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  pricePanel,
   signInInBrowser,
+  waitHidden,
   waitVisible,
   withPhoneSession,
 } from "./browser";
-import { JourneyWorld, relativeDates } from "./fixtures";
+import { type JourneyMember, JourneyWorld, relativeDates } from "./fixtures";
 
 /**
  * Journey 12 (English, on a computer):
@@ -23,6 +25,7 @@ import { JourneyWorld, relativeDates } from "./fixtures";
  * Breaks in the app that would turn this journey red:
  * - `Scroller` keeping one place for the list instead of one for each view of it.
  * - The list drawn outside the box that keeps the place.
+ * - The list no longer keeping what is read after a price was closed or saved over it.
  */
 
 let browser: Browser;
@@ -50,30 +53,39 @@ const scrollTo = async (page: Page, top: number) => {
   await expect.poll(() => place(page)).toBe(top);
 };
 
+/** Somebody with forty client requests, each of which wants their own price. */
+async function longList(emailPrefix: string): Promise<JourneyMember> {
+  const { daysFromNow } = relativeDates();
+
+  world = new JourneyWorld();
+  const owner = await world.createMember(await world.createOrg("Larkfield Medical"), {
+    name: "Mali Suksan",
+    emailPrefix,
+    locale: "en",
+  });
+
+  for (let number = 1; number <= 40; number++) {
+    const tender = await world.createTender(owner, {
+      clientName: `Clinic ${number}`,
+      title: "Dressings",
+      dateReceived: daysFromNow(-1),
+      internalQuoteDeadline: daysFromNow(3),
+      clientSubmissionDeadline: daysFromNow(3 + number),
+      expectedDecisionDate: null,
+      notes: null,
+      items: [{ productName: `Gauze ${number}`, description: null, quantity: 10, unit: "box" }],
+    });
+
+    await world.assign(owner, tender.items[0].id, owner);
+  }
+
+  return owner;
+}
+
 describe("Journey 12: Back finds the place in every view of the list", () => {
   it("keeps the place in two views, and after a client request was opened", async () => {
     const t = messagesFor("en");
-    const { daysFromNow } = relativeDates();
-
-    world = new JourneyWorld();
-    const owner = await world.createMember(await world.createOrg("Larkfield Medical"), {
-      name: "Mali Suksan",
-      emailPrefix: "j12-owner",
-      locale: "en",
-    });
-
-    for (let number = 1; number <= 40; number++) {
-      await world.createTender(owner, {
-        clientName: `Clinic ${number}`,
-        title: "Dressings",
-        dateReceived: daysFromNow(-1),
-        internalQuoteDeadline: daysFromNow(3),
-        clientSubmissionDeadline: daysFromNow(3 + number),
-        expectedDecisionDate: null,
-        notes: null,
-        items: [{ productName: "Gauze", description: null, quantity: 10, unit: "box" }],
-      });
-    }
+    const owner = await longList("j12-owner");
 
     await withPhoneSession(browser, "12-back-to-the-list", async (page) => {
       await page.setViewportSize(desk);
@@ -112,4 +124,63 @@ describe("Journey 12: Back finds the place in every view of the list", () => {
       await expect.poll(() => place(page)).toBe(600);
     });
   });
+
+  it.each(["the list", "My work"] as const)(
+    "keeps the place in %s under a price that is closed or saved, and goes on keeping it",
+    async (which) => {
+      const t = messagesFor("en");
+      const owner = await longList(which === "the list" ? "j12-list" : "j12-work");
+
+      await withPhoneSession(browser, "12-price-over-the-list", async (page) => {
+        await page.setViewportSize(desk);
+        await signInInBrowser(page, journeyBaseUrl(), {
+          email: owner.email,
+          password: owner.password,
+        });
+        if (which === "My work") {
+          await page
+            .getByRole("navigation", { name: t.nav.destinations })
+            .getByRole("link", { name: t.myWork.title })
+            .click();
+        }
+
+        const row = (clinic: number) =>
+          page.locator("main li").filter({
+            has: page.getByRole("link", {
+              name: new RegExp(which === "the list" ? `^Clinic ${clinic},` : `^Gauze ${clinic}\\b`),
+            }),
+          });
+        const key = (clinic: number) => row(clinic).getByRole("button", { name: /^Add price/ });
+        const panel = pricePanel(page, t.quotes.addTitle);
+
+        await waitVisible(key(1));
+        await scrollTo(page, 300);
+        await key(16).click();
+        await waitVisible(panel);
+        expect(await place(page)).toBe(300);
+        await page.goBack();
+        await waitHidden(panel);
+        expect(await place(page)).toBe(300);
+
+        // Closed, the list goes on remembering where it is read.
+        await scrollTo(page, 420);
+        await key(18).click();
+        await panel.getByLabel(t.quotes.supplier, { exact: true }).fill("Harbor Medical Supply");
+        await panel.getByLabel(t.quotes.priceForOne.replace("{unit}", "box")).fill("145");
+        await panel
+          .getByRole("button", { name: t.quotes.saveAmount.replace("{amount}", "THB 145.00") })
+          .click();
+        await waitHidden(panel);
+        await waitHidden(key(18));
+        expect(await place(page)).toBe(420);
+
+        await scrollTo(page, 540);
+        await row(22).getByRole("link").first().click();
+        await waitVisible(page.locator("#items"));
+        await page.goBack();
+        await waitVisible(key(22));
+        await expect.poll(() => place(page)).toBe(540);
+      });
+    },
+  );
 });

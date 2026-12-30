@@ -33,7 +33,10 @@ export function Frame({
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col lg:grid lg:h-screen lg:flex-none lg:grid-cols-[var(--spacing-side)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:bg-sidebar">
+    <div
+      data-app-frame
+      className="flex min-w-0 flex-1 flex-col lg:grid lg:h-screen lg:flex-none lg:grid-cols-[var(--spacing-side)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:bg-sidebar"
+    >
       <SideMenu at={at} account={account} />
       <div className="flex min-w-0 flex-1 flex-col lg:py-2 lg:pr-2">
         <div className="lg:border-hairline lg:rounded-surface flex min-w-0 flex-1 flex-col lg:min-h-0 lg:overflow-hidden lg:border lg:bg-background">

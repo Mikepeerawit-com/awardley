@@ -405,7 +405,7 @@ describe("loading the item sourcing screen", () => {
       [photographedQuoteId, bareQuoteId, rivalQuoteId].sort(),
     );
     // A Quote with no photos is absent from the map rather than present and empty, which
-    // is what `listQuotePhotosByQuote` has always done and what `QuoteList` expects.
+    // is what `listQuotePhotosByQuote` has always done and what the panel expects.
     expect(screen.photos.has(bareQuoteId)).toBe(false);
   });
 

@@ -12,7 +12,7 @@ export const rowKey =
 
 /** "Remove" at the end of a line: quiet until pointed at. */
 export const quietKey =
-  "text-ink-faint hover:text-destructive rounded-control flex min-h-11 min-w-11 items-center justify-end text-xs lg:min-h-6 lg:min-w-0";
+  "text-ink-faint hover:text-destructive aria-disabled:text-ink-faint rounded-control flex min-h-11 min-w-11 items-center justify-end text-xs lg:min-h-6 lg:min-w-0";
 
 /** "+ Add …" under a list. */
 export const addKey =

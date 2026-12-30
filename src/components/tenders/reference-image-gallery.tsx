@@ -24,7 +24,7 @@ import type { ReferenceImage } from "@/lib/images/reference-images";
  * already dealt with.
  *
  * The pictures are shown here rather than counted, which is the opposite of the Tender
- * detail screen (see `image-count-badge.tsx`). Assigning needs *seeing*: nobody can
+ * detail screen (see `request/pictures.tsx`). Assigning needs *seeing*: nobody can
  * say which Item a picture is of from a filename. There are no generated derivatives to
  * show instead, so each tile loads the full compressed upload — hence `loading="lazy"` on
  * every one of them, and hence tapping one being what opens it at size rather than a

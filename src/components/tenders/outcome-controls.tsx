@@ -14,6 +14,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
 import { KeepingSelect, useKeptChoice } from "@/components/ui/keeping-select";
 import { NativeSelect } from "@/components/ui/native-select";
+import { orNoAnswer } from "@/lib/lost-reply";
 import { itemOutcomes, type ItemOutcome } from "@/lib/tenders/outcome";
 
 /**
@@ -37,7 +38,10 @@ export function RecordSubmissionButton({
   variant?: "default" | "outline";
 }) {
   const t = useTranslations("tenders.outcome");
-  const [state, formAction, isPending] = useActionState(recordSubmissionAction, initialState);
+  const [state, formAction, isPending] = useActionState(
+    orNoAnswer(recordSubmissionAction),
+    {},
+  );
   // Sent, it gives way to the next step's own button, and the keyboard goes on from there.
   const form = useHandsOnFocus<HTMLFormElement>((gone) => {
     const step = gone.closest("section");

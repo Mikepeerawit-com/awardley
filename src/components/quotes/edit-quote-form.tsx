@@ -1,108 +1,253 @@
 "use client";
 
-import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import { updateQuoteAction, type QuoteFormState } from "@/app/actions/quotes";
-import { Field, QuoteFieldInputs } from "@/components/quotes/quote-fields";
-import { QuoteProblemNotice } from "@/components/quotes/quote-problem";
+import { deleteQuoteAction, updateQuoteAction } from "@/app/actions/quotes";
+import { announce } from "@/components/frame/announcer";
+import {
+  PanelBody,
+  PanelFoot,
+  PanelNotice,
+  panelAside,
+  panelMain,
+  usePanelClose,
+} from "@/components/panel/panel";
+import {
+  QuoteFieldInputs,
+  showInvalidField,
+  usePrice,
+  useSaveLabel,
+} from "@/components/quotes/quote-fields";
+import { SaveRefusal } from "@/components/quotes/save-refusal";
+import { useAnswers } from "@/components/quotes/use-answers";
+import { useQuoteSave } from "@/components/quotes/use-quote-save";
 import { Button } from "@/components/ui/button";
-import { type MatchType, type SubmittedQuote } from "@/lib/quotes/quote-form";
-
-const initialState: QuoteFormState = {};
+import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
+import { useIsLive } from "@/components/ui/use-is-live";
+import type { SubmittedQuote } from "@/lib/quotes/quote-form";
 
 /**
- * Correcting a Quote that is already written down.
+ * Correcting a Quote that is already written down: the same form as adding one, with the
+ * stored Quote in it.
  *
- * The same fields as the entry form, seeded from the stored Quote instead of from a blank,
- * and refused submits carry back what was typed for the same reason they do there.
+ * **No currency input.** The currency is shown and not offered: it decides what the stored
+ * `unit_price` means, so changing it is a different Quote rather than a correction (ADR-0018),
+ * and the server has no field to read it from on this path. The sentence under the price says
+ * so, and what the correction takes the place of.
  *
- * **No currency input, and no photo picker.** The currency is shown and not offered: it
- * decides what the stored `unit_price` means, so changing it is a different Quote rather
- * than a correction (ADR-0018), and the server has no field to read it from on this path.
- * Photos are attached from the Quote's own row on the sourcing screen, which is where they
- * already live — an edit form that also uploaded would be a second way to do one thing.
+ * ## Deleting asks only when it costs something
  *
- * A plain server action, unlike the entry form: nothing here has to be sequenced in the
- * browser, so this one keeps the progressive enhancement that one gives up.
+ * A Quote that is its Item's Selected Quote takes the selection with it, so the first press
+ * asks, naming that. Every other price goes on one press, as it does from the menu of its row.
+ * `deleteQuote` refuses an unconfirmed delete of a Selected Quote anyway, and that refusal is
+ * the second way into the same question, for a price chosen while this panel was open.
  */
 export function EditQuoteForm({
   tenderId,
   tenderItemId,
   quoteId,
-  currency,
   defaults,
+  isSelected,
   reportingCurrency,
+  openMore,
+  about,
+  converted,
+  photos,
+  isWaiting = false,
 }: {
   tenderId: string;
   tenderItemId: string;
   quoteId: string;
-  /** Shown, never posted. The stored value is the only one the server will use. */
-  currency: string;
   /** The Quote as it stands, in the shape the inputs seed from. */
   defaults: SubmittedQuote;
+  /** Whether it is the Item's Selected Quote, and so costs a decision to delete. */
+  isSelected: boolean;
   /**
-   * The Tender's Reporting Currency — a different thing from `currency` above, which is
-   * what this one supplier quoted in. Carried only so the shared refusal notice can name
-   * it; re-freezing a corrected Quote can still fail for want of a rate (ADR-0018).
+   * The Tender's Reporting Currency, a different thing from the currency this supplier quoted
+   * in. Carried so that a refusal can name it: re-freezing can still fail for want of a rate.
    */
   reportingCurrency: string;
+  /** Arriving for the photos, which are behind More. */
+  openMore?: boolean;
+  /** What the price is for, at the top of the panel. */
+  about?: ReactNode;
+  /** What the stored price is in the Tender's Reporting Currency. */
+  converted?: ReactNode;
+  /** Its photos, told whether the price is being saved. */
+  photos?: (isSaving: boolean) => ReactNode;
+  /**
+   * A photo is being added or removed. Saving would close the panel over the answer to that,
+   * so it waits.
+   */
+  isWaiting?: boolean;
 }) {
   const t = useTranslations("quotes");
-  const [state, formAction, isPending] = useActionState(updateQuoteAction, initialState);
+  const price = usePrice();
+  const close = usePanelClose();
+  // What this correction takes the place of. Not read off the page again: saving refreshes the
+  // page under the panel, and the sentence would then name the new price as the old one.
+  const [stored] = useState(defaults);
+  const { form, typed, read } = useAnswers(stored, { currency: stored.currency });
+  const label = useSaveLabel(typed);
+  const isLive = useIsLive();
+  const [isAsking, setIsAsking] = useState(false);
+  /** Which of the two was pressed last, and so whose refusal there is to read. */
+  const [last, setLast] = useState<"correction" | "removal" | null>(null);
 
-  // Seeded from the stored Quote, and afterwards the user's own. Unlike the entry form
-  // this never resets: a correction ends by leaving the page, so there is no next one.
-  const [matchType, setMatchType] = useState<MatchType>(
-    defaults.matchType === "alternative" ? "alternative" : "exact",
-  );
+  const correction = useQuoteSave("correcting", async (formData) => {
+    const answer = await updateQuoteAction({}, formData);
 
-  const fields = state.submitted ?? defaults;
+    if (answer.error !== undefined) return answer;
+
+    announce(t("saved"));
+    close();
+
+    return { closes: true };
+  });
+
+  const removal = useQuoteSave("deleting", async (formData) => {
+    const answer = await deleteQuoteAction({}, formData);
+
+    if (answer.error === "clears_selection") setIsAsking(true);
+    if (answer.error !== undefined) return answer;
+
+    announce(t("deleted"));
+    close();
+
+    return { closes: true };
+  });
+
+  const isSaving = correction.isBusy || removal.isBusy;
+  const isBusy = isSaving || isWaiting;
+  const refusal = last === null ? {} : { correction, removal }[last].state;
+
+  function remove(clearingSelection: boolean) {
+    if (isBusy) return;
+
+    setLast("removal");
+    removal.press({
+      tenderId,
+      quoteId,
+      ...(clearingSelection ? { clearingSelection: "true" } : {}),
+    });
+  }
+
+  function ask(isAsked: boolean) {
+    setLast(null);
+    setIsAsking(isAsked);
+  }
 
   return (
-    <form action={formAction} className="flex flex-col gap-group">
+    <form
+      ref={form}
+      onChange={read}
+      onSubmit={(event) => {
+        if (removal.isBusy || isWaiting) return event.preventDefault();
+
+        setLast("correction");
+        correction.form.onSubmit(event);
+      }}
+      onInvalidCapture={showInvalidField}
+      className="flex min-h-0 flex-1 flex-col"
+    >
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="tenderItemId" value={tenderItemId} />
       <input type="hidden" name="quoteId" value={quoteId} />
 
-      <QuoteProblemNotice error={state.error} reportingCurrency={reportingCurrency} />
+      <PanelBody>
+        {about}
+        <QuoteFieldInputs
+          defaults={stored}
+          typed={typed}
+          reportingCurrency={reportingCurrency}
+          replaces={price(Number(stored.unitPrice), stored.currency)}
+          converted={converted}
+          state={correction.state}
+          openMore={openMore}
+          photos={photos?.(isSaving)}
+        />
+        {isSaving ? null : isAsking ? (
+          <PanelNotice className="mt-auto flex flex-col gap-1 pt-4 pb-2">
+            <span className="font-medium">
+              {t("deletePrompt", { supplier: stored.supplierName })}
+            </span>
+            <span className="text-muted-foreground">{t("error.clears_selection")}</span>
+          </PanelNotice>
+        ) : null}
+        {/* Under the question too: "Delete it" may be refused, for a reason of its own. */}
+        {isSaving || refusal.error === "clears_selection" ? null : (
+          <SaveRefusal
+            state={refusal}
+            tenderId={tenderId}
+            tenderItemId={tenderItemId}
+            reportingCurrency={reportingCurrency}
+          />
+        )}
+      </PanelBody>
 
-      <QuoteFieldInputs
-        fields={fields}
-        matchType={matchType}
-        onMatchType={setMatchType}
-        currency={
-          // A read-only cell rather than a disabled select. A disabled input posts
-          // nothing, but a select that merely *looks* settled invites the question; this
-          // says the currency is a fact about the Quote, and the hint below the form says
-          // what to do when it is the wrong one.
-          <Field id="currency" label={t("currency")}>
-            <p
-              id="currency"
-              className="border-input text-muted-foreground flex h-11 lg:h-8 items-center rounded-control border px-3 text-sm"
+      <PanelFoot>
+        {isAsking ? (
+          <>
+            {removal.isBusy ? null : <KeepIt onClick={() => ask(false)} />}
+            {/* A button of its own, not Save turning red: that would fade from one to the other. */}
+            <Button
+              key="delete"
+              type="button"
+              variant="destructive"
+              focusableWhenDisabled
+              disabled={isBusy}
+              className={panelMain}
+              onClick={() => remove(true)}
             >
-              {t("editCurrency", { currency })}
-            </p>
-          </Field>
-        }
-      />
-
-      <p className="type-quiet">{t("editHint")}</p>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={isPending}>
-          {isPending ? t("saving") : t("saveCorrection")}
-        </Button>
-
-        <Button
-          variant="ghost"
-          nativeButton={false}
-          render={<Link href={`/tenders/${tenderId}/items/${tenderItemId}/quote`} />}
-        >
-          {t("cancel")}
-        </Button>
-      </div>
+              {removal.isBusy ? t("deleting") : t("deleteConfirm")}
+            </Button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              data-delete
+              className={panelAside}
+              {...whileBusy(isBusy)}
+              onClick={() => {
+                if (isBusy) return;
+                if (isSelected) ask(true);
+                else remove(false);
+              }}
+            >
+              {removal.isBusy ? t("deleting") : t("delete")}
+            </button>
+            <Button
+              type="submit"
+              focusableWhenDisabled={isLive}
+              disabled={!isLive || isBusy}
+              className={panelMain}
+            >
+              {correction.isBusy ? t("saving") : label}
+            </Button>
+          </>
+        )}
+      </PanelFoot>
     </form>
+  );
+}
+
+/**
+ * The way back from the question. "Delete" went when it was asked, so the keyboard starts from
+ * the answer that costs nothing, and goes back to "Delete" with it.
+ */
+function KeepIt({ onClick }: { onClick: () => void }) {
+  const t = useTranslations("quotes");
+  const button = useHandsOnFocus<HTMLButtonElement>((gone) => {
+    const form = gone.form;
+
+    return () => form?.querySelector<HTMLElement>("[data-delete]");
+  });
+
+  return (
+    <button ref={button} autoFocus type="button" className={panelAside} onClick={onClick}>
+      {t("deleteCancel")}
+    </button>
   );
 }

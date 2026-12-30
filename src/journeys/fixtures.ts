@@ -34,6 +34,20 @@ export type JourneyMember = {
   locale: Locale;
 };
 
+/** One price exactly as the database holds it. */
+export type SavedPrice = {
+  id: string;
+  unitPrice: number;
+  currency: string;
+  /** In the Tender's Reporting Currency. */
+  converted: number;
+  quotedUnit: string;
+  note: string | null;
+};
+
+/** A day no other suite writes an exchange rate for. */
+const ratesDay = "2015-03-19";
+
 /** One Tender Item exactly as the database holds it. */
 export type SavedItem = {
   productName: string;
@@ -65,6 +79,7 @@ export class JourneyWorld {
   private readonly orgIds: string[] = [];
   private readonly userIds: string[] = [];
   private readonly sessions = new Map<string, SessionCookieStore>();
+  private hasRates = false;
 
   /**
    * Creates an isolated made-up organisation on the seeded `paid` plan with an explicit
@@ -317,6 +332,43 @@ export class JourneyWorld {
     }));
   }
 
+  /** The prices of an Item, straight from the database. */
+  async savedPrices(tenderItemId: string): Promise<SavedPrice[]> {
+    const { data, error } = await this.service
+      .from("quotes")
+      .select("id, unit_price, currency, unit_price_reporting, quoted_unit, detail_notes")
+      .eq("tender_item_id", tenderItemId);
+
+    if (error) throw error;
+
+    return data.map((row) => ({
+      id: row.id,
+      unitPrice: Number(row.unit_price),
+      currency: row.currency,
+      converted: Number(row.unit_price_reporting),
+      quotedUnit: row.quoted_unit,
+      note: row.detail_notes,
+    }));
+  }
+
+  /**
+   * Stores made-up rates for baht and yuan, which the app falls back to: nothing here reaches
+   * the rate service.
+   */
+  async knowRates(): Promise<void> {
+    this.hasRates = true;
+
+    const { error } = await this.service.from("fx_rates").upsert(
+      [
+        { currency: "THB", as_of: ratesDay, rate_per_eur: 40 },
+        { currency: "CNY", as_of: ratesDay, rate_per_eur: 8 },
+      ],
+      { onConflict: "currency,as_of" },
+    );
+
+    if (error) throw error;
+  }
+
   /** The files listed on a Tender, straight from the database. */
   async savedFiles(
     tenderId: string,
@@ -431,6 +483,13 @@ export class JourneyWorld {
       } else {
         this.orgIds.length = 0;
       }
+    }
+
+    if (this.hasRates) {
+      const { error } = await this.service.from("fx_rates").delete().eq("as_of", ratesDay);
+
+      if (error) errors.push(`delete rates of ${ratesDay}: ${error.message}`);
+      else this.hasRates = false;
     }
 
     this.sessions.clear();

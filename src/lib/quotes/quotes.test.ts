@@ -25,6 +25,7 @@ import {
   type QuoteCorrection,
   type QuoteFields,
 } from "./quotes";
+import { storedPrice } from "./stored-price";
 
 /**
  * Quotes, through the session client and against the real local Postgres.
@@ -494,6 +495,19 @@ describe("entering a Quote", () => {
       [orgId, otherOrgId].sort(),
     );
   });
+});
+
+describe("the price as the form names it", () => {
+  it.each(["1e-3", "1.23456", "1.00005", "8.12345", "0.00005", "0.0018499999999999999"])(
+    "is the one the database keeps for %s",
+    async (typed) => {
+      const store = await signedInAs(assignee.email);
+      const quoteId = await aWrittenQuote(store, { unitPrice: Number(typed) });
+      const stored = await storedQuote(quoteId);
+
+      expect(Number(stored?.unit_price)).toBe(storedPrice(typed));
+    },
+  );
 });
 
 describe("an Alternative", () => {

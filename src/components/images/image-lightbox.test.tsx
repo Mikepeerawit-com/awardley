@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import en from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
@@ -27,4 +27,18 @@ it.each([
   );
 
   expect(screen.getByRole("img").getAttribute("alt")).toBe(name);
+});
+
+it("closes when its picture is gone, and does not come back with the next one", () => {
+  const onClose = vi.fn();
+  const at = (images: { url: string; uploadedByName: string }[]) => (
+    <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Bangkok">
+      <ImageLightbox images={images} at={0} onMove={() => {}} onClose={onClose} />
+    </NextIntlClientProvider>
+  );
+  const { rerender } = render(at([{ url: "/made-up.jpg", uploadedByName: "Nok" }]));
+
+  expect(onClose).not.toHaveBeenCalled();
+  rerender(at([]));
+  expect(onClose).toHaveBeenCalled();
 });

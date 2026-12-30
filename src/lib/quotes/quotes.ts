@@ -16,7 +16,7 @@ import { ownsTender } from "@/lib/tenders/viewer";
 // Not `server-only`, unlike this module: the add-quote form renders the radio group in
 // the browser. Re-exported below so server-side callers keep reading it from the module
 // that owns Quotes.
-import { mayCorrectQuote, matchTypes, type MatchType } from "./quote-form";
+import { mayCorrectQuote, type MatchType } from "./quote-form";
 import { decisionOn, itemsWithQuotes, rulingsOn, type QuoteRuling } from "./decisions";
 import { findOrCreateSupplier } from "./suppliers";
 import { quoteIsIn, standingDecision, type ItemPlace } from "./standing-decision";
@@ -51,7 +51,7 @@ import { quoteIsIn, standingDecision, type ItemPlace } from "./standing-decision
  * checks in this file are what say why in words; the database refuses the same acts.
  */
 
-export { mayCorrectQuote, matchTypes, type MatchType };
+export { mayCorrectQuote, type MatchType };
 
 export type QuoteFields = {
   tenderItemId: string;

@@ -4,7 +4,8 @@ Decided 28 December 2026. The owner looked at drawings of every screen, chose th
 "Like Linear", and asked for them to be built in three parts: the shared basics, the work list
 with the page for one client request, and adding a price. **This record starts with the shared
 basics; each later part adds its own section.** The second part is under
-[The work list and the page for one client request](#the-work-list-and-the-page-for-one-client-request).
+[The work list and the page for one client request](#the-work-list-and-the-page-for-one-client-request),
+the third under [Adding and correcting a price](#adding-and-correcting-a-price).
 
 **Replaces the look, and only the look, of** ADR-0019 (typeface and hues), ADR-0021 (where the
 navigation is), ADR-0022 (the 1280px region), ADR-0024 (where the theme is chosen), ADR-0025
@@ -54,8 +55,6 @@ both languages. The email, the reminders and the WeCom messages keep the words t
 
 - **A field's edge is darker than drawn**, because it is held to 3:1 as before (WCAG 1.4.11).
 - **A strip of choices is 48px tall on a phone**, so that what is pressed inside it is 44px.
-- **The inside of the price form** has the new colours, type and words and its old arrangement,
-  until its own part is built.
 - **Nothing the drawings show that would be a new rule is built**: no undo of 8 seconds, no new
   question before deleting, no invitation limits.
 - **People keeps its controls in the row**, where the drawing has a menu.
@@ -149,7 +148,8 @@ Details, and a menu that is closed while it saves waits for its answer.
 **After a refusal every field shows what was last chosen**, and the next save sends that: the
 client's answer, the Item a picture is of, and the tick beside a person. Picking what is already
 picked saves nothing, so the two lists get a "Save" beside the reason until the choice is saved.
-A refused tick pressed again is taken back, and nothing is sent.
+A refused tick pressed again is taken back, and nothing is sent. Where no answer came it is sent,
+because the first press may be saved.
 
 **A price is said in the supplier's own currency first**, with the converted amount after it.
 The order is still the converted one's, so the rule of ADR-0029 that it is marked as derived
@@ -210,5 +210,128 @@ the names in the row open it, on a phone once the Item is open.
   Progress is "Finding prices" beside the view "Needs prices", which is another set.
 - **A button that is saving stays under the keyboard**, and what goes away with its act hands the
   keyboard to the nearest thing left. Never `disabled` while it saves.
+- **A key or a menu line that got no answer says so where it was pressed**, and that it may be done
+  already. The page stays as it was.
 - **A name and a unit wrap and are never cut** in the page for one client request, because the end
   is often what tells two apart.
+
+## Adding and correcting a price
+
+_The third part, built 29 December 2026._
+
+**Replaces:** the page a price was typed on and the page it was corrected on (their place in
+ADR-0021 and ADR-0022, not what they do), the list of the reader's saved prices on it, and the
+hints under its fields. **ADR-0018, ADR-0020, ADR-0033, ADR-0040 and ADR-0044 are untouched**: what
+is checked, who may save, what a photo costs and what a loader returns are as they were.
+
+### Decision
+
+**A price is typed over the page it was asked for on.** From 1024px up it is a panel over the
+middle of the client request or of My work; below that it is the whole screen. The page under it
+stays where it was, and closing leads back to it. It is one form wherever it is opened from.
+
+**The panel has an address, and it is the one the reminders have always sent.** Pressed inside
+the app, that address opens over the page the reader is on (`@panel`, an intercepted route).
+Opened from a reminder, or loaded again, it has the client request under it, open at the Item,
+and closing leads there. Back closes it, and Forward opens it again.
+
+**Three things are asked for: supplier, price and currency.** The currencies in sight are the
+Tender's Reporting Currency and CNY, and Other lists every one the app takes. A different
+product, the unit, the date, the delivery time, photos and the note are behind More, which opens by
+itself when one of them is what was refused.
+
+**The button says what will be saved**, amount and currency, with the decimals the database keeps:
+a wrong digit is read once more before it is a price.
+
+**Saving closes the panel.** The price is in the request behind it, and a second supplier is "Add
+another price" there. The page used to stay open for the next one, because it was also the only
+place an Assignee saw what they had saved.
+
+**After a refusal every field of it shows what was last typed or chosen**, the currency and what is
+behind More too.
+
+**What is saved is what the screen shows when Save is pressed.** The fields are the only place an
+answer is kept, whether it was filled in before the scripts arrived or after, and the currency is
+read out of its two fields at every save. The amount on the button and the unit in the label are
+read from the same fields, and name nothing until they can be. "Other" with no currency chosen
+sends nothing and asks for one.
+
+**Save and the photos are switched off until the page can answer.** Until its scripts have arrived
+nothing is sent, by a press or by Enter, and no press is kept for later. What is typed by then
+stays, and the first Save after that sends it. Whoever is typing at that moment types on: the panel
+sets the first focus only where nobody is in it yet, or where it turns to another view, and the
+caret stays where it was.
+
+**No supplier found is the other face of the same panel**, with its note, and turning either way
+loses nothing that was typed. Saving it closes the panel, except over photos that were picked for a
+price: then the price comes back, with them in it. An Assignee who has said it finds "I found one after all" in the same
+place.
+
+**Correcting a price is the same form**, filled in, with the old amount said beside the new one,
+and its unit too once another is typed.
+It says that the currency cannot be changed there (ADR-0018), and deleting asks what it asked
+before: only where the price is the one chosen. For a price in another currency it also says what
+it came to, at which rate and of which day, and when that was only the last known rate: the row in
+the request says that to the Owner alone, and the one who found the price read it on the old page.
+
+**Somebody who is not on the Item is given the way in**: one button that puts them on it, and the
+form then takes its place (ADR-0033). They are not sent what the others on the Item wrote until
+they are on it, as before.
+
+### Where this differs from the drawings, on purpose
+
+- **"6 × piece needed"**, because a unit is free text and has no plural.
+- **My work has no quantity and no group of answered Items.** Neither is in what its loader
+  returns, and this part changed no loader.
+- **What the client said about the Item is in the panel**: its description, codes and pictures,
+  and, for somebody who is on the Item, a colleague's "No supplier found" with its note. They
+  were on the old page, and the person on the phone to a supplier needs them.
+- **Over My work, and from a reminder, the panel names the client and the day**, because the page
+  behind it does not say them.
+- **What may already have happened is not called undone.** Where the connection was lost before the
+  answer came, the panel says that the price may be saved, corrected or deleted already, or the
+  answer given, and says what to do about each. Photos that may be with their price already are not
+  called missing, also after another try was refused. "Nothing was sent" is said only where nothing was.
+  That something may be saved stays said until a press is answered with success, whatever the presses
+  between are told, with a link that opens the Item in a tab of its own: the page under the panel is
+  as old as the panel, and closing it would lose the draft.
+- **"Take a photo" stands beside "Choose photos" at every width.** The drawing has the one button on
+  a computer, and a tablet on its side is as wide as one.
+- **Photos on a saved price are added and removed at once**, as before, and not with Save.
+- **No undo and no new question**, on closing or on deleting.
+
+### What was turned down
+
+- **A panel without an address.** It is less to build, and Back on a phone would have left the
+  page, with everything typed.
+- **Asking before closing with something typed.** The page before this one did not ask, and a new
+  question is a new rule.
+
+### What must not be quietly undone
+
+- **The page under the panel is out of reach**: of the keyboard, of a screen reader and of a
+  wheel. Focus goes into the panel, stays there, and comes back to what opened it. It starts in the
+  first field on a computer, and at the panel itself where that field is scrolled out of sight.
+- **An address that names a price the reader may not see says "Not found"**, and so does one
+  that names no price at all. The page answers it, from the prices that reader was given.
+- **A refusal and a lost connection leave every field as it was typed**, the pickers and the
+  photos too, whichever button in the panel it was that got no answer.
+- **The panel does not close over a photo.** One picked while something else was on its way may be
+  the only copy, and so what is held is looked at when the answer comes and not when it was asked,
+  also when it is the answer to "No supplier found".
+- **An answer closes the panel it was asked in, and no other.** Left with Back, that panel is gone,
+  and the one that is open since may have the very same address.
+- **An opened picture has the keyboard to itself**, also after a press beside its buttons, and gives
+  it back to what opened it. The form behind it has buttons that remove things. The photos of a
+  price open as one set.
+- **No refusal and no question comes to a place nobody is looking at.** Each brings itself into
+  sight above the buttons. Closed while something in it is being
+  saved, the panel waits for the answer and stays for a refusal. The browser's own Back does not
+  stay for one: during a save the panel goes when the answer comes, whatever it is, and at once
+  while only photos are tried again. It does not turn to its other face meanwhile, a price is not saved beside a
+  photo that is on its way, and More opens for a photo that was refused.
+- **The keyboard is handed on in the panel as on the page behind it**: from a removed photo to the
+  next, from a question to the answer that costs nothing, and from a row that leaves My work to
+  the one after it.
+- **No name is cut short in My work**, and its links and buttons are read out with the reference,
+  because two clients ask for the same product.

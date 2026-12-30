@@ -1,10 +1,10 @@
 import { render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { RequestScreen } from "@/components/request/request-screen";
 import { desk, drawWideLetters, expectNoSidewaysScroll, phone } from "@/test/layout";
-import { anItem, aPrice, mali, ownersView } from "@/test/requests";
+import { anan, anItem, aPrice, colleaguesView, gaveUp, mali, ownersView } from "@/test/requests";
 import { locales, Screen, screens } from "@/test/screens";
 
 /**
@@ -15,6 +15,7 @@ import { locales, Screen, screens } from "@/test/screens";
 const widths = [{ width: 360, height: 780 }, phone, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1240, height: 800 }, desk];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await page.viewport(phone.width, phone.height);
 });
 
@@ -104,6 +105,71 @@ describe.each(locales)("a client request, in %s", (locale, messages) => {
       }
       expect(more.right).toBeLessThanOrEqual(width);
     }
+  });
+
+  it.each([360, 390, 768, 1024, 1100, 1240, 1241, desk.width])(
+    "keeps “No supplier found” clear of the key that takes it back at %i px",
+    async (width) => {
+      await page.viewport(width, 800);
+      const { container } = render(
+        <Screen locale={locale} messages={messages} at="requests">
+          <RequestScreen
+            view={colleaguesView([anItem({ id: "one", noSupplierFound: [gaveUp(anan)] })], anan.id)}
+            readerId={anan.id}
+            asked={{ item: null, people: null }}
+            today="2026-08-12"
+          />
+        </Screen>,
+      );
+      const words = document.createRange();
+
+      words.selectNodeContents(container.querySelector(".item-row > .c-price")!);
+
+      const key = container.querySelector(".item-row > .c-key button")!.getBoundingClientRect();
+      const who = container.querySelector(".item-row .c-who")!.getBoundingClientRect();
+
+      expect(words.toString()).toBe(messages.tenders.request.words.no_supplier);
+      expect(key.right).toBeLessThanOrEqual(width);
+      for (const line of words.getClientRects()) {
+        const isBeside = line.top < key.bottom && line.bottom > key.top;
+
+        if (isBeside) expect(key.left - line.right).toBeGreaterThanOrEqual(8);
+        if (width >= 1024) expect(line.left).toBeGreaterThanOrEqual(who.right);
+      }
+      expectNoSidewaysScroll();
+    },
+  );
+
+  it.each([phone.width, desk.width])("keeps a menu that tells of no connection on the screen at %i px", async (width) => {
+    await page.viewport(width, 800);
+    render(
+      <Screen locale={locale} messages={messages} at="requests">
+        <RequestScreen
+          view={ownersView([anItem({ id: "one", quotes: [aPrice({ id: "p" })] })])}
+          readerId={mali.id}
+          asked={{ item: "one", people: null }}
+          today="2026-08-12"
+        />
+      </Screen>,
+    );
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+
+    const more = messages.tenders.request.morePrice.replace("{supplier}", aPrice({ id: "p" }).supplierName);
+
+    await page.getByRole("button", { name: more }).click();
+    await page.getByRole("button", { name: messages.comparison.quote.ruleOut, exact: true }).click();
+
+    const said = page.getByText(messages.tenders.request.notSaved.offline);
+
+    await expect.element(said).toBeVisible();
+
+    // Grown by the sentence, it is put in its place again a moment later.
+    await vi.waitFor(() => {
+      const menu = said.element().closest("[role=dialog]")!.getBoundingClientRect();
+
+      expect(menu.left).toBeGreaterThanOrEqual(0);
+      expect(menu.right).toBeLessThanOrEqual(width);
+    });
   });
 
   // The face behind Inter is the phone's own, and may be wider than this machine's.

@@ -1,6 +1,6 @@
 # Two destinations, and the device follows the role
 
-> **28 December 2026.** The navigation is a menu at the side from 1024px up and a bar with three places, Settings among them, below it: [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). Standing: My work and its grain, and the device following the role.
+> **28 December 2026.** The navigation is a menu at the side from 1024px up and a bar with three places, Settings among them, below it: [ADR-0045](0045-the-app-looks-the-way-the-owner-chose.md). A price is typed in a panel over the page and no longer on a page of its own, at the same address. Standing: My work and its grain, and the device following the role.
 
 **Status:** accepted. Extends [ADR-0007](0007-dashboard-is-an-action-board.md) with a second list; qualifies [ADR-0009](0009-comparison-sheet-reflows-at-768px.md)'s claim that reflow removes the need for a separate design.
 

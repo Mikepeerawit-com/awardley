@@ -75,6 +75,7 @@ export function TenderFieldInputs({
           <div className="flex flex-col gap-label">
             <Label htmlFor="ownerUserId">{t("owner")}</Label>
             <NativeSelect
+              key={defaults.ownerUserId}
               id="ownerUserId"
               name="ownerUserId"
               defaultValue={defaults.ownerUserId}

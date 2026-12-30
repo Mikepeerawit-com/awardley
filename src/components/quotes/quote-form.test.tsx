@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { maxImagesAtOnce } from "@/lib/images/images";
-import { blankQuote } from "@/lib/quotes/quote-form";
+import { blankQuote, submittedQuote } from "@/lib/quotes/quote-form";
 import messages from "@/messages/en.json";
 
 import { QuoteForm } from "./quote-form";
@@ -276,14 +276,18 @@ describe("photos picked while the Quote is being entered", () => {
     // has by now gone back on the shelf.
     const user = userEvent.setup();
 
-    server.create.mockResolvedValueOnce({
+    server.create.mockImplementationOnce(async (_, data) => ({
       error: "invalid_price",
-      submitted: { ...blankQuote({ unit: "box of 50", today: "2026-08-21", reportingCurrency: "THB" }),
-        supplierName: "Ace Medical" },
-    });
+      submitted: submittedQuote(data),
+    }));
 
     renderForm();
     await typeAQuote(user);
+    await user.selectOptions(screen.getByRole("combobox"), "USD");
+    const unit = () => screen.getByLabelText(messages.quotes.quotedUnit);
+    expect(unit()).toHaveProperty("value", "box of 50");
+    await user.clear(unit());
+    await user.type(unit(), "pair");
     await user.upload(choosePhotos(), aPhoto("ace-gloves.jpg"));
     await user.click(save());
 
@@ -294,6 +298,9 @@ describe("photos picked while the Quote is being entered", () => {
     );
     expect(screen.queryByText("ace-gloves.jpg")).not.toBeNull();
     expect(server.log).toEqual(["create"]);
+
+    expect(unit()).toHaveProperty("value", "pair");
+    expect(screen.getByRole("combobox")).toHaveProperty("value", "USD");
 
     // Corrected and sent again. The photo that was held through the refusal goes up now.
     server.create.mockResolvedValue({ quoteId: "quote-written" });

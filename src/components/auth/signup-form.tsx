@@ -82,6 +82,7 @@ export function SignupForm() {
           yet to have one.
         */}
         <NativeSelect
+          key={state.reportingCurrency ?? ""}
           id="reportingCurrency"
           name="reportingCurrency"
           defaultValue={state.reportingCurrency ?? ""}

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +59,39 @@ describe("the Owner on the edit form", () => {
     await save();
     await waitFor(() => expect(action).toHaveBeenCalledOnce());
     expect(postedOwner(action.mock.calls[0][1])).toBe(nok.id);
+  });
+
+  it("keeps every edit through a refused save and retries with the chosen Owner", async () => {
+    action.mockImplementationOnce(async (_previous, data) =>
+      refused("deadlines_out_of_order", { tender: submittedTender(data) }),
+    );
+    drawn(true);
+    const edits = {
+      clientName: "City Hospital",
+      title: "Masks",
+      dateReceived: "2026-08-02",
+      internalQuoteDeadline: "2026-08-27",
+      clientSubmissionDeadline: "2026-08-25",
+      expectedDecisionDate: "2026-09-01",
+      notes: "Call on Monday",
+    };
+    for (const [id, value] of Object.entries(edits)) {
+      fireEvent.change(document.getElementById(id)!, { target: { value } });
+    }
+    await userEvent.selectOptions(screen.getByRole("combobox"), nok.id);
+    await save();
+    await screen.findByText(en.tenders.error.deadlines_out_of_order);
+
+    for (const [id, value] of Object.entries(edits)) {
+      expect(document.getElementById(id)).toHaveProperty("value", value);
+    }
+    expect(screen.getByRole("combobox")).toHaveProperty("value", nok.id);
+
+    fireEvent.change(screen.getByLabelText(en.tenders.internalQuoteDeadline), {
+      target: { value: "2026-08-24" },
+    });
+    await save();
+    expect(postedOwner(action.mock.calls[1][1])).toBe(nok.id);
   });
 
   it("is a name for everybody else, and stays one after a refusal", async () => {

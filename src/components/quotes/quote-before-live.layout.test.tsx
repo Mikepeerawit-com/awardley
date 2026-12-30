@@ -17,7 +17,7 @@ import { QuoteForm } from "@/components/quotes/quote-form";
 import { QuotePhotoControls } from "@/components/quotes/quote-photos";
 import type { QuotedItemFacts } from "@/components/quotes/quoted-item";
 import { blankQuote } from "@/lib/quotes/quote-form";
-import { desk, phone } from "@/test/layout";
+import { desk, drawWideLetters, phone } from "@/test/layout";
 import { locales } from "@/test/screens";
 
 /**
@@ -237,6 +237,24 @@ function sentByTheServer(drawing: ReactNode, as?: (typeof locales)[number]) {
   };
 }
 
+/**
+ * What `measure` says with the letters of this machine, and then with wider and wider ones. A
+ * sentence that is a few letters shorter once the page is ready only sometimes takes a line less.
+ */
+function atEveryWidth<T>(form: HTMLElement, measure: () => T): Record<string, T> {
+  const all = { own: measure() } as Record<string, T>;
+
+  for (let latin = 0.5; latin < 0.71; latin += 0.02) {
+    drawWideLetters(form.parentElement!, { latin, of: "form" });
+    all[latin.toFixed(2)] = measure();
+  }
+  for (const drawn of form.querySelectorAll<HTMLElement>("[style]")) {
+    drawn.style.letterSpacing = "";
+  }
+
+  return all;
+}
+
 const nextTask = () =>
   new Promise<void>((resolve) => {
     const { port1, port2 } = new MessageChannel();
@@ -377,7 +395,7 @@ describe.each(["adding", "correcting"])("%s a price, before the page is ready", 
   });
 
   it.each(locales)("draws Save switched off as it is anywhere, in its place (%s)", async (...as) => {
-    const { save, photo, takeOver } = drawnByTheServer(which, as);
+    const { form, save, photo, takeOver } = drawnByTheServer(which, as);
     const look = () => {
       for (const change of save().getAnimations()) change.finish();
 
@@ -390,7 +408,7 @@ describe.each(["adding", "correcting"])("%s a price, before the page is ready", 
 
       return { top, right, height };
     };
-    const early = { look: look(), place: place() };
+    const early = { look: look(), place: atEveryWidth(form, place) };
 
     // Said by the browser itself: a button that is off, under the name of what it does.
     expect(save().matches(":disabled")).toBe(true);
@@ -400,7 +418,7 @@ describe.each(["adding", "correcting"])("%s a price, before the page is ready", 
     server.slow = Promise.withResolvers();
     takeOver();
     await vi.waitFor(() => expect(canPress(save())).toBe(true));
-    expect(place()).toEqual(early.place);
+    expect(atEveryWidth(form, place)).toEqual(early.place);
     expect(look()).not.toEqual(early.look);
 
     save().click();
@@ -547,6 +565,23 @@ describe.each([
       }
     },
   );
+
+  it.each(locales)("leaves every field and button in its place (%s)", async (...as) => {
+    const sent = sentByTheServer(panels[which], as);
+    const { form } = sent;
+    const places = () =>
+      [...form.querySelectorAll<HTMLElement>("input, summary, footer, footer button")]
+        .filter((one) => one.checkVisibility())
+        .map((one) => `${one.id || one.tagName} ${one.getBoundingClientRect().top}`);
+    // What a correction takes the place of is known from the start.
+    const said = () => form.querySelector(".break-words > p:last-child")?.textContent;
+    const early = { places: atEveryWidth(form, places), said: said() };
+
+    expect(early.said === undefined).toBe(which === "adding");
+    await ready(sent);
+    expect(said()).toBe(early.said);
+    expect(atEveryWidth(form, places)).toEqual(early.places);
+  });
 
   it("starts where it always did for somebody who is in no field yet", async () => {
     const sent = sentByTheServer(panels[which]);

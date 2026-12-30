@@ -22,6 +22,7 @@ import { useHandsOnFocus } from "@/components/ui/keeps-focus";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Unfold } from "@/components/ui/unfolds";
+import { useIsLive } from "@/components/ui/use-is-live";
 import type { SubmittedQuote } from "@/lib/quotes/quote-form";
 import { decimalsStored, storedPrice } from "@/lib/quotes/stored-price";
 
@@ -76,6 +77,7 @@ export function QuoteFieldInputs({
 }) {
   const t = useTranslations("quotes");
   const more = useRef<HTMLDetailsElement>(null);
+  const isLive = useIsLive();
   const isDifferent = typed.matchType === "alternative";
   const unit = typed.quotedUnit.trim();
   const unfold = useCallback(() => {
@@ -146,8 +148,9 @@ export function QuoteFieldInputs({
         <div className="text-muted-foreground -mt-3 flex flex-col gap-1 text-xs break-words lg:-mt-2">
           {converted}
           <p>
-            {/* In another unit by now, it would read as the old amount for the new one. */}
-            {unit === defaults.quotedUnit || defaults.quotedUnit === ""
+            {/* In another unit by now, it would read as the old amount for the new one. Before the
+                page can answer nobody has read the unit yet, which is not another one. */}
+            {!isLive || unit === defaults.quotedUnit || defaults.quotedUnit === ""
               ? t("replaces", { amount: replaces })
               : t("replacesPer", { amount: replaces, unit: defaults.quotedUnit })}
           </p>

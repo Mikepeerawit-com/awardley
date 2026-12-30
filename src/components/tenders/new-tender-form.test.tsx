@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listLimits } from "@/lib/item-list/lines";
 import type { TenderFormState } from "@/lib/tenders/tender-form";
 import messages from "@/messages/en.json";
+import * as xlsx from "@/lib/item-list/read-xlsx";
 import zhHans from "@/messages/zh-Hans.json";
 import { row, workbook } from "@/test/workbook";
 
@@ -30,6 +31,9 @@ vi.mock("@/app/actions/tenders", () => ({
   removeAssigneeAction: async () => ({}),
 }));
 
+// The real one, watched: a file nobody waits for any more is not to be unpacked.
+vi.mock("@/lib/item-list/read-xlsx", { spy: true });
+
 const heading = "Item\tQty\tUnit\tMaterial code";
 const clean = [heading, "Shoe cover\t300\tpair\tSH-1", "Surgical cap\t40\tbox\tSC-1"].join("\n");
 const marked = [heading, "Shoe cover\t300\tpair\tSH-1", "Surgical cap\t\tbox\tSC-1"].join("\n");
@@ -37,6 +41,7 @@ const marked = [heading, "Shoe cover\t300\tpair\tSH-1", "Surgical cap\t\tbox\tSC
 beforeEach(() => {
   create.mockReset().mockResolvedValue({});
   add.mockReset().mockResolvedValue({});
+  vi.mocked(xlsx.readXlsx).mockClear();
 });
 
 function drawNew() {
@@ -380,6 +385,42 @@ describe("a file", () => {
     );
   });
 
+  it("still being read is let go by going back to the items", async () => {
+    const user = await pasteNew("Item\tQty\tUnit\nSurgical cap\t40\tbox");
+    const file = book();
+    const bytes = await file.arrayBuffer();
+    let finish = () => {};
+
+    Object.defineProperty(file, "arrayBuffer", {
+      value: () =>
+        new Promise((resolve) => {
+          finish = () => resolve(bytes);
+        }),
+    });
+
+    await user.click(button("Change the list"));
+    pick(file);
+    expect(screen.getByText(messages.tenders.list.reading)).toBeDefined();
+    await user.click(button("Back to the items"));
+    // Long enough for a reading that nobody stopped to have put its list on the screen.
+    await act(async () => {
+      finish();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+
+    expect(button(/Surgical cap/)).toBeDefined();
+    expect(screen.queryByText(/Shoe cover/)).toBeNull();
+    expect(xlsx.readXlsx).not.toHaveBeenCalled();
+
+    await user.click(button("Change the list"));
+    expect(screen.queryByText(messages.tenders.list.reading)).toBeNull();
+    expect(button("Choose a file").disabled).toBe(false);
+
+    // And the box reads the next file as it always did.
+    pick(book());
+    expect(await screen.findByRole("button", { name: /Shoe cover/ })).toBeDefined();
+  });
+
   it("over 5 MB is refused in words, before it is read", async () => {
     const file = new File(["x"], "list.xlsx");
     const read = vi.fn();
@@ -452,6 +493,163 @@ describe("adding a list to a Tender that exists", () => {
     expect(await screen.findByText("2 items added.")).toBeDefined();
     expect(posted(add)).toMatchObject({ tenderId: "a-tender" });
     expect(box().value).toBe("");
+  });
+});
+
+/** An answer that comes when the test says so. */
+function slowly(action: typeof create) {
+  let answer: (state: TenderFormState) => void = () => {};
+
+  action.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+
+  return (state: TenderFormState) => act(async () => answer(state));
+}
+
+describe("while a list is being saved", () => {
+  const { tenders } = messages;
+
+  it("changes nothing on a new Tender, and everything again once it is refused", async () => {
+    const answer = slowly(create);
+    const user = await pasteNew(clean);
+    const owner = () => screen.getByLabelText<HTMLSelectElement>(tenders.owner);
+    const typedIn = {
+      Quantity: "300",
+      Client: "Example Clinic",
+      [tenders.tenderTitle]: "Shoe cover (2 items)",
+      Notes: "By courier",
+    };
+    const dates = {
+      [tenders.clientSubmissionDeadline]: "2026-08-28",
+      [tenders.dateReceived]: "2026-08-10",
+      [tenders.internalQuoteDeadline]: "2026-08-26",
+      [tenders.expectedDecisionDate]: "",
+    };
+
+    fillIn();
+    await user.type(field("Notes"), "By courier");
+    await user.click(button(/Shoe cover/));
+    // Enter, so that the focus is in a field and not on the button.
+    await user.type(field("Client"), "{Enter}");
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(field("Client"));
+
+    for (const name of Object.keys(typedIn)) await user.type(field(name), "9");
+    for (const [name, value] of Object.entries({ ...typedIn, ...dates })) {
+      expect(field(name).value, name).toBe(value);
+      // Not disabled, which would take the focus out of it.
+      expect(field(name).readOnly, name).toBe(true);
+      expect(field(name).disabled, name).toBe(false);
+    }
+
+    await user.selectOptions(owner(), "user-bo");
+    expect(owner().value).toBe("user-ari");
+
+    await user.click(button("Remove item"));
+    await user.click(button(tenders.list.change));
+    expect(screen.getByText("2 items found")).toBeDefined();
+    expect(screen.queryByLabelText("The client's list")).toBeNull();
+    expect(screen.queryByLabelText(tenders.list.chooseFile, { selector: "input" })).toBeNull();
+
+    // What was sent is what is on the screen, the Owner and the dates included.
+    expect(posted(create)).toMatchObject({
+      clientName: "Example Clinic",
+      ownerUserId: "user-ari",
+      clientSubmissionDeadline: "2026-08-28",
+      notes: "By courier",
+    });
+
+    await answer({ error: "failed" });
+
+    for (const [name, value] of Object.entries(typedIn)) {
+      await user.type(field(name), "9");
+      expect(field(name).value, name).toBe(`${value}9`);
+    }
+    for (const name of Object.keys(dates)) expect(field(name).readOnly, name).toBe(false);
+
+    await user.selectOptions(owner(), "user-bo");
+    expect(owner().value).toBe("user-bo");
+    await user.click(button("Remove item"));
+    expect(screen.getByText("1 item found")).toBeDefined();
+    await user.click(button(tenders.list.change));
+    expect(box().value).toBe(clean);
+  });
+
+  it("changes nothing in Items being added, and everything again once it is refused", async () => {
+    const answer = slowly(add);
+
+    drawAdd();
+    const user = await paste(clean);
+
+    await user.click(button(/Shoe cover/));
+    await user.click(button("Add 2 items"));
+
+    await user.type(field("Quantity"), "9");
+    await user.click(button("Remove item"));
+    await user.click(button(tenders.list.change));
+    expect(field("Quantity").value).toBe("300");
+    expect(screen.getByText("2 items found")).toBeDefined();
+
+    await answer({ error: "failed" });
+
+    await user.type(field("Quantity"), "9");
+    expect(field("Quantity").value).toBe("3009");
+    await user.click(button("Remove item"));
+    expect(screen.getByText("1 item found")).toBeDefined();
+  });
+});
+
+describe("a list that grows too long by editing", () => {
+  const { list } = messages.tenders;
+  const lineCount = 101;
+  /** Characters the server counts in every line but the first. */
+  const others = (lineCount - 1) * ("Gauze".length + 1980 + "1000".length + "box".length);
+  const first = listLimits.characters - others - "Gauze".length - "5".length - "box".length;
+  const long = (description: number) =>
+    [
+      "Item\tDescription\tQty\tUnit",
+      `Gauze\t${"b".repeat(description)}\t5\tbox`,
+      // One has a comma, which the server never counts: it is sent the text and keeps the number.
+      ...Array.from(
+        { length: lineCount - 1 },
+        (_unused, n) => `Gauze\t${"a".repeat(1980)}\t${n === 0 ? "1,000" : "1000"}\tbox`,
+      ),
+    ].join("\n");
+
+  it.each([
+    ["a new Tender", drawNew, "Save client request"],
+    ["Items being added", drawAdd, `Add ${lineCount} items`],
+  ])("says so before it is sent, and not one character early: %s", async (_what, draw, save) => {
+    draw();
+    const user = await paste(long(first - 1));
+
+    if (screen.queryByLabelText("Client")) fillIn();
+    await user.click(screen.getAllByRole("button", { name: /Gauze/ })[0]);
+
+    const write = (value: string) =>
+      fireEvent.change(field(messages.tenders.item.description), { target: { value } });
+
+    // Exactly the limit, and spaces round it that are not sent on to the database.
+    write(`  ${"b".repeat(first)}  `);
+    expect(screen.getByText(list.ready)).toBeDefined();
+    expect(button(save).disabled).toBe(false);
+
+    write("b".repeat(first + 1));
+    expect(screen.queryByText(list.ready)).toBeNull();
+    expect(screen.getAllByText(list.unread.list_too_long)[0].closest("[role='status']")).not.toBeNull();
+    expect(button(save).disabled).toBe(true);
+    expect(document.getElementById(button(save).getAttribute("aria-describedby")!)?.textContent).toBe(
+      list.unread.list_too_long,
+    );
+
+    write("b".repeat(first));
+    expect(screen.getByText(list.ready)).toBeDefined();
+    expect(screen.queryByText(list.unread.list_too_long)).toBeNull();
+    expect(button(save).disabled).toBe(false);
   });
 });
 

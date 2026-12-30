@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import {
+  charactersIn,
   checkLines,
   listLimits,
   type ItemLine,
@@ -11,6 +12,7 @@ import {
   type ListProblem,
 } from "@/lib/item-list/lines";
 import { readText, type ReadList, type ReadResult } from "@/lib/item-list/read";
+import { itemAsSubmitted, postedLine } from "@/lib/tenders/tender-form";
 
 /** A client's list between arriving and being confirmed: state, so no form reset empties it. */
 export type ItemList = ReturnType<typeof useItemList>;
@@ -70,6 +72,13 @@ export function useItemList({
 
   const lines = useMemo(() => list?.lines ?? [], [list]);
   const problems = useMemo(() => checkLines(lines, takenCodes), [lines, takenCodes]);
+  // Counted as the server counts it, after every edit: a correction can make a list longer.
+  const tooLong = useMemo(
+    () =>
+      charactersIn(lines.map((line) => itemAsSubmitted(postedLine(line)))) >
+      listLimits.characters,
+    [lines],
+  );
 
   function take(result: ReadResult) {
     setReading(false);
@@ -108,6 +117,9 @@ export function useItemList({
           import("@/lib/item-list/read-xlsx"),
           file.arrayBuffer(),
         ]);
+
+        // Let go meanwhile: unpacking it would hold up the page for a list nobody will see.
+        if (latest.current !== mine) return;
 
         result = readXlsx(new Uint8Array(data));
       }
@@ -155,6 +167,13 @@ export function useItemList({
     });
   }
 
+  /** Back to the items there were, and a file still being read may not replace them. */
+  function closeBox() {
+    latest.current += 1;
+    setReading(false);
+    setShowBox(false);
+  }
+
   function clear() {
     latest.current += 1;
     setText("");
@@ -185,6 +204,8 @@ export function useItemList({
     leftOut: list?.leftOut ?? 0,
     unreadRows: list?.unreadRows ?? none,
     unusedColumns: list?.unusedColumns ?? [],
+    /** Whether the lines together are more than one save may hold. */
+    tooLong,
     markedCount: problems.filter((each) => each.length > 0).length,
     read,
     readFile,
@@ -194,7 +215,7 @@ export function useItemList({
     clear,
     markTaken: setRefusedCodes,
     openBox: () => setShowBox(true),
-    closeBox: () => setShowBox(false),
+    closeBox,
   };
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CircleAlert, FileSpreadsheet } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -18,12 +18,37 @@ import {
 
 /**
  * One box for a client's list, and then what Awardley understood of it, with the lines
- * that need somebody first. Nothing is saved from here: the form around it does that.
+ * that need somebody first. Nothing is saved from here: the form around it does that, and
+ * while it is `saving` the lines can be read and not changed. What was sent is what is on
+ * the screen, and a success clears it.
  */
-export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) {
+export function ItemListBox({
+  list,
+  domId,
+  saving,
+  focusedAtSave,
+}: {
+  list: ItemList;
+  domId: string;
+  saving: boolean;
+  /** Where the focus was when the save began. */
+  focusedAtSave: RefObject<Element | null>;
+}) {
   const t = useTranslations("tenders.list");
   const summary = useRef<HTMLParagraphElement>(null);
   const boxWasShown = useRef(list.showBox);
+
+  // A browser takes the focus off the save button when it is disabled. If the list is still
+  // here afterwards, it goes back; or to what is said of the list, if the button now waits.
+  useEffect(() => {
+    const focused = focusedAtSave.current;
+
+    if (saving || !(focused instanceof HTMLElement) || focused === document.body) return;
+    if (document.activeElement !== document.body) return;
+
+    focused.focus({ preventScroll: true });
+    if (document.activeElement !== focused) summary.current?.focus({ preventScroll: true });
+  }, [focusedAtSave, saving]);
 
   // The box somebody was in has gone, and focus with it: put them at what replaced it.
   // Going the other way puts them back in the box to edit or paste again.
@@ -64,9 +89,15 @@ export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) 
           </p>
         )}
         {!list.showBox && list.lines.length > 0 ? (
-          <p className="type-quiet">
-            {list.markedCount > 0 ? t("needLook", { count: list.markedCount }) : t("ready")}
-          </p>
+          <>
+            {list.markedCount > 0 ? (
+              <p className="type-quiet">{t("needLook", { count: list.markedCount })}</p>
+            ) : null}
+            {list.tooLong ? <p className="type-quiet">{t("unread.list_too_long")}</p> : null}
+            {list.markedCount === 0 && !list.tooLong ? (
+              <p className="type-quiet">{t("ready")}</p>
+            ) : null}
+          </>
         ) : null}
         {list.showBox ? null : (
           <>
@@ -92,6 +123,7 @@ export function ItemListBox({ list, domId }: { list: ItemList; domId: string }) 
         <Lines
           list={list}
           domId={domId}
+          saving={saving}
           // A line put away or removed takes the focused button with it.
           onSettled={() => summary.current?.focus({ preventScroll: true })}
         />
@@ -244,10 +276,12 @@ const readyShown = 10;
 function Lines({
   list,
   domId,
+  saving,
   onSettled,
 }: {
   list: ItemList;
   domId: string;
+  saving: boolean;
   onSettled: () => void;
 }) {
   const t = useTranslations("tenders.list");
@@ -285,6 +319,7 @@ function Lines({
                 domId={`${domId}-line-${entry.line.id}`}
                 entry={entry}
                 list={list}
+                saving={saving}
                 onSettled={onSettled}
                 onRemoved={focusAfterRemove}
               />
@@ -305,6 +340,8 @@ function Lines({
         <Button
           type="button"
           variant={list.lines.length === 0 ? "outline" : "ghost"}
+          // The only way to the box, so nothing is pasted or picked over a list being saved.
+          disabled={saving}
           onClick={list.openBox}
         >
           {t("change")}
@@ -323,12 +360,14 @@ const Line = memo(
     domId,
     entry: { line, problems: wrong, open, place },
     list,
+    saving,
     onSettled,
     onRemoved,
   }: {
     domId: string;
     entry: Entry;
     list: ItemList;
+    saving: boolean;
     onSettled: () => void;
     onRemoved: (id: number) => void;
   }) {
@@ -373,7 +412,7 @@ const Line = memo(
 
         {open ? (
           <div className="border-hairline-soft flex min-w-0 flex-col gap-field border-t p-4">
-            <LineInputs domId={domId} line={line} wrong={wrong} list={list} />
+            <LineInputs domId={domId} line={line} wrong={wrong} list={list} saving={saving} />
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Button
                 type="button"
@@ -388,6 +427,7 @@ const Line = memo(
               <Button
                 type="button"
                 variant="destructive"
+                disabled={saving}
                 onClick={() => {
                   list.remove(line.id);
                   onRemoved(line.id);
@@ -401,7 +441,8 @@ const Line = memo(
       </li>
     );
   },
-  ({ entry: before }, { entry: after }) =>
+  ({ entry: before, saving: wasSaving }, { entry: after, saving }) =>
+    wasSaving === saving &&
     before.line === after.line &&
     before.problems.join() === after.problems.join() &&
     before.open === after.open &&
@@ -420,11 +461,13 @@ function LineInputs({
   line,
   wrong,
   list,
+  saving,
 }: {
   domId: string;
   line: ItemLine;
   wrong: LineProblem[];
   list: ItemList;
+  saving: boolean;
 }) {
   const t = useTranslations("tenders.item");
 
@@ -436,6 +479,8 @@ function LineInputs({
       <Input
         id={`${domId}-${name}`}
         value={line[name]}
+        // Not `disabled`, which would take the focus out of it.
+        readOnly={saving}
         inputMode={name === "quantity" ? "decimal" : undefined}
         placeholder={name === "unit" ? t("unitPlaceholder") : undefined}
         aria-invalid={atFault[name]?.some((problem) => wrong.includes(problem)) || undefined}

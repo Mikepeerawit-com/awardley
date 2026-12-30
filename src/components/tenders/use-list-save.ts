@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition, useActionState, useRef } from "react";
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 
 import type { TenderFormState } from "@/app/actions/tenders";
@@ -44,7 +44,11 @@ export function useListSave(
     initialState,
   );
 
+  const focusedAtSave = useRef<Element | null>(null);
+
   function save(fields: Record<string, string>) {
+    focusedAtSave.current = document.activeElement;
+
     const formData = new FormData();
 
     for (const [name, value] of Object.entries(fields)) formData.set(name, value);
@@ -53,7 +57,7 @@ export function useListSave(
     startTransition(() => post(formData));
   }
 
-  return { state, save, isPending };
+  return { state, save, isPending, focusedAtSave };
 }
 
 /** Next puts a digest on what the action threw, and names an action the server no longer has. */

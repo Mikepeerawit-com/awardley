@@ -53,7 +53,11 @@ export function NewTenderForm({
 }) {
   const t = useTranslations("tenders");
   const list = useItemList({ initialText });
-  const { state, save, isPending } = useListSave(createTenderAction, list, "connection_lost");
+  const { state, save, isPending, focusedAtSave } = useListSave(
+    createTenderAction,
+    list,
+    "connection_lost",
+  );
   const [typed, setTyped] = useState<Partial<SubmittedTender>>({});
 
   const due = typed.clientSubmissionDeadline ?? "";
@@ -80,13 +84,18 @@ export function NewTenderForm({
       ? "empty"
       : list.markedCount > 0
         ? "lines"
-        : tender.clientName.trim() === ""
-          ? "client"
-          : due === ""
-            ? "due"
-            : null;
+        : list.tooLong
+          ? "too_long"
+          : tender.clientName.trim() === ""
+            ? "client"
+            : due === ""
+              ? "due"
+              : null;
 
-  /** What every input on the form shares: its value, and remembering what was typed. */
+  /**
+   * What every input on the form shares: its value, and remembering what was typed. Not while
+   * it is saved, because a success leads away from here and would take a late edit with it.
+   */
   const bind = (field: keyof SubmittedTender) => ({
     id: field,
     name: field,
@@ -128,30 +137,36 @@ export function NewTenderForm({
         });
       }}
     >
-      <ItemListBox list={list} domId="new-tender" />
+      <ItemListBox
+        list={list}
+        domId="new-tender"
+        saving={isPending}
+        focusedAtSave={focusedAtSave}
+      />
 
       {list.showBox ? null : (
         <>
           <div className="grid gap-field sm:grid-cols-2">
             <Field name="clientName" label={t("client")}>
-              <Input {...bind("clientName")} autoComplete="off" />
+              <Input {...bind("clientName")} readOnly={isPending} autoComplete="off" />
             </Field>
             <Field name="clientSubmissionDeadline" label={t("clientSubmissionDeadline")}>
-              <Input {...bind("clientSubmissionDeadline")} type="date" />
+              <Input {...bind("clientSubmissionDeadline")} readOnly={isPending} type="date" />
             </Field>
           </div>
 
           <Fold title={t("list.more")} defaultOpen={moreOpen || aboutMore.has(state.error)}>
             <div className="flex flex-col gap-field">
               <Field name="title" label={t("tenderTitle")}>
-                <Input {...bind("title")} />
+                <Input {...bind("title")} readOnly={isPending} />
               </Field>
               <div className="grid gap-field sm:grid-cols-2">
                 <Field name="dateReceived" label={t("dateReceived")}>
-                  <Input {...bind("dateReceived")} type="date" />
+                  <Input {...bind("dateReceived")} readOnly={isPending} type="date" />
                 </Field>
                 <Field name="ownerUserId" label={t("owner")}>
-                  <NativeSelect {...bind("ownerUserId")}>
+                  {/* A select has no `readOnly`. What is sent is the state, not this control. */}
+                  <NativeSelect {...bind("ownerUserId")} disabled={isPending}>
                     {members.map((member) => (
                       <option key={member.id} value={member.id}>
                         {member.former
@@ -162,14 +177,14 @@ export function NewTenderForm({
                   </NativeSelect>
                 </Field>
                 <Field name="internalQuoteDeadline" label={t("internalQuoteDeadline")}>
-                  <Input {...bind("internalQuoteDeadline")} type="date" />
+                  <Input {...bind("internalQuoteDeadline")} readOnly={isPending} type="date" />
                 </Field>
                 <Field name="expectedDecisionDate" label={t("expectedDecisionDate")}>
-                  <Input {...bind("expectedDecisionDate")} type="date" />
+                  <Input {...bind("expectedDecisionDate")} readOnly={isPending} type="date" />
                 </Field>
               </div>
               <Field name="notes" label={t("notes")}>
-                <Textarea {...bind("notes")} rows={3} />
+                <Textarea {...bind("notes")} readOnly={isPending} rows={3} />
               </Field>
             </div>
           </Fold>
@@ -182,7 +197,9 @@ export function NewTenderForm({
       <div className="flex min-w-0 flex-col gap-label">
         {!list.showBox && waiting !== null ? (
           <p id="new-tender-waiting" className="type-quiet">
-            {t(`list.waiting.${waiting}`)}
+            {waiting === "too_long"
+              ? t("list.unread.list_too_long")
+              : t(`list.waiting.${waiting}`)}
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">

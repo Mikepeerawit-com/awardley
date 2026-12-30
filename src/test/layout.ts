@@ -120,8 +120,8 @@ export function controlRows(root: HTMLElement): number {
 }
 
 /**
- * Draws the words on every link and button inside `root` at one stated width a letter,
- * whichever face the machine has.
+ * Draws the words on every link and button inside `root`, or on what `of` selects, at one
+ * stated width a letter, whichever face the machine has.
  *
  * A row that only just fits on one machine wraps on the next, because the face behind Inter
  * is the device's own. The width is stated rather than added to what was drawn, so a suite
@@ -129,8 +129,8 @@ export function controlRows(root: HTMLElement): number {
  * what a wide bold face such as DejaVu Sans Bold needs, about a sixth more than a Mac
  * draws, and `han` a tenth more than the square a Han glyph fills.
  */
-export function drawWideLetters(root: HTMLElement, { latin = 0.625, han = 1.1 } = {}): void {
-  for (const control of root.querySelectorAll<HTMLElement>("a, button")) {
+export function drawWideLetters(root: HTMLElement, { latin = 0.625, han = 1.1, of = "a, button" } = {}): void {
+  for (const control of root.querySelectorAll<HTMLElement>(of)) {
     const words = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
 
     while (words.nextNode()) {
@@ -139,7 +139,11 @@ export function drawWideLetters(root: HTMLElement, { latin = 0.625, han = 1.1 } 
       const element = text.parentElement!;
       const range = document.createRange();
 
+      // Measured on one line, because a wide face may have wrapped the words already.
+      const { whiteSpace } = element.style;
+
       element.style.letterSpacing = "0";
+      element.style.whiteSpace = "nowrap";
       range.selectNodeContents(text);
 
       const size = Number.parseFloat(getComputedStyle(element).fontSize);
@@ -149,6 +153,7 @@ export function drawWideLetters(root: HTMLElement, { latin = 0.625, han = 1.1 } 
       );
 
       element.style.letterSpacing = `${(wanted - range.getBoundingClientRect().width) / letters.length}px`;
+      element.style.whiteSpace = whiteSpace;
     }
   }
 }

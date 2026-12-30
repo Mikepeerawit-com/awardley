@@ -89,7 +89,7 @@ export function RequestItems({
         >
           <span className="col-start-2 col-end-4">{t("item.productName")}</span>
           <span className="col-start-4">{t("item.quantity")}</span>
-          <span className="col-start-5">{t("assignees.title")}</span>
+          <span className="col-start-5 whitespace-normal">{t("assignees.title")}</span>
           <span className="col-start-6 text-right">
             {t(isOwner ? "request.columns.supplierPrice" : "request.columns.yourPrices")}
             <span className="text-ink-faint block">{t("request.columns.each")}</span>

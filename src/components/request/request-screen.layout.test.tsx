@@ -170,6 +170,28 @@ describe.each(locales)("a client request, in %s", (locale, messages) => {
     }
   });
 
+  // The longest heading takes a second line where the letters are wider, as the price's does.
+  it.each([1024, 1240, desk.width])("keeps every heading in its column at %ipx, in wider letters too", async (width) => {
+    await page.viewport(width, 900);
+    const { container } = draw("a tender, everything open");
+    const row = container.querySelector(".item-cols")!;
+
+    // The headings are of the regular weight, which is narrower than a key's.
+    drawWideLetters(container, { latin: 0.55, of: ".item-cols > span" });
+
+    const { bottom, top } = row.getBoundingClientRect();
+
+    // The supplier's heading isn't drawn on the narrower widths.
+    for (const heading of [...row.children].filter((heading) => heading.getClientRects().length > 0)) {
+      const box = heading.getBoundingClientRect();
+
+      expect(heading.scrollWidth, heading.textContent!).toBeLessThanOrEqual(heading.clientWidth);
+      expect(box.top).toBeGreaterThanOrEqual(top);
+      expect(box.bottom).toBeLessThanOrEqual(bottom);
+    }
+    expectNoSidewaysScroll();
+  });
+
   it.each([1024, 1240, desk.width])("holds every heading over its column at %ipx", async (width) => {
     await page.viewport(width, 900);
     const { container } = draw("a tender, everything open");

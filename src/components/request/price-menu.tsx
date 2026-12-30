@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { selectQuoteAction } from "@/app/actions/comparison";
 import { deleteQuoteAction, ruleOutQuoteAction } from "@/app/actions/quotes";
 import { SelectionProblemNotice } from "@/components/comparison/selection-problem";
+import { PanelLink } from "@/components/panel/panel-link";
 import { QuoteProblemNotice } from "@/components/quotes/quote-problem";
 import {
   MoreTrigger,
@@ -48,7 +48,9 @@ export function PriceMenu({
   const ruling = useTranslations("comparison.quote");
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const page = `/tenders/${tenderId}/items/${itemId}/quote`;
+  const form = `/tenders/${tenderId}/items/${itemId}/quote/${quoteId}/edit`;
+  // The menu is gone by the time the panel closes, so the keyboard goes back to its "···".
+  const trigger = `price-menu-${quoteId}`;
   const label = t("morePrice", { supplier: supplierName });
   const menu = useRef<HTMLDivElement>(null);
   // A price that is deleted takes its row and this menu along: on from the Item it was of.
@@ -67,15 +69,15 @@ export function PriceMenu({
         open={open}
         onOpenChange={setOpen}
         label={label}
-        trigger={<MoreTrigger label={label} />}
+        trigger={<MoreTrigger id={trigger} label={label} />}
         popupRef={menu}
       >
-        <Link href={`${page}/${quoteId}/edit`} prefetch={false} className={menuRow}>
+        <PanelLink href={form} opener={trigger} onClick={close} className={menuRow}>
           {words("edit")}
-        </Link>
-        <Link href={`${page}#quote-${quoteId}`} prefetch={false} className={menuRow}>
+        </PanelLink>
+        <PanelLink href={`${form}?photos=1`} opener={trigger} onClick={close} className={menuRow}>
           {words("photos.attach")}
-        </Link>
+        </PanelLink>
         {isChosen ? (
           <TakeBack tenderId={tenderId} itemId={itemId} quoteId={quoteId} onSaved={close} />
         ) : null}

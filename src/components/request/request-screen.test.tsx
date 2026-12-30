@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TenderFile } from "@/lib/files/files";
 import { priceSheetSummary, type PriceSheetItem } from "@/lib/price-sheet/price-sheet";
@@ -40,6 +40,8 @@ type Action = (previous: unknown, formData: FormData) => Promise<{ error?: strin
 const posted = vi.hoisted(() => ({
   calls: [] as [string, Record<string, unknown>][],
   answer: {} as { error?: string },
+  /** The connection drops after a press was sent: no answer comes. */
+  isLost: false,
   /** Where a test has to act before the answer comes: what the answer waits for. */
   held: null as Promise<void> | null,
 }));
@@ -51,6 +53,7 @@ const action = vi.hoisted(
       posted.calls.push([name, Object.fromEntries(formData)]);
       const { answer } = posted;
       await posted.held;
+      if (posted.isLost) throw new TypeError("Failed to fetch");
 
       return answer;
     },
@@ -95,6 +98,7 @@ const scrolledTo: string[] = [];
 beforeEach(() => {
   posted.calls = [];
   posted.answer = {};
+  posted.isLost = false;
   posted.held = null;
   scrolledTo.length = 0;
   Element.prototype.scrollIntoView = function () {
@@ -1089,6 +1093,34 @@ describe("the owner's keys", () => {
     ]);
   });
 
+  it("send a choice of a person that is taken back after no answer came, for it may be saved", async () => {
+    draw(ownersView([anItem({ id: "one" })]), { people: "one" });
+
+    const ploy = () => screen.getByRole("checkbox", { name: "Ploy Saetang" });
+
+    await screen.findByRole("group", { name: "People finding prices for item 1" });
+    posted.isLost = true;
+    await userEvent.click(ploy());
+    expect(await screen.findByText(messages.tenders.request.notSaved.unanswered)).toBeDefined();
+    expect(ploy().getAttribute("aria-checked")).toBe("true");
+
+    // A refusal says nothing about how the press before it ended, so the next one goes too.
+    posted.isLost = false;
+    posted.answer = { error: "failed" };
+    await userEvent.click(ploy());
+    await userEvent.click(ploy());
+    posted.answer = {};
+    await userEvent.click(ploy());
+    expect(ploy().getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(posted.calls.map(([name]) => name)).toEqual([
+      "add person",
+      "remove person",
+      "add person",
+      "remove person",
+    ]);
+  });
+
   it("list somebody who has left the company while they are still on the item", async () => {
     const left = { id: "somchai", name: "Somchai Dee" };
 
@@ -1250,4 +1282,173 @@ it("brings the item the address names into view, and leaves the page alone witho
   window.location.hash = "#item-two";
   draw(view, { item: "two" });
   expect(scrolledTo).toEqual(["item-two"]);
+});
+
+/**
+ * **A press on this page that lost its connection is answered on the page**, and leaves the rest
+ * of it as it was. It may have worked, and most of these undo themselves when they are pressed
+ * twice, so what is said first is to look.
+ */
+describe.each([
+  ["en", messages],
+  ["zh-Hans", zhHans],
+] as const)("a press without a connection, in %s", (locale, words) => {
+  const said = words.tenders.request.notSaved;
+  const priced = anItem({
+    id: "one",
+    quotes: [aPrice({ id: "a" }), aPrice({ id: "b", unitPrice: 120 }), aPrice({ id: "c", ruledOut })],
+    selectedQuoteId: "a",
+  });
+  const owners = ownersView([priced]);
+  const priceMenu = (supplier: string) =>
+    words.tenders.request.morePrice.replace("{supplier}", supplier);
+  const named = (within_: { getByRole: typeof screen.getByRole }, name: string) =>
+    within_.getByRole("button", { name });
+
+  function open(view: RequestView, readerId: string, people: string | null = null) {
+    render(
+      <NextIntlClientProvider locale={locale} messages={words} timeZone="Asia/Bangkok">
+        <RequestScreen
+          view={view}
+          readerId={readerId}
+          asked={{ item: "one", people }}
+          today="2026-08-12"
+        />
+      </NextIntlClientProvider>,
+    );
+  }
+
+  /** Opens a menu and gives what is in it. */
+  async function menuOf(name: string) {
+    await userEvent.click(named(screen, name));
+
+    return within(await screen.findByRole("dialog"));
+  }
+
+  const presses: [string, () => Promise<HTMLElement>][] = [
+    [
+      "choosing a price",
+      async () => {
+        open(owners, mali.id);
+
+        return named(screen, `${words.comparison.select}: Supplier b`);
+      },
+    ],
+    [
+      "reopening a price",
+      async () => {
+        open(owners, mali.id);
+
+        return named(screen, words.comparison.quote.reopen.replace("{supplier}", "Supplier c"));
+      },
+    ],
+    [
+      "taking the choice back",
+      async () => {
+        open(owners, mali.id);
+
+        return named(await menuOf(priceMenu("Supplier a")), words.tenders.request.price.clear);
+      },
+    ],
+    [
+      "ruling a price out",
+      async () => {
+        open(owners, mali.id);
+
+        return named(await menuOf(priceMenu("Supplier b")), words.comparison.quote.ruleOut);
+      },
+    ],
+    [
+      "deleting the price that was chosen",
+      async () => {
+        open(owners, mali.id);
+
+        const menu = await menuOf(priceMenu("Supplier a"));
+
+        await userEvent.click(named(menu, words.quotes.delete));
+
+        return named(menu, words.quotes.deleteConfirm);
+      },
+    ],
+    [
+      "marking it as sent from the menu",
+      async () => {
+        open(owners, mali.id);
+
+        return named(await menuOf(words.tenders.request.more), words.tenders.outcome.record);
+      },
+    ],
+    [
+      "marking it as sent from the next step",
+      async () => {
+        open(ownersView([priced], { moneyLayer: false, priceSheet: null }), mali.id);
+
+        return named(screen, words.tenders.outcome.record);
+      },
+    ],
+    [
+      "picking who finds prices",
+      async () => {
+        open(owners, mali.id, "one");
+
+        return screen.findByRole("checkbox", { name: ploy.name });
+      },
+    ],
+    [
+      "putting oneself on an item",
+      async () => {
+        open(colleaguesView([anItem({ id: "one", assignees: [ploy] })], anan.id), anan.id);
+
+        return named(screen, words.tenders.assignees.addMe);
+      },
+    ],
+    [
+      "taking oneself off an item",
+      async () => {
+        open(colleaguesView([anItem({ id: "one" })], anan.id), anan.id);
+
+        const menu = await menuOf(words.tenders.request.moreItem.replace("{number}", "1"));
+
+        return named(menu, words.tenders.assignees.removeMe);
+      },
+    ],
+    [
+      "taking “No supplier found” back",
+      async () => {
+        open(colleaguesView([anItem({ id: "one", noSupplierFound: [gaveUp(anan)] })], anan.id), anan.id);
+
+        return named(screen, words.quotes.noSupplier.clear);
+      },
+    ],
+  ];
+
+  afterEach(() => {
+    posted.isLost = false;
+    vi.restoreAllMocks();
+  });
+
+  it.each(presses)("says so on %s, and goes on saying it offline", async (_act, find) => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    const key = await find();
+
+    posted.isLost = true;
+    await userEvent.click(key);
+    expect(await screen.findByText(said.unanswered)).toBeDefined();
+    expect(posted.calls).toHaveLength(1);
+
+    // "Nothing was sent, try again" would be true of the second press and not of the first.
+    online.mockReturnValue(false);
+    await userEvent.click(key);
+    await waitFor(() => expect(key.ariaDisabled).not.toBe("true"));
+    expect(screen.getByText(said.unanswered)).toBeDefined();
+    expect(posted.calls).toHaveLength(1);
+  });
+
+  it.each(presses)("sends nothing offline on %s, and says that", async (_act, find) => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await userEvent.click(await find());
+
+    expect(await screen.findByText(said.offline)).toBeDefined();
+    expect(posted.calls).toEqual([]);
+  });
 });

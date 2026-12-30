@@ -20,8 +20,10 @@ import { getThemeChoice } from "@/lib/theme/cookie";
  * page, and drawing them here is what keeps the way out on the two screens that replace a
  * page, `loading.tsx` and `error.tsx`. The top line says where the reader *is*, and a
  * layout cannot see the params of the page beneath it.
+ *
+ * `panel` is what lies over the page: a price being added or corrected (`@panel`).
  */
-export default async function AppLayout({ children }: LayoutProps<"/">) {
+export default async function AppLayout({ children, panel }: LayoutProps<"/">) {
   const store = await cookies();
   const user = await currentUser(store);
 
@@ -36,6 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <AppFrame
+      panel={panel}
       account={{
         name: user.name,
         orgs,

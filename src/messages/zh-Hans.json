@@ -3,6 +3,9 @@
     "name": "Awardley",
     "description": "客户询价、为它们找到的价格，以及发给客户的内容。",
     "loading": "加载中…",
+    "panel": {
+      "close": "关闭"
+    },
     "error": {
       "title": "此页面无法加载",
       "explain": "获取页面内容时出错了。重试一次通常就能解决。",
@@ -144,6 +147,7 @@
       "too_large": "其中一张图片压缩后仍然过大，每张请控制在 10 MB 以内。",
       "not_an_image": "其中一个文件不是本应用可以保存的图片。",
       "not_uploaded": "其中一张图片没有上传完成，请重试。",
+      "unanswered": "Awardley 还没有回应，网络连接就中断了，操作可能已经完成。请先查看图片，再重试。",
       "failed": "保存失败，请重试。"
     }
   },
@@ -182,6 +186,10 @@
   },
   "myWork": {
     "title": "我的工作",
+    "toFind": "要找的价格",
+    "request": "客户询价",
+    "by": "截止 {day}",
+    "rowName": "{product}，{reference}",
     "empty": "没有要找价格的产品项。还需要你提供价格的产品项会显示在这里。"
   },
   "tenders": {
@@ -226,10 +234,8 @@
     "dateReceived": "收到日期",
     "internalQuoteDeadline": "价格截止日",
     "internalQuoteHint": "找价格的同事必须在此之前填好价格。",
-    "internalQuoteDue": "价格截止日：{date}",
     "clientSubmissionDeadline": "答复客户截止日",
     "clientSubmissionHint": "我们的价格必须在此之前送达客户。",
-    "clientSubmissionDue": "答复客户截止日：{date}",
     "expectedDecisionDate": "预计决标日期",
     "expectedDecisionHint": "选填。到了当天，Awardley 会提醒负责人向客户询问结果。",
     "notes": "备注",
@@ -266,16 +272,6 @@
       "sourcing": "价格填齐后，交由负责人处理。",
       "quoted": "由负责人决定发给客户的内容。"
     },
-    "row": {
-      "due": {
-        "internal_quote": {
-          "today": "价格今天截止",
-          "tomorrow": "价格明天截止",
-          "on": "价格截止日 {date}",
-          "passed": "价格截止日 {date}，已逾期"
-        }
-      }
-    },
     "item": {
       "plural": "产品项",
       "hint": "在下方修改或删除产品项；要添加更多，请粘贴清单或选择文件。",
@@ -291,8 +287,7 @@
       "materialCode": "物料编码",
       "clientRequestNumber": "客户申请编号",
       "materialCodeLine": "物料编码：{code}",
-      "clientRequestNumberLine": "客户申请编号：{number}",
-      "requestLine": "{client}·{reference}"
+      "clientRequestNumberLine": "客户申请编号：{number}"
     },
     "form": {
       "create": "保存客户询价",
@@ -325,8 +320,7 @@
       "assignTo": "此图对应的产品项",
       "remove": "移除",
       "removing": "移除中…",
-      "altOf": "客户参考图：{label}",
-      "openCount": "查看 {label} 的 {count} 张客户参考图"
+      "altOf": "客户参考图：{label}"
     },
     "error": {
       "forbidden": "您尚未登录，或此项只有负责人可以更改。",
@@ -582,55 +576,70 @@
         "savedAdded": "已保存。Awardley 不会通知 {name}。"
       },
       "editItem": "编辑产品项",
-      "noneFromYou": "你还没有为这个产品项填写价格。"
+      "noneFromYou": "你还没有为这个产品项填写价格。",
+      "notSaved": {
+        "offline": "没有网络连接，内容没有发出。恢复联网后请重试。",
+        "unanswered": "Awardley 还没有回应，网络连接就中断了，这项操作可能已经完成。再次点击之前，请先刷新页面查看。"
+      }
     }
   },
   "quotes": {
-    "asked": "客户的需求",
-    "recorded": "{count, plural, other {# 个价格}}",
-    "none": "这个产品项还没有找到价格。",
-    "yours": {
-      "recorded": "{count, plural, other {你填写的 # 个价格}}",
-      "none": "你还没有为这个产品项填写价格。"
-    },
     "add": "填写价格",
-    "addHint": "按供应商给出的币种和单位填写。Awardley 会换算币种，但不换算单位。",
-    "notAssignee": "只有这个产品项找价格的同事才能填写价格。请先在下方把自己加进来。",
+    "addTitle": "填写价格",
+    "needed": "需要 {quantity, number} × {unit}",
+    "inRequest": "{reference} · 第 {number} 项",
+    "notAssignee": "只有这个产品项找价格的同事才能填写价格。请先把自己加进来。",
     "supplier": "供应商",
     "quotedAt": "报价日期",
     "unitPrice": "单价",
+    "priceForOne": "每{unit}的价格",
     "currency": "币种",
-    "quotedUnit": "报价单位",
-    "matchType": {
-      "label": "产品",
-      "hint": "替代品是与客户所要求不同的产品，必须写明它自己的名称。",
-      "exact": "与要求完全一致",
-      "alternative": "替代品"
+    "currencyName": {
+      "THB": "泰铢",
+      "CNY": "人民币"
     },
+    "otherCurrency": "其他",
+    "whichCurrency": "其他币种",
+    "pickCurrency": "请选择币种",
+    "more": "更多",
+    "moreHint": "替代品、单位、日期、交期、照片、备注",
+    "different": "这是替代品",
+    "quotedUnit": "报价单位",
     "alternativeProductName": "供应商报的产品",
     "leadTimeDays": "交期（天）",
     "detailNotes": "备注",
     "save": "保存价格",
+    "saveAmount": "保存 {amount}",
     "saving": "保存中…",
     "saved": "价格已保存。",
+    "notSaved": {
+      "offline": "没有网络连接，内容没有发出。你填写的内容还在这里，恢复联网后请重试。",
+      "offlineAgain": "这一次没有网络连接，内容没有发出。",
+      "look": "在新标签页中打开这个产品项",
+      "unanswered": {
+        "adding": "Awardley 还没有回应，网络连接就中断了，这个价格可能已经保存。再次保存之前，请先查看这个产品项的价格。",
+        "correcting": "Awardley 还没有回应，网络连接就中断了，你的更正可能已经保存。你填写的内容还在这里：可以再次保存，也可以先查看这个价格。",
+        "deleting": "Awardley 还没有回应，网络连接就中断了，这个价格可能已经删除。请先查看这个产品项的价格。",
+        "noSupplier": "Awardley 还没有回应，网络连接就中断了，你的答复可能已经保存。你填写的内容还在这里：可以再次保存，也可以先查看这个产品项。",
+        "takingBack": "Awardley 还没有回应，网络连接就中断了，你的答复可能已经撤回。可以再按一次，也可以先查看这个产品项。",
+        "joining": "Awardley 还没有回应，网络连接就中断了，你可能已经加入这个产品项。请再按一次按钮继续。"
+      }
+    },
     "edit": "更正价格",
     "editTitle": "更正价格",
-    "editHint": "此处不能更改币种。若供应商的价格是另一币种，请删除这个价格后重新填写。",
-    "editCurrency": "价格以 {currency} 计",
-    "saveCorrection": "保存更正",
-    "cancel": "取消",
+    "replaces": "将取代 {amount}，原来的价格不会保留。如需更改币种，请删除这个价格后重新填写。",
+    "replacesPer": "将取代每{unit} {amount} 的价格，原来的价格不会保留。如需更改币种，请删除这个价格后重新填写。",
     "delete": "删除价格",
     "deleting": "删除中…",
+    "deleted": "价格已删除。",
     "deleteConfirm": "确认删除",
     "deleteCancel": "保留",
     "deletePrompt": "确定删除来自 {supplier} 的价格吗？",
     "sourcedBy": "由 {name} 找到",
     "perUnit": "每 {unit}",
-    "quotedInReporting": "价格以{currency}计，无需换算。",
-    "approx": "≈ {amount}",
+    "converted": "{price} 约合 {amount}（{rate}）",
     "atRate": "汇率 {rate}，{date}",
     "staleRate": "最近已知汇率",
-    "notStated": "未注明",
     "days": "{count, plural, other {# 天}}",
     "photos": {
       "take": "拍照",
@@ -640,22 +649,24 @@
       "removing": "删除中…",
       "removeNumbered": "删除第 {position} 张照片",
       "removingNumbered": "正在删除第 {position} 张照片…",
-      "openCount": "查看 {count, plural, other {# 张供应商照片}}",
       "alt": "供应商照片 {position}",
       "attach": "供应商照片",
-      "attachHint": "现在就可以添加：保存价格后会立即上传。之后也可以再补加。",
+      "title": "照片",
       "waiting": "{count, plural, other {保存时将一并上传 # 张照片}}",
       "removeHeld": "移除 {name}",
       "savedWithout": "{supplier} 的价格已保存。以下照片未能上传：{names}",
+      "savedUnsure": "{supplier} 的价格已保存。以下照片可能也已经保存：{names}",
+      "mayBeTwice": "Awardley 还没有回应，网络连接就中断了。重新上传可能会让照片重复保存；多余的照片可以在“更正价格”中删除。",
       "retry": "重新上传这些照片"
     },
     "noSupplier": {
       "title": "找不到供应商",
-      "hint": "仅代表你自己。同事仍可能找到供应商。",
+      "hint": "这只是你自己的答复：这个产品项的其他同事仍可以填写价格。Awardley 不会再就这个产品项提醒你。",
       "note": "备注",
-      "notePlaceholder": "已停产、起订量太高…",
-      "record": "找不到供应商",
+      "record": "保存",
       "recording": "保存中…",
+      "saved": "你的答复已保存。",
+      "instead": "改为填写价格",
       "clear": "我后来找到了",
       "clearing": "保存中…",
       "mine": "你没有找到这个产品项的供应商。",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 
 /**
  * **A button that is saving stays under the keyboard** (ADR-0045).
@@ -14,6 +14,24 @@ export function whileBusy(busy: boolean) {
     "aria-disabled": busy || undefined,
     onClick: busy ? (event: MouseEvent) => event.preventDefault() : undefined,
   };
+}
+
+/**
+ * **What is being saved is waited for before the thing it stands in closes** (ADR-0045): a
+ * refusal that came after would be read by nobody. Saved, it closes; refused, it stays with the
+ * sentence that says why.
+ */
+export function closeOnceAnswered(inside: HTMLElement | null, close: () => void) {
+  const isSaving = () => inside?.querySelector('[aria-disabled="true"]') != null;
+
+  if (!isSaving()) return close();
+
+  requestAnimationFrame(function wait() {
+    // Gone by itself, as it is once what was typed is saved.
+    if (!inside?.isConnected) return;
+    if (isSaving()) requestAnimationFrame(wait);
+    else if (!inside.querySelector('[role="alert"]')) close();
+  });
 }
 
 /**
@@ -59,4 +77,23 @@ export function useHandsOnFocus<T extends HTMLElement>(
   }, [menu]);
 
   return ref;
+}
+
+const reachable =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary';
+
+/** Tab goes round inside a dialog: `onKeyDown` of its element. */
+export function keepInside(event: KeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab") return;
+
+  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>(reachable)].filter(
+    (stop) => stop.tabIndex >= 0 && (stop.checkVisibility?.() ?? true),
+  );
+  const from = document.activeElement;
+  const [first, last] = [stops[0], stops[stops.length - 1]];
+
+  if (event.shiftKey ? from === first || from === event.currentTarget : from === last) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
 }

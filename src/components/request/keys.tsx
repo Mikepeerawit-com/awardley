@@ -13,15 +13,14 @@ import { TenderProblemNotice } from "@/components/tenders/tender-problem";
 import { Button } from "@/components/ui/button";
 import { useHandsOnFocus } from "@/components/ui/keeps-focus";
 import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
+import { orNoAnswer, type NoAnswer, type PressAction } from "@/lib/lost-reply";
 import { cn } from "@/lib/utils";
-
-type Refusable = { error?: string };
 
 /**
  * A key that is a form of one press. The refusal goes on a line of its own under the row
  * (`c-problem`), where it has the width of a sentence.
  */
-function RowKey<S extends Refusable>({
+function RowKey<E extends string>({
   action,
   fields,
   label,
@@ -31,7 +30,7 @@ function RowKey<S extends Refusable>({
   wide,
   problem,
 }: {
-  action: (previous: S, formData: FormData) => Promise<S>;
+  action: PressAction<E>;
   fields: Record<string, string>;
   label: string;
   pending: string;
@@ -39,9 +38,9 @@ function RowKey<S extends Refusable>({
   name?: string;
   before?: ReactNode;
   wide?: boolean;
-  problem: (error: S["error"]) => ReactNode;
+  problem: (error: E | "failed" | NoAnswer | undefined) => ReactNode;
 }) {
-  const [state, formAction, isPending] = useActionState(action, {} as Awaited<S>);
+  const [state, formAction, isPending] = useActionState(orNoAnswer(action), {});
   useUnfoldsWhenRefused(state);
   // Done, the key gives way to what is now true. The keyboard goes on from the "···" of the
   // same price, or from the Item: never from another key that saves with one press.

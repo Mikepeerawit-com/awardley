@@ -59,7 +59,8 @@ _Avoid_: orphan, pending, untagged, unlinked
 **Quote**:
 One supplier's price for one Tender Item. A supplier who prices three items produces
 three Quotes; a supplier who can only price two produces two.
-_Label_: en "Price" · zh 价格 (ADR-0045).
+_Label_: en "Price" · zh 价格 (ADR-0045). The panel for one is en "Add a price" · zh 填写价格, or
+en "Correct a price" · zh 更正价格, and what is not always asked for is behind en "More" · zh 更多.
 _Avoid_: supplier quote, quotation, offer
 
 **No Supplier Found**:
@@ -67,13 +68,15 @@ An Assignee's explicit record that they could not source a Tender Item. Silences
 sourcing nag for them and distinguishes "nobody could supply this" from "nobody tried"
 — which mean opposite things when deciding whether to Bid at all.
 _Label_: en "No supplier found" · zh 找不到供应商, undone by "I found one after all" ·
-我后来找到了. The words round it say that it is the reader's own answer and not the Item's.
+我后来找到了, and left for a price by "Add a price instead" · 改为填写价格. The words round it say that it is the reader's own answer and not the Item's.
 _Avoid_: skipped, unavailable, N/A
 
 **Alternative**:
 A Quote where the supplier priced a different product from the one the Tender Item
 asked for. Carries the substitute's own name — never buried in notes.
-_Label_: en "Different product" · zh 替代品.
+_Label_: en "Different product" · zh 替代品; the box that says so is en "This is a different
+product" · zh 这是替代品, and the substitute's name en "What the supplier offers" · zh
+供应商报的产品.
 _Avoid_: substitute, equivalent, non-exact
 
 **Quote Photo**:
@@ -102,7 +105,8 @@ _Label_: the list's view of them is en "Needs prices" · zh 还缺价格. The li
 chosen, names both answers, a price and "No supplier found", because "without a price" would
 count an Item somebody has already answered for (ADR-0045). The view shows the Owner every such
 Item, whoever holds it, and anybody else only the ones they hold and have not answered.
-The screen is "My work"; a row is never headed "pending".
+The screen is "My work", its rows stand under en "Prices to find" · zh 要找的价格, and a row is never
+headed "pending".
 On the page of one client request, an Item nobody has answered for reads, to its Owner, en "No price
 yet" · zh 还没有价格: it is the whole team's silence, and never "from you", which is for the reader's
 own answer.

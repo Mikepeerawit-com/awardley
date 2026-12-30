@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import "@/app/globals.css";
 
-import { NoSupplierFoundForm } from "@/components/quotes/no-supplier-found-form";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { AddTenderItemsForm } from "@/components/tenders/tender-item-forms";
@@ -187,6 +186,8 @@ function submits(): HTMLButtonElement[] {
       drawn(control) &&
       control.tabIndex >= 0 &&
       control.closest(".sr-only") === null &&
+      // The page under a panel, which nobody can press until the panel is closed.
+      control.closest("[inert]") === null &&
       control.closest("form[method='get']") === null,
   );
 }
@@ -336,15 +337,12 @@ describe("the walk itself", () => {
 });
 
 /**
- * **The two controls the record cannot draw**, pressed directly — the shape
+ * **The control the record cannot draw**, pressed directly — the shape
  * `target.layout.test.tsx` ends on, and for the same reason: a guard that is a property of
  * every screen still only reaches the screens somebody composed.
  *
  * - **Add me** on the edit screen, which is drawn only for a reader who is not already an
  *   Assignee, and the record's is read by somebody who is.
- * - **I found one after all** on the sourcing screen, which is drawn only where the reader
- *   has already recorded that they could not source the Item. The record draws the other half
- *   of that pair.
  *
  * Each is composed in the same `Body` the record's screens use, so the floor and ADR-0009's
  * bar are asserted against the column a reader really meets rather than against a button
@@ -363,22 +361,6 @@ describe.each(locales)(`drawn nowhere in the record, read in %s`, (locale, messa
         members={tender.items[0].assignees}
         callerId="user-ploy"
         isOwner={false}
-      />,
-    ],
-    [
-      "taking back a No Supplier Found",
-      <NoSupplierFoundForm
-        key="no-supplier"
-        tenderId={tender.id}
-        tenderItemId={tender.items[0].id}
-        mine={{
-          userId: "user-ploy",
-          name: "Ploy Sirikanya",
-          note: null,
-          createdAt: "2026-08-13T04:00:00Z",
-        }}
-        others={[]}
-        reportingCurrency="THB"
       />,
     ],
   ] as const)("says what it is doing: %s", async (name, body) => {

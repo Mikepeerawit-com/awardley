@@ -1,10 +1,10 @@
 "use client";
 
 import { startTransition, useActionState, useRef } from "react";
-import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 
 import type { TenderFormState } from "@/app/actions/tenders";
 import type { ItemList } from "@/components/tenders/use-item-list";
+import { lostReply } from "@/lib/lost-reply";
 import { listField } from "@/lib/tenders/tender-form";
 
 type SaveAction = (previous: TenderFormState, formData: FormData) => Promise<TenderFormState>;
@@ -31,9 +31,7 @@ export function useListSave(
       try {
         result = await action(previous, formData);
       } catch (error) {
-        unstable_rethrow(error);
-
-        return { error: serverAnswered(error) ? "failed" : unanswered };
+        return { error: lostReply(error) === "failed" ? "failed" : unanswered };
       }
 
       if (result.takenCodes) list.markTaken(result.takenCodes);
@@ -58,11 +56,4 @@ export function useListSave(
   }
 
   return { state, save, isPending, focusedAtSave };
-}
-
-/** Next puts a digest on what the action threw, and names an action the server no longer has. */
-function serverAnswered(error: unknown): boolean {
-  return (
-    unstable_isUnrecognizedActionError(error) || (error instanceof Error && "digest" in error)
-  );
 }

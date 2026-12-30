@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
 
 import { ItemPricing } from "@/components/comparison/item-pricing";
+import { PanelLink } from "@/components/panel/panel-link";
 import { Amount, decimalsOf, useMoney } from "@/components/request/amount";
 import type { ClientPicture } from "@/components/request/client-pictures";
 import { ItemMenu, PeopleKey } from "@/components/request/item-menu";
@@ -193,7 +194,8 @@ export function RequestItems({
           />
         ) : (
           <span
-            data-words
+            // The key beside it is the wide one, which takes "No supplier found" back.
+            data-words={!isOwner && words === "no_supplier" ? "narrow" : ""}
             className={cn(
               "c-price text-right text-[13px] leading-5 lg:text-left lg:text-sm",
               words === "none" || words === "not_yours"
@@ -306,7 +308,7 @@ export function RequestItems({
   }
 }
 
-/** Where a price is typed in: the page for one item. */
+/** Where a price is typed in: the panel, over this page. */
 function AddPriceKey({ tenderId, item }: { tenderId: string; item: RequestItem }) {
   const t = useTranslations("tenders");
 
@@ -318,9 +320,7 @@ function AddPriceKey({ tenderId, item }: { tenderId: string; item: RequestItem }
         nativeButton={false}
         className={rowKey}
         aria-label={t("request.key.addFor", { number: item.number })}
-        render={
-          <Link href={`/tenders/${tenderId}/items/${item.id}/quote`} prefetch={false} />
-        }
+        render={<PanelLink href={`/tenders/${tenderId}/items/${item.id}/quote`} />}
       >
         {t("sourcing.source")}
       </Button>

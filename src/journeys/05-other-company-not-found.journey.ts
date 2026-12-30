@@ -7,6 +7,7 @@ import {
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  pricePanel,
   signInInBrowser,
   waitVisible,
   withPhoneSession,
@@ -155,7 +156,12 @@ describe("Journey 5: person of another company gets 'not found' for another org'
       await page.getByRole("link", { name: t.myWork.title }).click();
       await waitVisible(page.getByRole("heading", { level: 1, name: t.myWork.title }));
       await waitVisible(
-        page.getByRole("link", { name: new RegExp(escapeRegex(pendingProductName)) }),
+        page.getByRole("link", {
+          name: t.myWork.rowName
+            .replace("{product}", pendingProductName)
+            .replace("{reference}", tender.reference),
+          exact: true,
+        }),
       );
 
       await page.goto(tenderUrl);
@@ -173,11 +179,17 @@ describe("Journey 5: person of another company gets 'not found' for another org'
       await waitVisible(page.getByText(supplierName).first());
 
       await page.goto(quoteEditUrl);
-      await waitVisible(
-        page.getByRole("navigation", { name: t.nav.here }).getByText(t.quotes.editTitle),
+      const correcting = pricePanel(page, t.quotes.editTitle);
+
+      await waitVisible(correcting);
+      expect(await correcting.getByLabel(t.quotes.supplier, { exact: true }).inputValue()).toBe(
+        supplierName,
       );
-      expect(await page.getByLabel(t.quotes.supplier).inputValue()).toBe(supplierName);
-      expect(await page.getByLabel(t.quotes.unitPrice).inputValue()).toBe("775.25");
+      expect(
+        await correcting
+          .getByLabel(t.quotes.priceForOne.replace("{unit}", "piece"))
+          .inputValue(),
+      ).toBe("775.25");
     });
 
     await withPhoneSession(browser, "05-other-company-not-found", async (page) => {

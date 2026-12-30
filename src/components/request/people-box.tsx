@@ -7,11 +7,11 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import {
   addAssigneeAction,
   removeAssigneeAction,
-  type TenderFormState,
 } from "@/app/actions/tenders";
 import { menuRow } from "@/components/request/pop";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
 import { whileBusy } from "@/components/ui/keeps-focus";
+import { orNoAnswer } from "@/lib/lost-reply";
 import type { Member } from "@/lib/org/members";
 import { cn } from "@/lib/utils";
 
@@ -88,8 +88,15 @@ export function PeopleBox({
   );
 }
 
+const add = orNoAnswer(addAssigneeAction);
+const remove = orNoAnswer(removeAssigneeAction);
+
 /** What came of a press, and after a refusal what was chosen with it. */
-type Press = TenderFormState & { chosen?: boolean };
+type Press = Awaited<ReturnType<typeof add>> & {
+  chosen?: boolean;
+  /** A press got no answer, so that it may be saved all the same. */
+  isUnsure?: boolean;
+};
 
 function Person({
   tenderId,
@@ -110,18 +117,25 @@ function Person({
     async (previous: Press, formData: FormData): Promise<Press> => {
       const chosen = !(previous.chosen ?? on);
 
-      // A refused choice taken back again: that is how it is saved already.
-      if (chosen === on) return {};
+      // A refused choice taken back again: that is how it is saved already. Where a press got
+      // no answer nobody knows how it is saved, and the choice is sent.
+      if (chosen === on && !previous.isUnsure) return {};
 
-      const next = await (chosen ? addAssigneeAction : removeAssigneeAction)(previous, formData);
+      const next = await (chosen ? add : remove)(previous, formData);
 
-      if (next.error !== undefined) return { ...next, chosen };
+      if (next.error !== undefined) {
+        return {
+          ...next,
+          chosen,
+          isUnsure: previous.isUnsure || next.error === "unanswered",
+        };
+      }
 
       onSaved(chosen);
 
       return {};
     },
-    {} as Press,
+    {},
   );
   // The tick follows the press, and stays as it was chosen beside the sentence that says why
   // it could not be saved.

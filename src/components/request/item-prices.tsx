@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 
+import { PanelLink } from "@/components/panel/panel-link";
 import { Amount, useMoney } from "@/components/request/amount";
 import type { ClientPicture } from "@/components/request/client-pictures";
 import { ChooseKey, FoundOneKey, ReopenKey } from "@/components/request/keys";
@@ -114,14 +114,13 @@ export function ItemPrices({
         </p>
       ) : null}
       {addHere ? (
-        <Link
+        <PanelLink
           href={`/tenders/${tenderId}/items/${item.id}/quote`}
-          prefetch={false}
           className={cn(addKey, "relative ml-4 text-sm lg:ml-12 lg:gap-3")}
         >
           <Plus aria-hidden className="text-icon bg-background size-4" />
           {prices.length > 0 ? t("price.addAnother") : words("sourcing.source")}
-        </Link>
+        </PanelLink>
       ) : null}
     </>
   );

@@ -1,71 +1,37 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import { createQuoteAction, type QuoteFormState } from "@/app/actions/quotes";
+import { createQuoteAction } from "@/app/actions/quotes";
+import { announce } from "@/components/frame/announcer";
 import { useImageUpload } from "@/components/images/use-image-upload";
-import { Field, QuoteFieldInputs } from "@/components/quotes/quote-fields";
-import { QuotePhotoPicker } from "@/components/quotes/quote-photo-picker";
+import {
+  PanelBody,
+  PanelFoot,
+  PanelNotice,
+  panelMain,
+  usePanelClose,
+} from "@/components/panel/panel";
+import {
+  QuoteFieldInputs,
+  showInvalidField,
+  useSaveLabel,
+} from "@/components/quotes/quote-fields";
+import { QuotePhotoPicker, useRemoveHandsOn } from "@/components/quotes/quote-photo-picker";
 import { quotePhotoDestination } from "@/components/quotes/quote-photo-uploads";
-import { QuoteProblemNotice } from "@/components/quotes/quote-problem";
+import { SaveRefusal } from "@/components/quotes/save-refusal";
+import { useAnswers } from "@/components/quotes/use-answers";
+import { useQuoteSave, type SaveState } from "@/components/quotes/use-quote-save";
+import { quietKey } from "@/components/request/looks";
 import { Button } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/native-select";
-import { currencyOptions } from "@/lib/fx/currencies";
-import { maxImagesAtOnce, type ImageProblem } from "@/lib/images/images";
+import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
+import { useIsLive } from "@/components/ui/use-is-live";
+import { maxImagesAtOnce, type ImageProblem, type UploadOutcome } from "@/lib/images/images";
 // From `@/lib/quotes/quote-form` rather than from `@/lib/quotes/quotes`, which
 // re-exports it: this runs in the browser, and that module is `server-only`.
-import { type MatchType, type SubmittedQuote } from "@/lib/quotes/quote-form";
+import { chosenCurrency, type SubmittedQuote } from "@/lib/quotes/quote-form";
 import { saveQuoteThenPhotos } from "@/lib/quotes/quote-with-photos";
-
-/**
- * Screen 4: what the supplier said, written down before it is forgotten — price and
- * photographs together, in one pass.
- *
- * The shape of this form is the ticket's whole argument. An Assignee is off the phone
- * holding a price **in the currency the supplier quoted, in the unit the supplier
- * quoted**, and the one thing they must not have to do is arithmetic. So currency and
- * unit are fields rather than conversions, the rate is frozen behind the scenes at the
- * moment of saving, and nothing on this screen can fail because a rate service in
- * Frankfurt is down.
- *
- * Everything is uncontrolled and re-seeded from `state.submitted` on every submit, which
- * is what makes a refusal keep the typed price. React resets a form on each
- * function-action submit, refused ones included, so a refusal that carried back only a
- * reason would empty the form it is complaining about — and this one is filled in once,
- * on a phone, holding a number the supplier may not repeat today.
- *
- * ## The photos are held here until there is a Quote to hang them on
- *
- * Picking a file does not upload it. The files sit in `held` until submit, and then the
- * price is written *first* and the photos are uploaded against the id that comes back —
- * an order enforced in `saveQuoteThenPhotos`, where it can be tested without a screen.
- * The signing function refuses an id no Quote answers to, and is not relaxed to make this
- * work; the browser simply never asks until there is one.
- *
- * Held files are state of the same kind as `matchType`, and follow the same rule (#37):
- * the component does not remount on a refusal, so what is held is exactly what was
- * picked, and it is still picked when the corrected form is submitted again.
- *
- * ## What a partial run says
- *
- * A run ending with the price saved and a photo missing is recoverable and is reported as
- * that: the Quote is kept, the photos that did not make it are named, and there is a
- * button to try those and only those again — aimed at the Quote that exists, so a retry
- * cannot write a second one. The offer outlives the submits after it, for the reason
- * {@link OutstandingPhotos} gives. The price is the part that cannot be got again once the
- * supplier has rung off; a photo can also be added later from the Quote's own row, which
- * is a path that stays for its own reasons.
- *
- * ## The cost, stated
- *
- * `useActionState` is given a function that runs in the browser rather than the server
- * action itself, because the sequencing — write, then upload against what was written —
- * only exists on the client. That gives up progressive enhancement on this form. It is
- * not a real loss here: holding files in the browser is the feature, and the screen is
- * opened from the WeCom in-app webview with scripting on.
- */
-const initialState: QuoteFormState = {};
 
 /** One picked file, before anything has been written down. */
 type HeldQuotePhoto = { key: string; file: File };
@@ -73,11 +39,10 @@ type HeldQuotePhoto = { key: string; file: File };
 /**
  * A Quote that *was* written, and the photos of it that did not make it.
  *
- * A list of these rather than one, because they outlive the submit that produced them. An
- * Assignee rings four suppliers in a row on this screen; the second Quote saving cleanly
- * must not quietly take away the retry offered for the first, whose photographs may exist
- * nowhere else — a picture taken through a `capture` input is not necessarily in the
- * camera roll afterwards.
+ * A list of these rather than one, because they outlive the submit that produced them: a
+ * second Quote saving cleanly must not quietly take away the retry offered for the first,
+ * whose photographs may exist nowhere else. A picture taken through a `capture` input is not
+ * necessarily in the camera roll afterwards.
  */
 type OutstandingPhotos = {
   quoteId: string;
@@ -86,80 +51,100 @@ type OutstandingPhotos = {
   photos: HeldQuotePhoto[];
   /** Why they did not land, as it was at the time. */
   reason: ImageProblem;
+  /** No answer came to writing them down at some point, so that they may be there all the same. */
+  isUnsure: boolean;
 };
 
+/**
+ * What the supplier said, written down before it is forgotten: price and photographs together,
+ * in one pass.
+ *
+ * Somebody is off the phone holding a price **in the currency the supplier quoted, in the unit
+ * the supplier quoted**, and the one thing they must not have to do is arithmetic. So currency
+ * and unit are fields rather than conversions, the rate is frozen behind the scenes at the
+ * moment of saving, and nothing here can fail because a rate service is down.
+ *
+ * ## The photos are held here until there is a Quote to hang them on
+ *
+ * Picking a file does not upload it. The files sit in `held` until submit, and then the price
+ * is written *first* and the photos are uploaded against the id that comes back, an order
+ * enforced in `saveQuoteThenPhotos`, where it can be tested without a screen. A refusal leaves
+ * them held, and they go up with the corrected form.
+ *
+ * ## What a partial run says
+ *
+ * A saved price closes the panel. A run ending with the price saved and a photo missing does
+ * not: the photos that did not make it are named, and there is a button to try those and only
+ * those again, aimed at the Quote that exists, so a retry cannot write a second one. The form
+ * under it is empty by then, because the price that was in it is saved.
+ */
 export function QuoteForm({
   tenderId,
   tenderItemId,
   defaults,
   reportingCurrency,
   photoAllowance,
+  about,
+  aside,
+  onHolding,
 }: {
   tenderId: string;
   tenderItemId: string;
   /** A blank form with the Item's unit and today's date already in it. */
   defaults: SubmittedQuote;
   /**
-   * The Tender's Reporting Currency (ADR-0036), which this form needs twice over: it
-   * leads the picker below, and it is the currency `no_rate` tells somebody to fall back
-   * to when no rate for theirs can be reached.
-   *
-   * Handed down rather than imported, because `currencyOptions` is a function now and not
-   * the constant array it was — the order is a question about one organisation, and the
-   * only caller that can answer it is one holding a Tender.
+   * The Tender's Reporting Currency (ADR-0036): the first currency offered, and the one
+   * `no_rate` tells somebody to fall back to when no rate for theirs can be reached.
    */
   reportingCurrency: string;
   /**
    * How many more Quote Photos this Tender Item may carry, or null on a plan capping
-   * none — counted across every Quote on the Item, because that is the grain the cap is
-   * at (ADR-0040) and this form is about to add one more Quote to it.
+   * none, counted across every Quote on the Item (ADR-0040).
    *
-   * Handed down so the picker can refuse at the pick. Without it the only refusal
-   * available is the server's, and the server's arrives after the Quote row is written —
-   * which puts the photos in `outstanding`, where the only offer is a retry, and a retry
-   * of the same batch against the same standing cap is refused every time, forever. That
-   * is precisely the trap `too_many` is checked here to avoid.
-   *
-   * It is a number read when the screen was drawn, so it can be stale by the time the
-   * batch is signed: a colleague adding photographs to another Quote on the same Item
-   * moves it. That is fine and is why the server check stays — being one short at the
-   * sign is the ordinary race, and being eleven short at the pick is the bug.
+   * Handed down so the picker can refuse at the pick. Without it the only refusal available
+   * is the server's, which arrives after the Quote is written, where the only offer is a
+   * retry, and a retry against a standing cap is refused every time. It is a number read when
+   * the panel was opened, so it can be stale; that is why the server's check stays.
    */
   photoAllowance: number | null;
+  /** What the price is for, at the top of the panel. */
+  about?: ReactNode;
+  /** The other way out of the panel, beside the button, told whether the price is being saved. */
+  aside?: (isSaving: boolean) => ReactNode;
+  /** Told whether there are photos here that are nowhere else, so that nothing closes over them. */
+  onHolding?: (isHolding: boolean) => void;
 }) {
   const t = useTranslations("quotes");
-  // The same sentences `ImageProblemNotice` renders, without its box: here they are one
-  // line of a larger notice rather than a notice of their own.
   const reason = useTranslations("images.error");
-  const { progress, busy, upload } = useImageUpload();
+  const close = usePanelClose();
+  const { progress, busy: isUploading, upload } = useImageUpload();
+  const { form: formElement, typed, read } = useAnswers(defaults);
 
   // Picked, not yet uploaded, and belonging to the Quote this form is about to write.
-  const [held, setHeld] = useState<HeldQuotePhoto[]>([]);
+  const [held, setHeld, heldNow] = useLatest<HeldQuotePhoto[]>([]);
+
+  /** The camera or the library was opened, and nothing has come back from it. */
+  const isPicking = useRef(false);
 
   /** Unique within the held list, which is all a React key has to be. */
   const nextKey = useRef(0);
 
-  // Refused at the picker, before anything is held — `too_many` and `plan_limit`, which
-  // are here for one reason: by the time the uploader could say either, the Quote is
-  // written and the photos are stranded against it, where the only offer is a retry —
-  // and a retry of eleven photos is refused for being eleven photos every time, exactly
-  // as a retry against a standing plan cap is refused for the cap every time. Said at the
-  // pick, both are refusals the person can act on.
+  // Refused at the picker, before anything is held: by the time the uploader could say either
+  // `too_many` or `plan_limit`, the Quote is written and the photos are stranded against it.
+  // Said at the pick, both are refusals the person can act on.
   const [pickProblem, setPickProblem] = useState<ImageProblem | null>(null);
 
   // Kept apart from `held` on purpose: these belong to Quotes that already exist, so they
   // must not ride along on the next supplier's submit, and their retry must aim at the
   // Quote it belongs to rather than mint another.
-  const [outstanding, setOutstanding] = useState<OutstandingPhotos[]>([]);
+  const [outstanding, setOutstanding, outstandingNow] = useLatest<OutstandingPhotos[]>([]);
 
-  // The one piece of state on the form that decides what else is on the form. It survives
-  // a refusal without being told to: the component does not remount, so what is held here
-  // is exactly what was posted. Seeded from `defaults` rather than from a refused
-  // submit's values, which is the same thing — `useState` reads its initialiser only on
-  // the mount, when nothing has been submitted yet.
-  const [matchType, setMatchType] = useState<MatchType>(
-    defaults.matchType === "alternative" ? "alternative" : "exact",
-  );
+  const isHolding = held.length > 0 || outstanding.length > 0;
+
+  useEffect(() => onHolding?.(isHolding), [isHolding, onHolding]);
+
+  /** Which price this is since the panel opened: each one has new fields. */
+  const [round, setRound] = useState(0);
 
   /**
    * Hold what was just picked, unless it would take the batch past what one upload may
@@ -167,60 +152,81 @@ export function QuoteForm({
    * four photos of the same box.
    */
   function pick(files: File[]) {
-    if (held.length + files.length > maxImagesAtOnce) {
+    const already = heldNow().length;
+
+    isPicking.current = false;
+
+    if (already + files.length > maxImagesAtOnce) {
       setPickProblem("too_many");
       return;
     }
 
     // After `too_many`, and the order is the advice rather than the arithmetic. Both can
-    // be true of one pick — eleven pictures against an allowance of five — and only one
+    // be true of one pick, eleven pictures against an allowance of five, and only one
     // of the two sentences is then worth reading: *add them in smaller batches* is what
     // gets the five in, while *remove one, or upgrade* would send somebody to delete a
-    // photograph they did not need to. Where the allowance really is the wall, picking
-    // fewer cannot help and `too_many` is not true, so this is what is said.
-    if (photoAllowance !== null && held.length + files.length > photoAllowance) {
+    // photograph they did not need to.
+    if (photoAllowance !== null && already + files.length > photoAllowance) {
       setPickProblem("plan_limit");
       return;
     }
 
     setPickProblem(null);
-    setHeld((already) => [
-      ...already,
+    setHeld([
+      ...heldNow(),
       ...files.map((file) => ({ key: `held-${nextKey.current++}`, file })),
     ]);
   }
 
-  async function saveQuote(
-    previous: QuoteFormState,
-    formData: FormData,
-  ): Promise<QuoteFormState> {
+  function send(quoteId: string, files: File[]): Promise<UploadOutcome> {
+    return upload(files, quotePhotoDestination({ quoteId, tenderId }));
+  }
+
+  /*
+   * What is held and what is outstanding are asked for again after every wait, here and in
+   * `retry`: a photo picked, or another run ended, while this one was away is not in what the
+   * function started with, and closing over it would lose it.
+   */
+  async function saveQuote(formData: FormData): Promise<SaveState> {
+    formData.set("currency", chosenCurrency(formData));
+
+    const sent = heldNow();
     const { state: written, uploaded } = await saveQuoteThenPhotos({
-      photos: held.map((photo) => photo.file),
-      save: () => createQuoteAction(previous, formData),
-      upload: (quoteId, files) =>
-        upload(files, quotePhotoDestination({ quoteId, tenderId })),
+      photos: sent.map((photo) => photo.file),
+      save: () => createQuoteAction({}, formData),
+      upload: send,
     });
 
     // Refused. The photos stay held, unsent, and go up with the corrected resubmit.
     if (uploaded === null) return written;
 
-    // Written. Whatever was held is that Quote's now — either uploaded, or outstanding
-    // against it — so the form starts empty for the next supplier, which is what an
-    // Assignee ringing four of them in a row needs.
-    setHeld([]);
+    setHeld(heldNow().filter((photo) => !sent.includes(photo)));
     setPickProblem(null);
-    setMatchType("exact");
+    announce(t("saved"));
 
-    // Appended, never replacing: an earlier Quote's outstanding photos are still
-    // outstanding, and this submit knows nothing about them.
+    if (
+      uploaded.failed.length === 0 &&
+      outstandingNow().length === 0 &&
+      heldNow().length === 0
+    ) {
+      close();
+
+      return { ...written, closes: true };
+    }
+
+    // The panel stays for the photos, over an empty form: the price in it is written.
+    setRound((last) => last + 1);
+    isPicking.current = false;
+
     if (uploaded.failed.length > 0) {
-      setOutstanding((already) => [
-        ...already,
+      setOutstanding([
+        ...outstandingNow(),
         {
           quoteId: uploaded.quoteId,
           supplierName: String(formData.get("supplierName") ?? "").trim(),
-          photos: held.filter((photo) => uploaded.failed.includes(photo.file)),
+          photos: sent.filter((photo) => uploaded.failed.includes(photo.file)),
           reason: uploaded.error ?? "failed",
+          isUnsure: uploaded.error === "unanswered",
         },
       ]);
     }
@@ -228,176 +234,240 @@ export function QuoteForm({
     return written;
   }
 
-  const [state, formAction, isPending] = useActionState(saveQuote, initialState);
-
-  const fields = state.submitted ?? defaults;
+  const { state, isBusy, form } = useQuoteSave("adding", saveQuote);
+  const label = useSaveLabel(typed);
+  const isLive = useIsLive();
 
   /** The outstanding photos of one Quote already written, and only those. */
   async function retry(run: OutstandingPhotos) {
-    const outcome = await upload(
+    const outcome = await send(
+      run.quoteId,
       run.photos.map((photo) => photo.file),
-      quotePhotoDestination({ quoteId: run.quoteId, tenderId }),
     );
 
-    setOutstanding((already) =>
-      already.flatMap((candidate) => {
+    setOutstanding(
+      outstandingNow().flatMap((candidate) => {
         if (candidate.quoteId !== run.quoteId) return [candidate];
         if (outcome.failed.length === 0) return [];
 
         return [
           {
             ...candidate,
-            photos: candidate.photos.filter((photo) =>
-              outcome.failed.includes(photo.file),
-            ),
+            photos: candidate.photos.filter((photo) => outcome.failed.includes(photo.file)),
             reason: outcome.error ?? "failed",
+            // Sticks: a second attempt that is refused says nothing about the first one.
+            isUnsure: candidate.isUnsure || outcome.error === "unanswered",
           },
         ];
       }),
     );
+
+    if (outstandingNow().length === 0 && isUntouched()) close();
+  }
+
+  /** Whether nobody has begun the next price while the photos of the last one went up. */
+  function isUntouched(): boolean {
+    const typedIn = new FormData(formElement.current ?? undefined);
+
+    typedIn.set("currency", chosenCurrency(typedIn));
+
+    // Every field: a note or a unit is as much of a beginning as a supplier is.
+    return (
+      heldNow().length === 0 &&
+      !isPicking.current &&
+      !typedIn.has("matchType") &&
+      Object.entries({ ...defaults, matchType: "" }).every(
+        ([name, blank]) => String(typedIn.get(name) ?? "") === blank,
+      )
+    );
   }
 
   return (
-    <>
-      <form action={formAction} className="flex flex-col gap-group">
-        <input type="hidden" name="tenderId" value={tenderId} />
-        <input type="hidden" name="tenderItemId" value={tenderItemId} />
+    <form
+      ref={formElement}
+      {...form}
+      onChange={read}
+      onInvalidCapture={showInvalidField}
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <input type="hidden" name="tenderId" value={tenderId} />
+      <input type="hidden" name="tenderItemId" value={tenderItemId} />
 
-        <QuoteProblemNotice error={state.error} reportingCurrency={reportingCurrency} />
+      <PanelBody>
+        {about}
+
+        {/* The reason sits inside each of these rather than on its own: "that could not be
+            saved" is true of the photos, and would be read as the price by anybody who met it
+            a line under the price they had just saved. */}
+        {outstanding.map((run) => (
+          <div key={run.quoteId} className="mb-5 flex flex-col items-start gap-label lg:mb-4">
+            <p role="alert" className="max-w-full text-sm break-words">
+              {t(run.isUnsure ? "photos.savedUnsure" : "photos.savedWithout", {
+                supplier: run.supplierName,
+                names: run.photos.map((photo) => photo.file.name).join(", "),
+              })}
+            </p>
+            {run.reason === "unanswered" ? null : (
+              <p className="text-destructive text-sm break-words">{reason(run.reason)}</p>
+            )}
+            {run.isUnsure ? (
+              <p className="text-destructive text-sm break-words">{t("photos.mayBeTwice")}</p>
+            ) : null}
+            <Retry isBusy={isUploading} onClick={() => void retry(run)} />
+          </div>
+        ))}
 
         <QuoteFieldInputs
-          fields={fields}
-          matchType={matchType}
-          onMatchType={setMatchType}
-          currency={
-            <Field id="currency" label={t("currency")}>
-              <NativeSelect
-                key={fields.currency}
-                id="currency"
-                name="currency"
-                defaultValue={fields.currency}
-              >
-                {currencyOptions(reportingCurrency).map((currency) => (
-                  <option key={currency} value={currency}>
-                    {currency}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
+          key={round}
+          defaults={defaults}
+          typed={typed}
+          reportingCurrency={reportingCurrency}
+          state={state}
+          photos={
+            // The file inputs carry no `name`, so nothing about a photo is posted with the
+            // price. They are held here and uploaded afterwards, against the id the submit
+            // gives back.
+            <div role="group" aria-label={t("photos.title")} className="flex flex-col gap-label">
+              <span aria-hidden className="text-muted-foreground text-xs">
+                {t("photos.title")}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <QuotePhotoPicker
+                  disabled={isBusy}
+                  onOpen={() => (isPicking.current = true)}
+                  onPicked={pick}
+                />
+              </div>
+              {pickProblem ? (
+                <PanelNotice className="text-destructive">{reason(pickProblem)}</PanelNotice>
+              ) : null}
+              {held.length > 0 ? (
+                <>
+                  {/* Names rather than thumbnails: these were picked seconds ago by the person
+                      looking at them. */}
+                  <ul>
+                    {held.map((photo) => (
+                      <li key={photo.key} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 text-sm break-all">{photo.file.name}</span>
+                        <RemoveHeld
+                          name={photo.file.name}
+                          isBusy={isBusy}
+                          onClick={() => {
+                            setPickProblem(null);
+                            setHeld(heldNow().filter(({ key }) => key !== photo.key));
+                          }}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="type-quiet">{t("photos.waiting", { count: held.length })}</p>
+                </>
+              ) : null}
+            </div>
           }
         />
 
-        {/* The file inputs carry no `name`, so nothing about a photo is posted with the
-            price. They are held in this component and uploaded afterwards, against the id
-            the submit gives back. */}
-        {/* The legend is the fieldset's own first child, for the reason
-            `quote-fields.tsx` gives at its own: nested, it stops naming the group. */}
-        <fieldset className="flex flex-col gap-field">
-          <legend className="type-subhead">{t("photos.attach")}</legend>
-          <p className="type-quiet">{t("photos.attachHint")}</p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <QuotePhotoPicker disabled={isPending} onPicked={pick} />
-          </div>
-
-          {pickProblem ? (
-            <p role="alert" className="text-destructive text-sm break-words">
-              {reason(pickProblem)}
-            </p>
-          ) : null}
-
-          {held.length > 0 ? (
-            <>
-              <p className="type-quiet">
-                {t("photos.waiting", { count: held.length })}
-              </p>
-
-              {/* Names rather than thumbnails, unlike the gallery on a saved Quote. These
-                  were picked seconds ago by the person looking at them, in the order they
-                  were taken; a Quote's stored photos may be days old and from three
-                  different people, which is why that list has pictures in it. */}
-              <ul className="flex flex-col gap-1">
-                {held.map((photo) => (
-                  <li
-                    key={photo.key}
-                    className="bg-muted/60 flex items-center justify-between gap-2 rounded-control px-3 py-1.5"
-                  >
-                    <span className="min-w-0 text-sm break-all">{photo.file.name}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={isPending}
-                      aria-label={t("photos.removeHeld", { name: photo.file.name })}
-                      onClick={() => {
-                        setPickProblem(null);
-                        setHeld((already) =>
-                          already.filter((candidate) => candidate.key !== photo.key),
-                        );
-                      }}
-                    >
-                      {t("photos.remove")}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-
-          {progress ? (
-            <p role="status" className="type-quiet">
-              {t("photos.uploading", { done: progress.done, total: progress.total })}
-            </p>
-          ) : null}
-        </fieldset>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={isPending}>
-            {isPending ? t("saving") : t("save")}
-          </Button>
-
-          {/* Said here rather than by landing somebody on the new row, because the row is
-              above the fold they are already past and this is where the thumb is. */}
-          {state.quoteId ? (
-            <span role="status" className="text-muted-foreground text-sm">
-              {t("saved")}
-            </span>
-          ) : null}
-        </div>
-      </form>
-
-      {/* Outside the form: these are about Quotes already written, not about the one being
-          typed next, and nothing here may post that form.
-
-          The reason sits inside each block rather than on its own, which is the whole
-          difference between two notices and one story. `images.error.failed` reads "that
-          could not be saved" — true of the photos, and read as the price by anybody who
-          met it a line under a form they had just submitted a price on. */}
-      {outstanding.map((run) => (
-        <div
-          key={run.quoteId}
-          className="border-destructive/40 bg-destructive/10 flex flex-col items-start gap-label rounded-surface border px-3 py-2"
-        >
-          <p role="alert" className="text-sm break-words">
-            {t("photos.savedWithout", {
-              supplier: run.supplierName,
-              names: run.photos.map((photo) => photo.file.name).join(", "),
-            })}
+        {progress ? (
+          <p role="status" className="type-quiet mt-auto pt-4">
+            {t("photos.uploading", { done: progress.done, total: progress.total })}
           </p>
+        ) : null}
+        {isBusy ? null : (
+          <SaveRefusal
+            state={state}
+            tenderId={tenderId}
+            tenderItemId={tenderItemId}
+            reportingCurrency={reportingCurrency}
+          />
+        )}
+      </PanelBody>
 
-          <p className="text-destructive text-sm break-words">{reason(run.reason)}</p>
+      <PanelFoot>
+        {/* Not beside photos that are still to be saved: the item has its price by then, and
+            the other answer would close the panel over them. */}
+        {outstanding.length > 0 ? null : aside?.(isBusy)}
+        <Button
+          type="submit"
+          focusableWhenDisabled={isLive}
+          disabled={!isLive || isBusy}
+          className={panelMain}
+        >
+          {isBusy ? t("saving") : label}
+        </Button>
+      </PanelFoot>
+    </form>
+  );
+}
 
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void retry(run)}
-          >
-            {t("photos.retry")}
-          </Button>
-        </div>
-      ))}
+/** A state that can also be asked for as it is now, by what began before it last changed. */
+function useLatest<T>(initial: T): [T, (next: T) => void, () => T] {
+  const [shown, setShown] = useState(initial);
+  const latest = useRef(initial);
 
-    </>
+  return [
+    shown,
+    (next) => {
+      latest.current = next;
+      setShown(next);
+    },
+    () => latest.current,
+  ];
+}
+
+/**
+ * Trying the photos of one price again. The keyboard starts here: the price was saved with the
+ * fields it was typed in, and this is what is left of it. After it, the next one or the panel.
+ */
+function Retry({ isBusy, onClick }: { isBusy: boolean; onClick: () => void }) {
+  const t = useTranslations("quotes.photos");
+  const button = useHandsOnFocus<HTMLButtonElement>((gone) => {
+    const form = gone.form;
+
+    return () =>
+      form?.querySelector<HTMLElement>("[data-retry]") ??
+      form?.closest<HTMLElement>('[role="dialog"]');
+  });
+
+  return (
+    <Button
+      ref={button}
+      data-retry
+      autoFocus
+      type="button"
+      variant="outline"
+      focusableWhenDisabled
+      disabled={isBusy}
+      onClick={onClick}
+    >
+      {t("retry")}
+    </Button>
+  );
+}
+
+/** Letting go of a photo that was picked and not sent yet. */
+function RemoveHeld({
+  name,
+  isBusy,
+  onClick,
+}: {
+  name: string;
+  isBusy: boolean;
+  onClick: () => void;
+}) {
+  const t = useTranslations("quotes.photos");
+  const button = useRemoveHandsOn();
+
+  return (
+    <button
+      ref={button}
+      data-remove
+      type="button"
+      className={`${quietKey} shrink-0`}
+      aria-label={t("removeHeld", { name })}
+      {...whileBusy(isBusy)}
+      onClick={() => (isBusy ? undefined : onClick())}
+    >
+      {t("remove")}
+    </button>
   );
 }

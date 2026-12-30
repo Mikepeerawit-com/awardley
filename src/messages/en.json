@@ -3,6 +3,9 @@
     "name": "Awardley",
     "description": "Client requests, the prices found for them, and what was sent back to the client.",
     "loading": "Loading…",
+    "panel": {
+      "close": "Close"
+    },
     "error": {
       "title": "This page could not be loaded",
       "explain": "Something went wrong while fetching it. Trying again often works.",
@@ -144,6 +147,7 @@
       "too_large": "One of those pictures is too big, even after shrinking. Keep each one under 10 MB.",
       "not_an_image": "One of those files is not a picture this app can store.",
       "not_uploaded": "One of those pictures did not finish uploading. Try again.",
+      "unanswered": "The connection was lost before Awardley answered, so this may be done already. Look at the pictures before you try again.",
       "failed": "That could not be saved. Try again."
     }
   },
@@ -182,6 +186,10 @@
   },
   "myWork": {
     "title": "My work",
+    "toFind": "Prices to find",
+    "request": "Client request",
+    "by": "By {day}",
+    "rowName": "{product}, {reference}",
     "empty": "Nothing to find a price for. An item shows here while a price is still needed from you."
   },
   "tenders": {
@@ -226,10 +234,8 @@
     "dateReceived": "Received",
     "internalQuoteDeadline": "Prices needed by",
     "internalQuoteHint": "When the people finding prices must have them in.",
-    "internalQuoteDue": "Prices needed by {date}",
     "clientSubmissionDeadline": "To the client by",
     "clientSubmissionHint": "When our prices must reach the client.",
-    "clientSubmissionDue": "To the client by {date}",
     "expectedDecisionDate": "Decision expected",
     "expectedDecisionHint": "Optional. On that day Awardley reminds the owner to ask the client.",
     "notes": "Notes",
@@ -266,16 +272,6 @@
       "sourcing": "Goes to the owner when the prices are in.",
       "quoted": "The owner decides what goes to the client."
     },
-    "row": {
-      "due": {
-        "internal_quote": {
-          "today": "Prices needed today",
-          "tomorrow": "Prices needed tomorrow",
-          "on": "Prices needed by {date}",
-          "passed": "Prices were needed by {date}"
-        }
-      }
-    },
     "item": {
       "plural": "Items",
       "hint": "Edit or remove items below. To add more, paste a list or pick a file.",
@@ -291,8 +287,7 @@
       "materialCode": "Material code",
       "clientRequestNumber": "Client's request number",
       "materialCodeLine": "Material code: {code}",
-      "clientRequestNumberLine": "Client's request number: {number}",
-      "requestLine": "{client} · {reference}"
+      "clientRequestNumberLine": "Client's request number: {number}"
     },
     "form": {
       "create": "Save client request",
@@ -325,8 +320,7 @@
       "assignTo": "Item this picture is of",
       "remove": "Remove",
       "removing": "Removing…",
-      "altOf": "Client picture: {label}",
-      "openCount": "Open {count, plural, =1 {# client picture} other {# client pictures}} for {label}"
+      "altOf": "Client picture: {label}"
     },
     "error": {
       "forbidden": "You are not signed in, or this is the owner's to change.",
@@ -582,55 +576,70 @@
         "savedAdded": "Saved. Awardley does not tell {name}."
       },
       "editItem": "Edit item",
-      "noneFromYou": "You have not added a price for this item yet."
+      "noneFromYou": "You have not added a price for this item yet.",
+      "notSaved": {
+        "offline": "Nothing was sent, because there is no connection. Try again when you are back online.",
+        "unanswered": "The connection was lost before Awardley answered, so this may be done already. Reload the page and look before you press again."
+      }
     }
   },
   "quotes": {
-    "asked": "What the client asked for",
-    "recorded": "{count, plural, =1 {# price} other {# prices}}",
-    "none": "No price has been found for this item yet.",
-    "yours": {
-      "recorded": "{count, plural, =1 {# price from you} other {# prices from you}}",
-      "none": "You have not added a price for this item yet."
-    },
     "add": "Add price",
-    "addHint": "In the currency and the unit the supplier gave you. Awardley converts the currency, not the unit.",
-    "notAssignee": "Only the people finding prices for this item can add one. Add yourself below first.",
+    "addTitle": "Add a price",
+    "needed": "{quantity, number} × {unit} needed",
+    "inRequest": "{reference} · Item {number}",
+    "notAssignee": "Only the people finding prices for this item can add one. Add yourself first.",
     "supplier": "Supplier",
     "quotedAt": "Price given on",
     "unitPrice": "Price per unit",
+    "priceForOne": "Price for one {unit}",
     "currency": "Currency",
-    "quotedUnit": "The price is for one",
-    "matchType": {
-      "label": "Product",
-      "hint": "A different product from the one the client asked for. It carries its own name.",
-      "exact": "Exactly what was asked for",
-      "alternative": "Different product"
+    "currencyName": {
+      "THB": "baht",
+      "CNY": "yuan"
     },
+    "otherCurrency": "Other",
+    "whichCurrency": "Other currency",
+    "pickCurrency": "Choose a currency",
+    "more": "More",
+    "moreHint": "Different product, unit, date, delivery, photos, note",
+    "different": "This is a different product",
+    "quotedUnit": "The price is for one",
     "alternativeProductName": "What the supplier offers",
     "leadTimeDays": "Delivery time, in days",
-    "detailNotes": "Notes",
+    "detailNotes": "Note",
     "save": "Save price",
+    "saveAmount": "Save {amount}",
     "saving": "Saving…",
     "saved": "Price saved.",
+    "notSaved": {
+      "offline": "Nothing was sent, because there is no connection. What you typed is still here. Try again when you are back online.",
+      "offlineAgain": "This time nothing was sent, because there is no connection.",
+      "look": "Open this item in a new tab",
+      "unanswered": {
+        "adding": "The connection was lost before Awardley answered, so this price may be saved already. Look at the prices of this item before you save it again.",
+        "correcting": "The connection was lost before Awardley answered, so your correction may be saved already. What you typed is still here: save it again, or look at the price first.",
+        "deleting": "The connection was lost before Awardley answered, so this price may be deleted already. Look at the prices of this item first.",
+        "noSupplier": "The connection was lost before Awardley answered, so your answer may be saved already. What you typed is still here: save it again, or look at the item first.",
+        "takingBack": "The connection was lost before Awardley answered, so your answer may be taken back already. Press it again, or look at the item first.",
+        "joining": "The connection was lost before Awardley answered, so you may be on this item already. Press the button again to go on."
+      }
+    },
     "edit": "Correct price",
-    "editTitle": "Correct price",
-    "editHint": "The currency cannot be changed here. If the supplier's price is in another one, delete this price and add it again.",
-    "editCurrency": "Price in {currency}",
-    "saveCorrection": "Save correction",
-    "cancel": "Cancel",
+    "editTitle": "Correct a price",
+    "replaces": "In place of {amount}, which is not kept. To change the currency, delete this price and add it again.",
+    "replacesPer": "In place of {amount} for one {unit}, which is not kept. To change the currency, delete this price and add it again.",
     "delete": "Delete price",
     "deleting": "Deleting…",
+    "deleted": "Price deleted.",
     "deleteConfirm": "Delete it",
     "deleteCancel": "Keep it",
     "deletePrompt": "Delete the price from {supplier}?",
     "sourcedBy": "Found by {name}",
     "perUnit": "per {unit}",
-    "quotedInReporting": "Price in {currency}, not converted.",
-    "approx": "≈ {amount}",
+    "converted": "{price} is about {amount} ({rate})",
     "atRate": "at {rate}, {date}",
     "staleRate": "Last known rate",
-    "notStated": "Not stated",
     "days": "{count, plural, =1 {# day} other {# days}}",
     "photos": {
       "take": "Take a photo",
@@ -640,22 +649,24 @@
       "removing": "Removing…",
       "removeNumbered": "Remove photo {position}",
       "removingNumbered": "Removing photo {position}…",
-      "openCount": "Open {count, plural, =1 {# supplier photo} other {# supplier photos}}",
       "alt": "Supplier photo {position}",
       "attach": "Supplier photos",
-      "attachHint": "Add them now: they upload as soon as the price is saved. You can also add them later.",
+      "title": "Photos",
       "waiting": "{count, plural, =1 {# photo will be attached when you save} other {# photos will be attached when you save}}",
       "removeHeld": "Remove {name}",
       "savedWithout": "The price from {supplier} is saved. These photos did not upload: {names}",
+      "savedUnsure": "The price from {supplier} is saved. These photos may be saved with it already: {names}",
+      "mayBeTwice": "The connection was lost before Awardley answered. Trying again may save them twice; you can remove the extra ones under Correct price.",
       "retry": "Try those photos again"
     },
     "noSupplier": {
       "title": "No supplier found",
-      "hint": "This is only your answer. A colleague may still find a supplier.",
+      "hint": "This is your answer alone: colleagues on this item can still add a price. Awardley stops reminding you about this item.",
       "note": "Note",
-      "notePlaceholder": "Discontinued, minimum order too high…",
-      "record": "No supplier found",
+      "record": "Save",
       "recording": "Saving…",
+      "saved": "Your answer is saved.",
+      "instead": "Add a price instead",
       "clear": "I found one after all",
       "clearing": "Saving…",
       "mine": "You found no supplier for this item.",

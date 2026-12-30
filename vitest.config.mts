@@ -175,6 +175,9 @@ export default defineConfig({
       },
       {
         resolve: { tsconfigPaths: true },
+        // Only one suite draws a form as the server does. Found while it runs, it would be
+        // prepared then, and the page loaded again under the suites beside it.
+        optimizeDeps: { include: ["react-dom/server"] },
         test: {
           name: "layout",
           include: ["src/**/*.layout.test.tsx"],

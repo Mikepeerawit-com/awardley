@@ -14,6 +14,7 @@ import {
   launchJourneyBrowser,
   messagesFor,
   openRequestMenu,
+  pricePanel,
   signInInBrowser,
   waitVisible,
   withPhoneSession,
@@ -501,8 +502,8 @@ describe.each<Locale>(["en", "zh-Hans"])(
         const correcting = `${sourcing}/${selectedQuoteId}/edit`;
 
         await page.goto(`${baseUrl}${correcting}`);
-        await waitVisible(page.getByRole("navigation", { name: t.nav.here }).getByText(t.quotes.editTitle));
-        expect(await page.getByLabel(t.quotes.supplier).inputValue()).toBe(
+        await waitVisible(pricePanel(page, t.quotes.editTitle));
+        expect(await page.getByLabel(t.quotes.supplier, { exact: true }).inputValue()).toBe(
           data.suppliers.selected,
         );
         await assertNothingWithheld(correcting, data.suppliers.selected);

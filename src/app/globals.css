@@ -727,6 +727,39 @@
    * until the item is opened. A phone has no columns: an item is two lines, a price two or
    * three, and what a wide screen puts in a column is said in the line under the name.
    */
+  /* My work: the Item, the client request it is in, the day its price is needed, the key. */
+  .work-cols {
+    --air: 16px;
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 10px 16px;
+  }
+
+  @media (min-width: 64rem) {
+    .work-cols {
+      grid-template-columns:
+        minmax(0, 1fr) calc(232px + var(--air)) 132px
+        128px;
+      gap: 0;
+      min-height: 40px;
+      padding: 4px 20px 4px 48px;
+    }
+    .work-cols.h-8 {
+      min-height: 32px;
+    }
+    :lang(zh) .work-cols {
+      grid-template-columns: minmax(0, 1fr) calc(232px + var(--air)) 160px 128px;
+    }
+  }
+
+  @media (min-width: 1351px) {
+    .work-cols {
+      --air: 32px;
+    }
+  }
+
   .items {
     --air: 32px;
     --w-who: 104px;
@@ -904,6 +937,11 @@
     .item-row > .c-price[data-words] {
       grid-column: 6 / 9;
     }
+    /* On two lines, clear of a key that is wider than its own column. */
+    .item-row > .c-price[data-words="narrow"] {
+      grid-column: 6;
+      padding-right: 12px;
+    }
     .item-row > .c-line {
       display: contents;
     }
@@ -972,7 +1010,8 @@
       --w-supplier: 184px;
       --w-found: 64px;
     }
-    .item-row > .c-price[data-words] {
+    .item-row > .c-price[data-words],
+    .item-row > .c-price[data-words="narrow"] {
       grid-column: 6 / 8;
     }
     .c-line > .c-supplier {
@@ -1001,6 +1040,16 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237c7e86' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.75 6.5L8 9.75l3.25-3.25'/%3E%3C/svg%3E");
     background-position: right 10px center;
     background-repeat: no-repeat;
+  }
+
+  /* A price is typed, never stepped up by one, so its field has no little arrows. */
+  .no-spinner {
+    appearance: textfield;
+  }
+  .no-spinner::-webkit-inner-spin-button,
+  .no-spinner::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
   }
 }
 

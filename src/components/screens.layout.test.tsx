@@ -73,16 +73,24 @@ describe.each(themes)(`a whole %s screen at ${phone.width}×${phone.height}`, (t
     // bar at the bottom: `getAllByRole` does not see the side menu's copy, which is
     // `display: none` here. So this fails both ways, on a screen the bar never reached and
     // on one where the two were drawn at once.
-    const places = within(
-      screen.getByRole("navigation", { name: messages.nav.destinations }),
-    );
+    //
+    // Under a panel they are out of reach with the rest of the page, and the way back to them
+    // is the panel's own cross.
+    const navigation = { name: messages.nav.destinations };
 
-    for (const place of [
-      messages.tenders.title,
-      messages.myWork.title,
-      messages.nav.settings,
-    ]) {
-      expect(places.getAllByRole("link", { name: place })).toHaveLength(1);
+    if (document.querySelector("[data-app-frame][inert]") !== null) {
+      expect(screen.queryByRole("navigation", navigation)).toBeNull();
+      expect(screen.getByRole("button", { name: messages.app.panel.close })).toBeDefined();
+    } else {
+      const places = within(screen.getByRole("navigation", navigation));
+
+      for (const place of [
+        messages.tenders.title,
+        messages.myWork.title,
+        messages.nav.settings,
+      ]) {
+        expect(places.getAllByRole("link", { name: place })).toHaveLength(1);
+      }
     }
 
     // Its words begin 16px in from the edge of the phone, where the drawings put the column
@@ -278,8 +286,9 @@ function firstWords(): DOMRect {
   while (walk.nextNode()) {
     const { parentElement } = walk.currentNode;
 
-    // The names over the columns are not where a page's words begin: each stands over its own.
-    if (parentElement === null || parentElement.closest(".sr-only, [aria-hidden]")) continue;
+    // A panel over the page hides all of it from a screen reader, and it is still drawn. The
+    // names over the columns are not where a page's words begin: each stands over its own.
+    if (parentElement === null || parentElement.closest(".sr-only, [aria-hidden]:not([data-app-frame])")) continue;
     if (!drawn(parentElement)) continue;
 
     range.selectNodeContents(walk.currentNode);

@@ -13,8 +13,8 @@ import { runInstantFromHeaders } from "@/lib/run-instant";
 /**
  * **My work** — the app's second destination, and an Assignee's own.
  *
- * The Items this reader is an Assignee on and has not answered for, each linking straight
- * to the quote form. The peer of `/tenders`, which is the same work at the Tender grain
+ * The Items this reader is an Assignee on and has not answered for, each with the button that
+ * opens the form for its price. The peer of `/tenders`, which is the same work at the Tender grain
  * and is the Owner's question (ADR-0021).
  *
  * **It is meant to reach empty**, and the empty sentence is the point rather than a
@@ -42,9 +42,8 @@ export default async function MyWorkPage() {
   const items = await listMyWork(today, user.orgId, store);
 
   return (
-    <Screen top={{ kind: "title", title: t("title"), mark: true }}>
-
-      <MyWorkList items={items} />
+    <Screen flush top={{ kind: "title", title: t("title"), mark: true }}>
+      <MyWorkList items={items} today={today} />
     </Screen>
   );
 }

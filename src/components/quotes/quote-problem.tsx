@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
+import type { NoAnswer } from "@/lib/lost-reply";
 import type { QuoteProblem } from "@/lib/quotes/quotes";
 
 /**
@@ -22,11 +23,12 @@ export function QuoteProblemNotice({
   error,
   reportingCurrency,
 }: {
-  error?: QuoteProblem;
+  error?: QuoteProblem | NoAnswer;
   /** The Tender's Reporting Currency, for the refusals that name it (ADR-0036). */
   reportingCurrency: string;
 }) {
   const t = useTranslations("quotes.error");
+  const page = useTranslations("tenders.request.notSaved");
 
   if (!error) return null;
 
@@ -35,7 +37,9 @@ export function QuoteProblemNotice({
       role="alert"
       className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
     >
-      {t(error, { currency: reportingCurrency })}
+      {error === "offline" || error === "unanswered"
+        ? page(error)
+        : t(error, { currency: reportingCurrency })}
     </p>
   );
 }

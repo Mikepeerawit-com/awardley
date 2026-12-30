@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
+import type { NoAnswer } from "@/lib/lost-reply";
 import type { TenderProblem } from "@/lib/tenders/tenders";
 
 /**
@@ -11,8 +12,9 @@ import type { TenderProblem } from "@/lib/tenders/tenders";
  * `TenderProblem` shows up as a missing key in both message files rather than as an
  * unexplained failed save.
  */
-export function TenderProblemNotice({ error }: { error?: TenderProblem }) {
+export function TenderProblemNotice({ error }: { error?: TenderProblem | NoAnswer }) {
   const t = useTranslations("tenders.error");
+  const page = useTranslations("tenders.request.notSaved");
 
   if (!error) return null;
 
@@ -21,7 +23,7 @@ export function TenderProblemNotice({ error }: { error?: TenderProblem }) {
       role="alert"
       className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
     >
-      {t(error)}
+      {error === "offline" || error === "unanswered" ? page(error) : t(error)}
     </p>
   );
 }

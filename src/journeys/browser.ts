@@ -399,6 +399,11 @@ export function itemRow(page: Page, productName: string): Locator {
     .filter({ has: page.getByRole("button", { name: productName, exact: true }) });
 }
 
+/** The panel a price is added or corrected in, over the page it was opened from (ADR-0045). */
+export function pricePanel(page: Page, title: string): Locator {
+  return page.getByRole("dialog", { name: title, exact: true });
+}
+
 export function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

@@ -5,7 +5,8 @@ import { Ellipsis } from "lucide-react";
 import { useActionState, useRef, useState, type ReactElement, type ReactNode, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
-import { whileBusy } from "@/components/ui/keeps-focus";
+import { closeOnceAnswered, whileBusy } from "@/components/ui/keeps-focus";
+import { orNoAnswer, type NoAnswer, type PressAction } from "@/lib/lost-reply";
 import { cn } from "@/lib/utils";
 
 /**
@@ -41,19 +42,9 @@ export function Pop({
 }) {
   const inside = useRef<HTMLDivElement>(null);
 
-  /**
-   * Asked to close while something in it is being saved, it waits for the answer: saved, it
-   * closes, and refused, it stays with the sentence that says why.
-   */
   function change(next: boolean) {
-    const saving = inside.current?.querySelector('[aria-disabled="true"]') ?? null;
-
-    if (next || saving === null) return onOpenChange(next);
-
-    requestAnimationFrame(function wait() {
-      if (saving.isConnected && saving.ariaDisabled === "true") requestAnimationFrame(wait);
-      else if (!inside.current?.querySelector('[role="alert"]')) onOpenChange(false);
-    });
+    if (next) onOpenChange(true);
+    else closeOnceAnswered(inside.current, () => onOpenChange(false));
   }
 
   return (
@@ -76,7 +67,7 @@ export function Pop({
             ref={popupRef}
             aria-label={label}
             className={cn(
-              "bg-popover text-popover-foreground shadow-raised rounded-surface max-h-[var(--available-height)] min-w-50 overflow-y-auto p-1 text-sm outline-none",
+              "bg-popover text-popover-foreground shadow-raised rounded-surface max-h-[var(--available-height)] max-w-[var(--available-width)] min-w-50 overflow-y-auto p-1 text-sm outline-none",
               sheet && "max-lg:max-h-[70dvh] max-lg:rounded-xl max-lg:p-2",
               className,
             )}
@@ -92,9 +83,18 @@ export function Pop({
 }
 
 /** The "···" that opens a menu. */
-export function MoreTrigger({ label, className }: { label: string; className?: string }) {
+export function MoreTrigger({
+  id,
+  label,
+  className,
+}: {
+  id?: string;
+  label: string;
+  className?: string;
+}) {
   return (
     <Popover.Trigger
+      id={id}
       aria-label={label}
       className={cn(
         "text-muted-foreground lg:text-icon hover:bg-hover hover:text-foreground aria-expanded:bg-selected aria-expanded:text-foreground rounded-control inline-flex size-11 shrink-0 items-center justify-center lg:size-7",
@@ -109,21 +109,20 @@ export function MoreTrigger({ label, className }: { label: string; className?: s
 export const menuRow =
   "hover:bg-hover flex min-h-11 w-full items-center gap-2 rounded-[4px] px-3 text-left whitespace-nowrap aria-disabled:text-ink-faint lg:min-h-7 lg:px-2";
 
-type Refusable = { error?: string };
-type Action<S> = (previous: S, formData: FormData) => Promise<S>;
-
 /**
  * An action behind a menu, which closes the menu once it is saved. A refusal keeps it open:
  * the sentence that says why has to be read where the press was made.
  */
-export function useMenuAction<S extends Refusable>(action: Action<S>, onSaved: () => void) {
-  return useActionState(async (previous: Awaited<S>, formData: FormData) => {
-    const next = await action(previous, formData);
+export function useMenuAction<E extends string>(action: PressAction<E>, onSaved: () => void) {
+  const press = orNoAnswer(action);
+
+  return useActionState(async (previous: Awaited<ReturnType<typeof press>>, formData: FormData) => {
+    const next = await press(previous, formData);
 
     if (next.error === undefined) onSaved();
 
-    return next as Awaited<S>;
-  }, {} as Awaited<S>);
+    return next;
+  }, {});
 }
 
 /**
@@ -131,7 +130,7 @@ export function useMenuAction<S extends Refusable>(action: Action<S>, onSaved: (
  * refuses that act until it is told the loss is meant, so the line asks first, and asks only
  * then: every other price is ruled out or deleted with the one press, as it always was.
  */
-export function RiskyMenuAction<S extends Refusable>({
+export function RiskyMenuAction<E extends string>({
   action,
   fields,
   costsTheChoice,
@@ -140,14 +139,14 @@ export function RiskyMenuAction<S extends Refusable>({
   words,
   problem,
 }: {
-  action: Action<S>;
+  action: PressAction<E>;
   fields: Record<string, string>;
   costsTheChoice: boolean;
   onSaved: () => void;
   danger?: boolean;
   words: { do: string; doing: string; ask: string; why: string; confirm: string; keep: string };
   /** Any other refusal, in its own words. */
-  problem: (error: S["error"]) => ReactNode;
+  problem: (error: E | "failed" | NoAnswer | undefined) => ReactNode;
 }) {
   const [state, formAction, isPending] = useMenuAction(action, onSaved);
   const [asking, setAsking] = useState(false);

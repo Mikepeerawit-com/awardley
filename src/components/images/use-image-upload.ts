@@ -12,6 +12,7 @@ import {
   type StoredImageUpload,
   type UploadOutcome,
 } from "@/lib/images/images";
+import { lostReply } from "@/lib/lost-reply";
 import { createStorageClient } from "@/lib/supabase/storage-client";
 
 /**
@@ -115,6 +116,9 @@ export function useImageUpload(
 
     setProgress({ done: 0, total: files.length });
 
+    /** Told to write the pictures down: without an answer to that, they may be there. */
+    let isRecording = false;
+
     try {
       const prepared = [];
 
@@ -164,6 +168,8 @@ export function useImageUpload(
       // Only what landed. A signal that dropped after the third picture should keep the
       // three, not lose all five — and the server refuses a path nothing was uploaded to,
       // so claiming the other two would refuse the batch that did work.
+      isRecording = true;
+
       const recorded = await to.record(uploaded);
 
       // Nothing was written down, so nothing counts as done — the objects that did land
@@ -174,6 +180,12 @@ export function useImageUpload(
       if (failed.length > 0) return refuse("failed", failed);
 
       return { failed: [], error: null };
+    } catch (rejected) {
+      // A dropped connection rejects, and is said like any other refusal. Thrown on, it would
+      // replace the form the pictures stand in.
+      const reply = lostReply(rejected);
+
+      return refuse(isRecording ? reply : "failed", files);
     } finally {
       setProgress(null);
     }

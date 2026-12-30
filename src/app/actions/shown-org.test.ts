@@ -76,14 +76,13 @@ vi.mock("@/components/admin/billing-trial-form", () => stand("BillingTrialForm")
 vi.mock("@/components/tenders/new-tender-form", () => stand("NewTenderForm"));
 vi.mock("@/components/ui/section", () => stand("Section"));
 vi.mock("@/components/ui/screen-header", () => stand("ScreenHeader"));
-vi.mock("@/components/images/image-count-badge", () => stand("ImageCountBadge"));
+vi.mock("@/components/panel/panel-route", () => stand("PanelRoute"));
+vi.mock("@/components/quotes/add-quote", () => stand("AddQuote"));
+vi.mock("@/components/quotes/correct-quote", () => stand("CorrectQuote"));
 vi.mock("@/components/request/request-screen", () => stand("RequestScreen"));
-vi.mock("@/components/quotes/item-brief", () => stand("ItemBrief"));
 vi.mock("@/components/quotes/no-supplier-found-form", () => stand("NoSupplierFoundForm"));
 vi.mock("@/components/quotes/quote-form", () => stand("QuoteForm"));
-vi.mock("@/components/quotes/quote-list", () => stand("QuoteList"));
 vi.mock("@/components/quotes/edit-quote-form", () => stand("EditQuoteForm"));
-vi.mock("@/components/quotes/request-line", () => stand("RequestLine"));
 vi.mock("@/components/tenders/assignee-controls", () => stand("AssigneeControls"));
 vi.mock("@/components/tenders/list-screen", () => stand("ListScreen"));
 vi.mock("@/components/tenders/my-work-list", () => stand("MyWorkList"));
@@ -827,7 +826,20 @@ async function drawn(page: Promise<{ default: unknown }>, props: object = {}) {
 
   interruptions = [{ table: "users", after: () => changeTo(orgs.active) }];
 
-  return draw(props);
+  let shown = await draw(props);
+
+  // A page may leave the reading to one component of its own, on the server too.
+  while (readsForItself(shown)) shown = await shown.type(shown.props);
+
+  return shown;
+}
+
+function readsForItself(
+  shown: unknown,
+): shown is { type: (props: unknown) => Promise<unknown>; props: unknown } {
+  const type = (shown as Partial<Drawn> | null)?.type;
+
+  return typeof type === "function" && type.constructor.name === "AsyncFunction";
 }
 
 /**
@@ -1264,6 +1276,16 @@ describe("a request let in for one organisation, about something in the other", 
     [
       "a Quote to correct",
       () => import("@/app/(app)/tenders/[id]/items/[itemId]/quote/[quoteId]/edit/page"),
+      () => to({ id: its.tender, itemId: its.item, quoteId: its.quote }),
+    ],
+    [
+      "an Item in the panel to add a price",
+      () => import("@/app/(app)/@panel/tenders/[id]/items/[itemId]/quote/page"),
+      () => to({ id: its.tender, itemId: its.item }),
+    ],
+    [
+      "a Quote in the panel to correct it",
+      () => import("@/app/(app)/@panel/tenders/[id]/items/[itemId]/quote/[quoteId]/edit/page"),
       () => to({ id: its.tender, itemId: its.item, quoteId: its.quote }),
     ],
   ];

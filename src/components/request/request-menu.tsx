@@ -7,7 +7,6 @@ import { useState } from "react";
 import {
   clearSubmissionAction,
   recordSubmissionAction,
-  type TenderFormState,
 } from "@/app/actions/tenders";
 import { PriceSheetPanel } from "@/components/price-sheet/price-sheet-step";
 import { MoreTrigger, Pop, menuRow, useMenuAction } from "@/components/request/pop";
@@ -82,7 +81,7 @@ function Sent({
   onSaved: () => void;
 }) {
   const t = useTranslations("tenders.outcome");
-  const [state, formAction, isPending] = useMenuAction<TenderFormState>(
+  const [state, formAction, isPending] = useMenuAction(
     isSent ? clearSubmissionAction : recordSubmissionAction,
     onSaved,
   );

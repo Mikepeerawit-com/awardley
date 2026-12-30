@@ -20,15 +20,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary bg-clip-border text-primary-foreground shadow-key hover:bg-primary-hover disabled:bg-field disabled:shadow-none",
+          "bg-primary bg-clip-border text-primary-foreground shadow-key hover:bg-primary-hover disabled:bg-field disabled:shadow-none aria-disabled:bg-field aria-disabled:shadow-none",
         outline:
-          "border-key-line bg-key shadow-key hover:bg-muted aria-expanded:bg-muted disabled:bg-field disabled:shadow-none",
+          "border-key-line bg-key shadow-key hover:bg-muted aria-expanded:bg-muted disabled:bg-field disabled:shadow-none aria-disabled:bg-field aria-disabled:shadow-none",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]",
         ghost:
           "text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-selected aria-expanded:text-foreground",
         destructive:
-          "border-key-line bg-key text-destructive shadow-key hover:bg-muted disabled:bg-field disabled:shadow-none",
+          "border-key-line bg-key text-destructive shadow-key hover:bg-muted disabled:bg-field disabled:shadow-none aria-disabled:bg-field aria-disabled:shadow-none",
         link: "text-signal-ink underline-offset-4 hover:underline",
       },
       size: {

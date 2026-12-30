@@ -4,7 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useRef,
   type ComponentProps,
 } from "react";
@@ -21,8 +21,9 @@ export const Unfold = createContext<(() => void) | null>(null);
 export function useUnfoldsWhenRefused(state: { error?: unknown }): void {
   const unfold = useContext(Unfold);
 
-  // By the answer and not by its words: the same refusal twice is two refusals.
-  useEffect(() => {
+  // By the answer and not by its words: the same refusal twice is two refusals. Before the
+  // sentence itself is brought into sight, which does nothing inside something shut.
+  useLayoutEffect(() => {
     if (state.error) unfold?.();
   }, [state, unfold]);
 }

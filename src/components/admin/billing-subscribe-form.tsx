@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { startCheckoutAction, type CheckoutState } from "@/app/actions/billing";
 import { Way } from "@/components/settings/settings-parts";
+import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,11 +45,13 @@ export function BillingSubscribeForm({
     startCheckoutAction,
     initialState,
   );
+  const { keep, typed } = useTyped(state.status);
 
   return (
     <Way title={t("subscribeForm.title")}>
       <p>{t("subscribeForm.explain")}</p>
-      <form action={formAction} className="mt-2">
+      <form action={formAction} onSubmit={keep} className="mt-2">
+        <ShownOrgField />
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor="quantity">{t("subscribeForm.label")}</Label>
           <Input
@@ -59,7 +62,7 @@ export function BillingSubscribeForm({
             min={live}
             max={999}
             step={1}
-            defaultValue={String(live)}
+            defaultValue={typed("quantity", String(live))}
             autoComplete="off"
             className="w-20 text-right"
           />

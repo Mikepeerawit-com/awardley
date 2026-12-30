@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 
 import { setGroupRobotAction, type GroupRobotState } from "@/app/actions/admin";
 import { Way, Ways } from "@/components/settings/settings-parts";
+import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,9 +30,11 @@ const initialState: GroupRobotState = {};
 export function GroupRobotForm({ configured }: { configured: boolean }) {
   const t = useTranslations("groupRobot");
   const [state, formAction] = useActionState(setGroupRobotAction, initialState);
+  const { keep, typed } = useTyped(state.status);
 
   return (
-    <form action={formAction}>
+    <form action={formAction} onSubmit={keep}>
+      <ShownOrgField />
       <Ways>
         <Way title={configured ? t("replace") : t("label")}>
           <p id="webhook-help">{configured ? t("replaceHelp") : t("help")}</p>
@@ -44,7 +47,7 @@ export function GroupRobotForm({ configured }: { configured: boolean }) {
               aria-describedby="webhook-help"
               name="webhook"
               type="url"
-              defaultValue=""
+              defaultValue={typed("webhook", "")}
               placeholder={t("placeholder")}
               autoCapitalize="none"
               autoCorrect="off"

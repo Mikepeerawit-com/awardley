@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { postedShownOrg } from "@/lib/org/posted-shown-org";
 import { runInstantFromHeaders } from "@/lib/run-instant";
 
 import {
@@ -52,13 +53,19 @@ export async function createTenderAction(
   if (items === null) return refused("failed", {});
 
   const result = await createTender(
-    { ...tenderFields(formData), items },
+    { ...tenderFields(formData), items, shownOrgId: postedShownOrg(formData) },
     await cookies(),
   );
 
   // The reason alone. The record screen holds everything typed on it itself — the list
   // came out of a file or a paste, and there is no form reset for it to survive.
-  if (!result.ok) return refused(result.reason, {});
+  if (!result.ok) {
+    // The menu still names the organisation this form was drawn for. Drawn again, it offers
+    // the way back to it.
+    if (result.reason === "other_org") revalidatePath("/", "layout");
+
+    return refused(result.reason, {});
+  }
 
   revalidatePath("/tenders");
 

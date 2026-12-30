@@ -17,6 +17,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { OwnerOption } from "@/lib/org/members";
+import { shownOrgField } from "@/lib/org/shown-org";
 import { internalQuoteDeadlineFor, titleName } from "@/lib/tenders/new-tender-defaults";
 import type { SubmittedTender } from "@/lib/tenders/tender-form";
 
@@ -36,12 +37,12 @@ const aboutMore: ReadonlySet<TenderFormState["error"]> = new Set([
  * Every value is state rather than an uncontrolled input, so a refused save loses nothing.
  */
 export function NewTenderForm({
-  members,
-  defaultOwnerId,
-  today,
   initialText,
   moreOpen = false,
+  ...drawn
 }: {
+  /** The organisation this page was drawn for. */
+  orgId: string;
   members: OwnerOption[];
   defaultOwnerId: string;
   /** The organisation's day, not the server's and not the phone's. */
@@ -59,6 +60,23 @@ export function NewTenderForm({
     "connection_lost",
   );
   const [typed, setTyped] = useState<Partial<SubmittedTender>>({});
+  // The page the Tender was begun on. It can be drawn again for another organisation round what
+  // has been typed, which stays, and stays about the first, with its people and its day; only a
+  // form with nothing on it goes along. A file still being read is something on it.
+  const [page, setPage] = useState(drawn);
+  const blank =
+    list.text === "" && !list.hasList && !list.reading && Object.keys(typed).length === 0;
+
+  if (
+    (page.orgId === drawn.orgId || blank) &&
+    (["orgId", "members", "defaultOwnerId", "today"] as const).some(
+      (key) => page[key] !== drawn[key],
+    )
+  ) {
+    setPage(drawn);
+  }
+
+  const { orgId, members, defaultOwnerId, today } = page;
 
   const due = typed.clientSubmissionDeadline ?? "";
   const name = titleName(
@@ -134,6 +152,7 @@ export function NewTenderForm({
           dateReceived: tender.dateReceived || offered.dateReceived,
           internalQuoteDeadline:
             tender.internalQuoteDeadline || offered.internalQuoteDeadline,
+          [shownOrgField]: orgId,
         });
       }}
     >

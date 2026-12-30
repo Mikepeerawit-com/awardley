@@ -215,7 +215,7 @@ describe("createTender", () => {
       ],
     });
 
-    const tender = await getTender(tenderId, await signedInAs(owner.email));
+    const tender = await getTender(tenderId, orgId, await signedInAs(owner.email));
 
     expect(tender).toMatchObject({
       clientName: "Bangkok General Hospital",
@@ -352,11 +352,11 @@ describe("createTender", () => {
   });
 
   it("creates nothing when it refuses", async () => {
-    const before = await listTenders(await signedInAs(owner.email));
+    const before = await listTenders(orgId, await signedInAs(owner.email));
 
     await createTender(tenderInput({ items: [] }), await signedInAs(owner.email));
 
-    const after = await listTenders(await signedInAs(owner.email));
+    const after = await listTenders(orgId, await signedInAs(owner.email));
 
     expect(after).toHaveLength(before.length);
   });
@@ -384,7 +384,7 @@ describe("updateTender", () => {
 
     expect(result).toEqual({ ok: true });
 
-    const tender = await getTender(tenderId, await signedInAs(owner.email));
+    const tender = await getTender(tenderId, orgId, await signedInAs(owner.email));
 
     expect(tender).toMatchObject({
       clientName: "Chiang Mai Ram Hospital",
@@ -435,14 +435,14 @@ describe("updateTender", () => {
   it("says whose a Tender is to hand over, and saves nothing else either", async () => {
     const tenderId = await aTender();
     const store = await signedInAs(mate.email);
-    const before = await getTender(tenderId, store);
+    const before = await getTender(tenderId, orgId, store);
     const taken = { ...before!, title: "Mine now", ownerUserId: mate.id };
 
     expect(await updateTender({ ...taken, tenderId }, runInstant, store)).toEqual({
       ok: false,
       reason: "not_owner",
     });
-    expect(await getTender(tenderId, store)).toEqual(before);
+    expect(await getTender(tenderId, orgId, store)).toEqual(before);
   });
 
   it("still refuses to hand a Tender to a Disabled colleague", async () => {
@@ -516,7 +516,7 @@ describe("Tender Items", () => {
     const tenderId = await aTender({ items: threeItems });
     const store = await signedInAs(owner.email);
 
-    const items = (await getTender(tenderId, store))?.items ?? [];
+    const items = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     expect(items.map((item) => item.productName)).toEqual([
       "Nitrile gloves",
@@ -533,7 +533,7 @@ describe("Tender Items", () => {
     // fixing a typo in one line.
     const tenderId = await aTender({ items: threeItems });
     const store = await signedInAs(owner.email);
-    const [first] = (await getTender(tenderId, store))?.items ?? [];
+    const [first] = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     await updateTenderItem(
       {
@@ -546,7 +546,7 @@ describe("Tender Items", () => {
       store,
     );
 
-    const items = (await getTender(tenderId, store))?.items ?? [];
+    const items = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     expect(items.map((item) => item.productName)).toEqual([
       "Nitrile gloves, powder-free",
@@ -574,7 +574,7 @@ describe("Tender Items", () => {
       store,
     );
 
-    const items = (await getTender(tenderId, store))?.items ?? [];
+    const items = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     expect(items.map((item) => item.productName)).toEqual([
       "Nitrile gloves",
@@ -605,7 +605,7 @@ describe("Tender Items", () => {
 
     expect(result.ok).toBe(true);
 
-    const tender = await getTender(tenderId, store);
+    const tender = await getTender(tenderId, orgId, store);
 
     expect(tender?.items).toHaveLength(2);
   });
@@ -613,7 +613,7 @@ describe("Tender Items", () => {
   it("edits an Item", async () => {
     const tenderId = await aTender();
     const store = await signedInAs(owner.email);
-    const [item] = (await getTender(tenderId, store))?.items ?? [];
+    const [item] = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     const result = await updateTenderItem(
       {
@@ -628,7 +628,7 @@ describe("Tender Items", () => {
 
     expect(result).toEqual({ ok: true });
 
-    const [edited] = (await getTender(tenderId, store))?.items ?? [];
+    const [edited] = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     expect(edited).toMatchObject({
       productName: "Nitrile gloves, large",
@@ -641,7 +641,7 @@ describe("Tender Items", () => {
   it("refuses a quantity of zero on an edit as well as on creation", async () => {
     const tenderId = await aTender();
     const store = await signedInAs(owner.email);
-    const [item] = (await getTender(tenderId, store))?.items ?? [];
+    const [item] = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     const result = await updateTenderItem(
       { itemId: item.id, productName: "Gloves", description: null, quantity: -1, unit: "box" },
@@ -653,7 +653,7 @@ describe("Tender Items", () => {
 
   it("refuses a caller with no session, like every other write here", async () => {
     const tenderId = await aTender();
-    const [item] = (await getTender(tenderId, await signedInAs(owner.email)))?.items ?? [];
+    const [item] = (await getTender(tenderId, orgId, await signedInAs(owner.email)))?.items ?? [];
 
     expect(await removeTenderItem(item.id, memoryCookieStore())).toEqual({
       ok: false,
@@ -673,7 +673,7 @@ describe("Tender Items", () => {
       store,
     );
 
-    const items = (await getTender(tenderId, store))?.items ?? [];
+    const items = (await getTender(tenderId, orgId, store))?.items ?? [];
 
     expect(await removeTenderItem(items[1].id, store)).toEqual({ ok: true });
     expect(await removeTenderItem(items[0].id, store)).toEqual({
@@ -681,7 +681,7 @@ describe("Tender Items", () => {
       reason: "last_item",
     });
 
-    expect((await getTender(tenderId, store))?.items).toHaveLength(1);
+    expect((await getTender(tenderId, orgId, store))?.items).toHaveLength(1);
   });
 });
 
@@ -701,7 +701,7 @@ describe("a list of Items", () => {
   const caps = (count: number) => Array.from({ length: count }, (_unused, index) => cap(index));
 
   async function itemsOf(tenderId: string) {
-    return (await getTender(tenderId, await signedInAs(owner.email)))?.items ?? [];
+    return (await getTender(tenderId, orgId, await signedInAs(owner.email)))?.items ?? [];
   }
 
   it("keeps the client's own codes, on a new Tender and on an old one", async () => {
@@ -927,13 +927,13 @@ describe("Assignees", () => {
       ok: true,
     });
     expect(
-      (await getTender(tenderId, store))?.items[0].assignees.map((a) => a.id),
+      (await getTender(tenderId, orgId, store))?.items[0].assignees.map((a) => a.id),
     ).toEqual([mate.id]);
 
     expect(await removeAssignee({ tenderItemId, userId: mate.id }, store)).toEqual({
       ok: true,
     });
-    expect((await getTender(tenderId, store))?.items[0].assignees).toEqual([]);
+    expect((await getTender(tenderId, orgId, store))?.items[0].assignees).toEqual([]);
   });
 
   it("lets anyone add themselves to an Item without waiting to be asked", async () => {
@@ -993,7 +993,7 @@ describe("Assignees", () => {
     expect(await addAssignee({ tenderItemId, userId: mate.id }, store)).toEqual({
       ok: true,
     });
-    expect((await getTender(tenderId, store))?.items[0].assignees).toHaveLength(1);
+    expect((await getTender(tenderId, orgId, store))?.items[0].assignees).toHaveLength(1);
   });
 
   it("scopes assignment to the one Item, not the Tender", async () => {
@@ -1006,11 +1006,11 @@ describe("Assignees", () => {
       ],
     });
     const store = await signedInAs(owner.email);
-    const tender = await getTender(tenderId, store);
+    const tender = await getTender(tenderId, orgId, store);
 
     await addAssignee({ tenderItemId: tender!.items[0].id, userId: mate.id }, store);
 
-    const after = await getTender(tenderId, store);
+    const after = await getTender(tenderId, orgId, store);
 
     expect(after?.items[0].assignees.map((a) => a.id)).toEqual([mate.id]);
     expect(after?.items[1].assignees).toEqual([]);
@@ -1156,7 +1156,7 @@ describe("listTenders and getTender", () => {
   it("lists the org's Tenders with what a list row needs", async () => {
     const tenderId = await aTender();
 
-    const rows = await listTenders(await signedInAs(mate.email));
+    const rows = await listTenders(orgId, await signedInAs(mate.email));
     const row = rows.find((candidate) => candidate.id === tenderId);
 
     expect(row).toMatchObject({
@@ -1180,11 +1180,11 @@ describe("listTenders and getTender", () => {
       ],
     });
     const store = await signedInAs(owner.email);
-    const before = await getTender(tenderId, store);
+    const before = await getTender(tenderId, orgId, store);
 
     await addAssignee({ tenderItemId: before!.items[0].id, userId: mate.id }, store);
 
-    const tender = await getTender(tenderId, store);
+    const tender = await getTender(tenderId, orgId, store);
 
     expect(tender?.items[0].assignees).toEqual([{ id: mate.id, name: mate.email }]);
     // Nobody Sourcing is this empty array and nothing else — derived, never stored.
@@ -1199,7 +1199,7 @@ describe("listTenders and getTender", () => {
     await addAssignee({ tenderItemId, userId: owner.id }, store);
     await addAssignee({ tenderItemId, userId: mate.id }, store);
 
-    const assignees = (await getTender(tenderId, store))!.items[0].assignees;
+    const assignees = (await getTender(tenderId, orgId, store))!.items[0].assignees;
 
     expect(assignees).toHaveLength(2);
     expect(assignees).toEqual([...assignees].sort(byNameThenId));
@@ -1215,13 +1215,13 @@ describe("listTenders and getTender", () => {
       ],
     });
     const store = await signedInAs(owner.email);
-    const tender = await getTender(tenderId, store);
+    const tender = await getTender(tenderId, orgId, store);
 
     await addAssignee({ tenderItemId: tender!.items[0].id, userId: mate.id }, store);
     await addAssignee({ tenderItemId: tender!.items[0].id, userId: owner.id }, store);
     await addAssignee({ tenderItemId: tender!.items[1].id, userId: owner.id }, store);
 
-    const row = (await listTenders(store)).find((candidate) => candidate.id === tenderId);
+    const row = (await listTenders(orgId, store)).find((candidate) => candidate.id === tenderId);
 
     expect(row?.assigneeUserIds.toSorted()).toEqual([mate.id, owner.id].toSorted());
   });
@@ -1230,15 +1230,15 @@ describe("listTenders and getTender", () => {
     const tenderId = await aTender();
     const store = await signedInAs(outsider.email);
 
-    expect((await listTenders(store)).map((row) => row.id)).not.toContain(tenderId);
-    expect(await getTender(tenderId, store)).toBeNull();
+    expect((await listTenders(orgId, store)).map((row) => row.id)).not.toContain(tenderId);
+    expect(await getTender(tenderId, orgId, store)).toBeNull();
   });
 
   it("shows a signed-out caller nothing", async () => {
     const tenderId = await aTender();
 
-    expect(await listTenders(memoryCookieStore())).toEqual([]);
-    expect(await getTender(tenderId, memoryCookieStore())).toBeNull();
+    expect(await listTenders(orgId, memoryCookieStore())).toEqual([]);
+    expect(await getTender(tenderId, orgId, memoryCookieStore())).toBeNull();
   });
 });
 
@@ -1259,7 +1259,7 @@ describe("recording what happened", () => {
   }
 
   async function itemsOf(tenderId: string) {
-    const tender = await getTender(tenderId, await signedInAs(owner.email));
+    const tender = await getTender(tenderId, orgId, await signedInAs(owner.email));
 
     if (!tender) throw new Error("the Tender went missing");
 
@@ -1273,7 +1273,7 @@ describe("recording what happened", () => {
       { ok: true },
     );
 
-    const tender = await getTender(tenderId, await signedInAs(mate.email));
+    const tender = await getTender(tenderId, orgId, await signedInAs(mate.email));
 
     expect(tender?.submittedAt).not.toBeNull();
     expect(new Date(tender!.submittedAt!).toISOString()).toBe(submittedAt.toISOString());
@@ -1289,7 +1289,7 @@ describe("recording what happened", () => {
     await recordSubmission({ tenderId, submittedAt }, store);
 
     expect(await recordSubmission({ tenderId, submittedAt: null }, store)).toEqual({ ok: true });
-    expect((await getTender(tenderId, store))?.submittedAt).toBeNull();
+    expect((await getTender(tenderId, orgId, store))?.submittedAt).toBeNull();
   });
 
   it("refuses a submission on a Tender the caller cannot see", async () => {
@@ -1447,7 +1447,7 @@ describe("the plan's cap on open Tenders", () => {
   const decidedAt = new Date("2026-09-10T04:00:00.000Z");
 
   async function itemsOf(tenderId: string) {
-    const tender = await getTender(tenderId, await signedInAs(owner.email));
+    const tender = await getTender(tenderId, orgId, await signedInAs(owner.email));
 
     if (!tender) throw new Error("the Tender went missing");
 

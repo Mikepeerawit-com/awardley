@@ -45,6 +45,7 @@ function draw() {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <NewTenderForm
+        orgId="org-example"
         members={[{ id: "user-ari", name: "Ari Example", former: false }]}
         defaultOwnerId="user-ari"
         today="2026-08-12"

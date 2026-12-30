@@ -270,9 +270,7 @@ describe("listMembers", () => {
     // `listMemberships` gets no such check and this one stands in for it: same table, same
     // two columns, same rule. See the comment on that read for the measurement that
     // decided it.
-    const store = await signedInAs(twins[0].email);
-
-    const listed = (await listMembers(store))
+    const listed = (await listMembers(orgId))
       .filter((member) => member.name === sharedName)
       .map((member) => member.id);
 
@@ -283,9 +281,7 @@ describe("listMembers", () => {
     // The line between the two reads, and the reason `listMemberships` could not simply
     // call this one: a picker that offered somebody who has left would make them a
     // Tender's Owner.
-    const store = await signedInAs(twins[0].email);
-
-    expect((await listMembers(store)).map((member) => member.id)).not.toContain(
+    expect((await listMembers(orgId)).map((member) => member.id)).not.toContain(
       departed.id,
     );
   });
@@ -300,10 +296,8 @@ describe("listMemberships", () => {
   // silence. `listMembers` above carries the rule for both.
 
   it("lists a colleague who has been Disabled, because that is who the screen is for", async () => {
-    const store = await signedInAs(twins[0].email);
-
     expect(
-      (await listMemberships(store)).find(
+      (await listMemberships(orgId)).find(
         (membership) => membership.id === departed.id,
       ),
     ).toMatchObject({ name: "Anong Pitsuwan", disabledAt: expect.any(String) });
@@ -313,11 +307,10 @@ describe("listMemberships", () => {
     // The People screen renders all six, and the page is an `async` Server Component that
     // nothing can render — so a column silently arriving as `undefined` would show up as a
     // missing badge on a screen no test opens.
-    const store = await signedInAs(twins[0].email);
     const [first] = twinIdsInOrder();
 
     expect(
-      (await listMemberships(store)).find((membership) => membership.id === first),
+      (await listMemberships(orgId)).find((membership) => membership.id === first),
     ).toEqual({
       id: first,
       name: sharedName,
@@ -381,7 +374,7 @@ describe("setMembershipDisabled", () => {
 
     await setMembershipDisabled({ userId: leaver.id, disabledAt }, store);
 
-    expect((await listMembers(store)).map((member) => member.id)).not.toContain(
+    expect((await listMembers(orgId)).map((member) => member.id)).not.toContain(
       leaver.id,
     );
   });
@@ -395,7 +388,7 @@ describe("setMembershipDisabled", () => {
     await setMembershipDisabled({ userId: leaver.id, disabledAt }, store);
 
     expect(
-      ownerOptions(await listMembers(store), { id: leaver.id, name: "Wirat Suksan" }),
+      ownerOptions(await listMembers(orgId), { id: leaver.id, name: "Wirat Suksan" }),
     ).toContainEqual({ id: leaver.id, name: "Wirat Suksan", former: true });
   });
 
@@ -422,7 +415,7 @@ describe("setMembershipDisabled", () => {
       await setMembershipDisabled({ userId: leaver.id, disabledAt: null }, store),
     ).toEqual({ ok: true });
 
-    expect((await listMembers(store)).map((member) => member.id)).toContain(leaver.id);
+    expect((await listMembers(orgId)).map((member) => member.id)).toContain(leaver.id);
     expect(
       await signIn({ email: leaver.email, password }, memoryCookieStore()),
     ).toMatchObject({ ok: true });

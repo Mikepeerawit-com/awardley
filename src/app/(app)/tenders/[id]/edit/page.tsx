@@ -15,7 +15,7 @@ import {
 import { currentUser } from "@/lib/auth/session";
 import { listReferenceImages } from "@/lib/images/reference-images";
 import { listMembers, ownerOptions } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { referenceImageCap, remainingUnderCap } from "@/lib/plan/plan";
 import { getTender, mayHandOver } from "@/lib/tenders/tenders";
 
@@ -38,13 +38,13 @@ export default async function EditTenderPage({
   // RLS and are thrown away, which is one wasted trip on the mistaken link in exchange
   // for two removed from every real edit.
   const [tender, members, referenceImages, settings] = await Promise.all([
-    getTender(id, store),
-    listMembers(store),
+    getTender(id, user.orgId, store),
+    listMembers(user.orgId),
     listReferenceImages(id, store),
     // A fourth, for the plan's cap on Reference Images. It joins the batch rather than
     // being read inside the Section below, where it would not begin until React rendered
     // that far down — later than serial.
-    getOrgSettings(store),
+    orgSettingsOf(user.orgId),
   ]);
 
   if (!tender) notFound();
@@ -72,7 +72,7 @@ export default async function EditTenderPage({
             name: tender.ownerName,
           })}
           // Nobody else is offered the picker (ADR-0044). Only an Org Admin costs a read.
-          mayHandOver={await mayHandOver(tender.ownerUserId, user, store)}
+          mayHandOver={await mayHandOver(tender.ownerUserId, user)}
           defaults={tender}
         />
       </Measure>

@@ -157,6 +157,7 @@ export function screens(m: Messages) {
     >
       <Measure>
         <NewTenderForm
+          orgId="org-example"
           members={ownerChoices}
           defaultOwnerId="user-somchai"
           today="2026-08-12"
@@ -915,6 +916,15 @@ export function screens(m: Messages) {
         </Body>
       ),
     },
+    "a page from an earlier version": {
+      measure: 768,
+      at: "requests",
+      body: (
+        <Body top={{ kind: "title", title: m.app.outOfDate.title, mark: true }}>
+          <NothingHere explain={m.app.outOfDate.explain} />
+        </Body>
+      ),
+    },
   } as const satisfies Record<string, Drawn>;
 }
 
@@ -1146,7 +1156,7 @@ export function SettingsBody({
   children: React.ReactNode;
 }) {
   return (
-    <SettingsScreen at={at} moneyLayer>
+    <SettingsScreen at={at} moneyLayer orgId="org-example">
       {children}
     </SettingsScreen>
   );

@@ -5,7 +5,7 @@ import { ListScreen } from "@/components/tenders/list-screen";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
 import { listMembers } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { shortNames } from "@/lib/org/short-names";
 import { noPlan } from "@/lib/plan/plan";
 import { runInstantFromHeaders } from "@/lib/run-instant";
@@ -37,15 +37,15 @@ export default async function TendersPage({
   if (!user) redirect("/login");
 
   const [{ timezone, plan }, members] = await Promise.all([
-    getOrgSettings(store),
-    listMembers(store),
+    orgSettingsOf(user.orgId),
+    listMembers(user.orgId),
   ]);
   const today = todayIn(timezone, runInstantFromHeaders(await headers()));
   // The whole filter comes off the URL, so this screen holds no state of its own and a
   // narrowed list is a link somebody can be sent. `user.id` is the half that must *not*
   // travel: "mine" has to mean whoever is reading, not whoever shared it.
   const filter = parseWorklistFilter(await searchParams);
-  const worklist = await listWorklist(today, store, {
+  const worklist = await listWorklist(today, user.orgId, store, {
     filter,
     viewerId: user.id,
     members,

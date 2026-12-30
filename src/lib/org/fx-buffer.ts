@@ -1,7 +1,8 @@
 import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
@@ -70,6 +71,7 @@ const percentDecimals = 2;
  */
 export const fxBufferRefusals = [
   "not_admin",
+  "other_org",
   "not_on_plan",
   "not_a_percentage",
   "out_of_range",
@@ -160,11 +162,12 @@ export type SetFxBufferResult = { ok: true } | { ok: false; reason: FxBufferRefu
  * row is scoped to the caller's own org by hand, as every service-client write here is.
  */
 export async function setFxBuffer(
-  { entered }: { entered: string },
+  { entered, shownOrgId }: { entered: string; shownOrgId?: string },
   store: SessionCookieStore,
 ): Promise<SetFxBufferResult> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) return { ok: false, reason: "not_admin" };
 
   // After the admin check and before the figure is even parsed. After, because an
@@ -174,7 +177,7 @@ export async function setFxBuffer(
   // on a screen they cannot use. The buffer is the FX side of the money layer — it exists
   // to price a foreign Quote into a Landed Cost — so a plan without the money has no use
   // for it and no screen showing it.
-  const { plan } = await getOrgSettings(store);
+  const { plan } = await orgSettingsOf(caller.orgId);
 
   if (!plan.moneyLayer) return { ok: false, reason: "not_on_plan" };
 

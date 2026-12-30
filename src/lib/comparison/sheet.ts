@@ -2,6 +2,7 @@ import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
 import { listQuotePhotosByQuote, type QuotePhoto } from "@/lib/images/quote-photos";
+import { inOrg } from "@/lib/org/in-org";
 import { decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
 import {
   listItemSourcing,
@@ -206,7 +207,7 @@ export async function selectQuote(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const item = await itemToDecide(tenderItemId, caller.id, supabase);
+  const item = await itemToDecide(tenderItemId, caller, supabase);
 
   if ("reason" in item) return { ok: false, reason: item.reason };
 
@@ -334,7 +335,7 @@ async function writePricing(
   if (!caller) return { ok: false, reason: "forbidden" };
 
   const supabase = createSessionClient(store);
-  const item = await itemToDecide(tenderItemId, caller.id, supabase);
+  const item = await itemToDecide(tenderItemId, caller, supabase);
 
   if ("reason" in item) return { ok: false, reason: item.reason };
   if (!item.moneyLayer) return { ok: false, reason: "not_on_plan" };
@@ -365,7 +366,7 @@ async function writePricing(
  */
 async function itemToDecide(
   tenderItemId: string,
-  callerId: string,
+  caller: { id: string; orgId: string },
   supabase: ReturnType<typeof createSessionClient>,
 ): Promise<{ reason: "not_found" | "not_owner" } | ItemToDecide> {
   const { data: item } = await supabase
@@ -375,13 +376,13 @@ async function itemToDecide(
         "tender:tenders!tender_items_tender_id_fkey(owner_user_id), " +
         "org:orgs!tender_items_org_id_fkey(plan:plans(money_layer))",
     )
-    .eq("id", tenderItemId)
+    .match(inOrg(caller.orgId, tenderItemId))
     .maybeSingle()
     .overrideTypes<ItemToDecideDbRow, { merge: false }>();
 
   if (!item?.tender) return { reason: "not_found" };
 
-  if (!ownsTender({ ownerUserId: item.tender.owner_user_id, callerId })) {
+  if (!ownsTender({ ownerUserId: item.tender.owner_user_id, callerId: caller.id })) {
     return { reason: "not_owner" };
   }
 

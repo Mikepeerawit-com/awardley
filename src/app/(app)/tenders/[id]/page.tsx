@@ -25,7 +25,7 @@ export default async function TenderPage({
 
   if (!user) redirect("/login");
 
-  const view = await loadTenderScreen(id, user.id, store);
+  const view = await loadTenderScreen(id, user, store);
   const { tender } = view;
 
   if (!tender) notFound();

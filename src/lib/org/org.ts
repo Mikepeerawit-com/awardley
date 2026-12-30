@@ -1,10 +1,7 @@
 import "server-only";
 
 import { noPlan, type Plan } from "@/lib/plan/plan";
-import {
-  createSessionClient,
-  type SessionCookieStore,
-} from "@/lib/supabase/session-client";
+import { createServiceClient } from "@/lib/supabase/service-client";
 
 /**
  * The org's three settings that are not deployment config.
@@ -94,22 +91,44 @@ const fallback: OrgSettings = {
   hasStripeCustomer: false,
 };
 
-export async function getOrgSettings(
-  store: SessionCookieStore,
-): Promise<OrgSettings> {
-  // No `.eq()` on the id: RLS scopes `orgs` to the caller's own org, so this is the one
-  // row there is to read, and asking for it by an id the caller supplied would be asking
-  // a question RLS has already answered.
-  const { data } = await createSessionClient(store)
+// One literal rather than two joined: supabase-js infers the row shape from the string, and a
+// concatenation is `string` to it, which types every column away.
+const settingsColumns =
+  "timezone, fx_buffer_pct, reporting_currency, paid_memberships, trial_ends_at, stripe_subscription_status, stripe_customer_id, plan:plans(id, open_tender_cap, membership_cap, photos_per_item_cap, money_layer)";
+
+/**
+ * The settings of one organisation, named by whoever asks.
+ *
+ * `orgId` is the caller's own from `currentUser`, or that of a Tender, an Item or a Quote they
+ * have just been found to hold, and never a value that was posted: the service client reads past
+ * RLS, and this filter is the boundary.
+ *
+ * There is no read of "the Active Org's settings" beside it. A person can change organisation
+ * between any two reads of a request (ADR-0037), so a page that names one organisation, or a
+ * save that writes to one, would now and then have been answered for the other.
+ */
+export async function orgSettingsOf(orgId: string): Promise<OrgSettings> {
+  const { data } = await createServiceClient()
     .from("orgs")
-    // One literal rather than two joined: supabase-js infers the row shape from the
-    // string, and a concatenation is `string` to it, which types every column away.
-    .select(
-      "timezone, fx_buffer_pct, reporting_currency, paid_memberships, trial_ends_at, stripe_subscription_status, stripe_customer_id, plan:plans(id, open_tender_cap, membership_cap, photos_per_item_cap, money_layer)",
-    )
-    .limit(1)
+    .select(settingsColumns)
+    .eq("id", orgId)
     .maybeSingle();
 
+  return asSettings(data);
+}
+
+type SettingsRow = {
+  timezone: string;
+  fx_buffer_pct: number;
+  reporting_currency: string;
+  paid_memberships: number | null;
+  trial_ends_at: string | null;
+  stripe_subscription_status: string | null;
+  stripe_customer_id: string | null;
+  plan: unknown;
+};
+
+function asSettings(data: SettingsRow | null): OrgSettings {
   if (!data) return fallback;
 
   // Embedded through the FK, so PostgREST answers one object and not an array — but
@@ -117,7 +136,7 @@ export async function getOrgSettings(
   // to-many and infers a list, which is why the cast goes through `unknown`. `null` only
   // if the row points at a plan the caller cannot read, which the policy on `plans` makes
   // impossible for anybody who could read `orgs` — and which falls closed anyway.
-  const plan = data.plan as unknown as PlanRow | null;
+  const plan = data.plan as PlanRow | null;
 
   return {
     timezone: data.timezone,

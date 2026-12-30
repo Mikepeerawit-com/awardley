@@ -134,6 +134,8 @@ export type Worklist = {
  */
 export async function listWorklist(
   today: string,
+  /** The caller's own, whose day and people the rest of the screen goes by. */
+  orgId: string,
   store: SessionCookieStore,
   /**
    * What the URL asked for, who is asking, and whether their plan has a price sheet.
@@ -154,7 +156,7 @@ export async function listWorklist(
   const filter = options.filter ?? everything;
   const viewerId = options.viewerId ?? null;
   const members = new Set(options.members?.map(({ id }) => id));
-  const tenders = await listTenders(store);
+  const tenders = await listTenders(orgId, store);
   const isOwner = (tender: TenderSummary) =>
     viewerId !== null && tender.ownerUserId === viewerId;
 

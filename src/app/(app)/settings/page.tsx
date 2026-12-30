@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { SettingsIndex } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
 import { listHeldOrgs } from "@/lib/org/active-org";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { getThemeChoice } from "@/lib/theme/cookie";
 
 /**
@@ -29,7 +29,7 @@ export default async function SettingsPage() {
 
   const [orgs, settings, theme] = await Promise.all([
     listHeldOrgs(store),
-    getOrgSettings(store),
+    orgSettingsOf(user.orgId),
     getThemeChoice(),
   ]);
 

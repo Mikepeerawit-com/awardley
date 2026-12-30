@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import { setFxBufferAction, type FxBufferState } from "@/app/actions/admin";
 import { Way, Ways } from "@/components/settings/settings-parts";
+import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,12 +36,14 @@ export function CurrencyConversionForm({ percent }: { percent: number }) {
     setFxBufferAction,
     initialState,
   );
+  const { keep, typed } = useTyped(state.status);
 
   return (
     <Ways>
       <Way title={t("label")}>
         <p id="percent-help">{t("help")}</p>
-        <form action={formAction} className="mt-2">
+        <form action={formAction} onSubmit={keep} className="mt-2">
+          <ShownOrgField />
           <div className="flex items-center gap-2">
             <Label htmlFor="percent" className="sr-only">
               {t("field")}
@@ -51,7 +54,7 @@ export function CurrencyConversionForm({ percent }: { percent: number }) {
               name="percent"
               type="text"
               inputMode="decimal"
-              defaultValue={String(percent)}
+              defaultValue={typed("percent", String(percent))}
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 import { currentUser } from "@/lib/auth/session";
@@ -14,6 +15,7 @@ import { sendGroupMessages, type RobotBoundary } from "./robot";
  */
 export const plainTestMentionRefusals = [
   "not_admin",
+  "other_org",
   "not_found",
   "no_userid",
   "no_robot",
@@ -58,12 +60,13 @@ export type TestMentionStatus = (typeof testMentionStatuses)[number];
  * gate is here rather than in the page, because a server action is a public endpoint.
  */
 export async function sendTestMention(
-  { userId }: { userId: string },
+  { userId, shownOrgId }: { userId: string; shownOrgId?: string },
   store: SessionCookieStore,
   boundary: RobotBoundary = {},
 ): Promise<TestMentionResult> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) {
     return { ok: false, reason: "not_admin" };
   }

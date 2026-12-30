@@ -2,7 +2,8 @@ import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
-import { getOrgSettings } from "@/lib/org/org";
+import { inOrg } from "@/lib/org/in-org";
+import { orgSettingsOf } from "@/lib/org/org";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -50,9 +51,9 @@ export async function loadPriceSheet(
     supabase
       .from("tenders")
       .select("reference, client_name, reporting_currency, owner_user_id")
-      .eq("id", tenderId)
+      .match(inOrg(caller.orgId, tenderId))
       .maybeSingle(),
-    getOrgSettings(store),
+    orgSettingsOf(caller.orgId),
   ]);
 
   if (tender.error) return { ok: false, reason: "failed" };

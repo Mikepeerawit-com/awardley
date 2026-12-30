@@ -139,7 +139,7 @@ async function aTender(
 
   if (!result.ok) throw new Error(`could not create a Tender: ${result.reason}`);
 
-  const tender = await getTender(result.tenderId, store);
+  const tender = await getTender(result.tenderId, orgId, store);
 
   // On every Item, the competing shape: a Tender-level enrolment stopped existing with
   // ADR-0033, and what these tests need is only that the Owner is working the Tender.
@@ -185,7 +185,7 @@ async function aQuote(
 
 /** The worklist's groups as somebody sees them, the Owner unless said otherwise. */
 async function worklist(as = owner) {
-  const list = await listWorklist(today, await signedInAs(as.email), {
+  const list = await listWorklist(today, orgId, await signedInAs(as.email), {
     viewerId: as.id,
     priceSheet: "yes",
   });
@@ -386,7 +386,7 @@ describe("listWorklist", () => {
     // On a plan without a sheet nobody is told to make one, and where the plan is not known
     // nobody is told that the prices can go out either.
     for (const [priceSheet, kind] of [["no", "chosen"], [undefined, "unread"]] as const) {
-      const plain = await listWorklist(today, store, { viewerId: owner.id, priceSheet });
+      const plain = await listWorklist(today, orgId, store, { viewerId: owner.id, priceSheet });
 
       expect(plain.sections.flatMap((section) => section.tenders)[0].state.step).toEqual({ kind });
     }
@@ -416,9 +416,9 @@ describe("listWorklist", () => {
     }
 
     const state = async () => {
-      const { sections } = await listWorklist(today, store, {
+      const { sections } = await listWorklist(today, orgId, store, {
         viewerId: owner.id,
-        members: await listMembers(store),
+        members: await listMembers(orgId),
       });
 
       return sections.flatMap(({ tenders }) => tenders).find(({ id }) => id === tender.id)!.state;
@@ -505,7 +505,7 @@ describe("listWorklist", () => {
             quoted: { progress: ["quoted"] },
             needsPrices: { notYetSourced: true },
           } satisfies Record<string, Partial<typeof everything>>).map(async ([name, over]) => {
-            const list = await listWorklist(today, with_, {
+            const list = await listWorklist(today, orgId, with_, {
               filter: { ...everything, ...over } as typeof everything,
               viewerId: as.id,
             });
@@ -625,7 +625,7 @@ describe("listWorklist", () => {
     const { id, itemIds } = await aTender();
     const store = await signedInAs(owner.email);
     const drawn = async (filter: Partial<typeof everything>) => {
-      const list = await listWorklist(today, store, {
+      const list = await listWorklist(today, orgId, store, {
         filter: { ...everything, ...filter },
         viewerId: owner.id,
       });
@@ -746,7 +746,7 @@ describe("listWorklist", () => {
       await signedInAs(owner.email),
     );
 
-    const list = await listWorklist(today, await signedInAs(owner.email));
+    const list = await listWorklist(today, orgId, await signedInAs(owner.email));
 
     expect(await groupOf(id)).toBe("finished");
     expect(list.onList).toBe(0);
@@ -769,12 +769,12 @@ describe("listWorklist", () => {
     // any other row rather than exempted from the filter it does not match.
     const hidden = { ...everything, text: "no such client" };
 
-    expect(carries(await listWorklist(today, store, { filter: hidden }))).toBe(false);
-    expect((await listWorklist(today, store, { filter: hidden })).suppressedMissed).toBe(1);
+    expect(carries(await listWorklist(today, orgId, store, { filter: hidden }))).toBe(false);
+    expect((await listWorklist(today, orgId, store, { filter: hidden })).suppressedMissed).toBe(1);
 
     // The reveal puts back exactly what it counted, and nothing it did not: the search
     // text still holds, so this is not a second Clear wearing a different label.
-    const revealed = await listWorklist(today, store, {
+    const revealed = await listWorklist(today, orgId, store, {
       filter: { ...hidden, revealMissed: true },
     });
 
@@ -790,8 +790,8 @@ describe("listWorklist", () => {
   it("shows another org nothing, and a stranger nothing at all", async () => {
     await aTender();
 
-    const theirs = await listWorklist(today, await signedInAs(outsider.email));
-    const nobodys = await listWorklist(today, memoryCookieStore());
+    const theirs = await listWorklist(today, orgId, await signedInAs(outsider.email));
+    const nobodys = await listWorklist(today, orgId, memoryCookieStore());
 
     expect(theirs.sections.flatMap((section) => section.tenders)).toEqual([]);
     expect(theirs.total).toBe(0);

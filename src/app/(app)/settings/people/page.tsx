@@ -7,7 +7,7 @@ import { MembershipList } from "@/components/admin/membership-list";
 import { SettingsScreen } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
 import { listMemberships } from "@/lib/org/members";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
 
 /**
  * Who is in the org, inviting someone new, and the WeCom userid the group robot needs to
@@ -31,16 +31,15 @@ export default async function PeoplePage() {
 
   const t = await getTranslations("people");
 
-  // Read through `listMemberships` rather than issued here: this page cannot be called by
-  // any test, so a query written in it — and the ordering rule it carries — is
-  // unreviewable (#119).
+  // Read through `listMemberships` rather than issued here, so that the ordering rule it
+  // carries has a test of its own (#119). Both are asked for the organisation the forms name.
   const [members, settings] = await Promise.all([
-    listMemberships(store),
-    getOrgSettings(store),
+    listMemberships(user.orgId),
+    orgSettingsOf(user.orgId),
   ]);
 
   return (
-    <SettingsScreen at="people" moneyLayer={settings.plan.moneyLayer}>
+    <SettingsScreen at="people" moneyLayer={settings.plan.moneyLayer} orgId={user.orgId}>
       {/* The top line says where this is; the heading is for whoever is told rather than shown. */}
       <h1 className="sr-only">{t("title")}</h1>
       <MembershipList members={members} />

@@ -1,13 +1,11 @@
 import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
-import { getOrgSettings } from "@/lib/org/org";
+import { orgSettingsOf } from "@/lib/org/org";
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { capReached, effectiveMembershipCap } from "@/lib/plan/plan";
 import { createServiceClient } from "@/lib/supabase/service-client";
-import {
-  createSessionClient,
-  type SessionCookieStore,
-} from "@/lib/supabase/session-client";
+import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
 export type Member = { id: string; name: string };
 
@@ -32,22 +30,25 @@ export type OwnerOption = Member & { former: boolean };
 /**
  * Everyone who can still be given work: the org's members, disabled ones left out.
  *
- * Read through the session client, so RLS is what scopes it to the caller's org. A
- * disabled member keeps their rows — a Quote records who sourced it — but must not
- * appear in a picker that would make them a Tender's Owner or Assignee.
+ * `orgId` is the caller's own from `currentUser`, never a value that was posted: it is what
+ * scopes this, so that a form names one organisation and offers its people and no other's,
+ * whichever one is active by the time it is read (ADR-0037). A disabled member keeps their
+ * rows — a Quote records who sourced it — but must not appear in a picker that would make
+ * them a Tender's Owner or Assignee.
  *
  * The `id` tiebreak is the one key of the three #119 found that the database seam can
  * answer for: taken away, `members.test.ts` goes red 10 times in 10.
  */
-export async function listMembers(store: SessionCookieStore): Promise<Member[]> {
-  const { data } = await createSessionClient(store)
+export async function listMembers(orgId: string): Promise<Member[]> {
+  const { data } = await createServiceClient()
     .from("users")
     // Still a read of `users`, and it has to be: the ordering below is the whole reason
     // this function exists, and it can only be stated on the table that carries `name`.
     // What the embed adds is the half that moved — being here, and still being here — and
     // `!inner` turns it into the join that keeps everyone else out. A person with no
-    // Membership of the caller's Active Org produces no row rather than a nameless one.
+    // Membership of this org produces no row rather than a nameless one.
     .select("id, name, memberships!inner(disabled_at)")
+    .eq("memberships.org_id", orgId)
     // The Membership's end, not the account's. Disabling writes `memberships.disabled_at`
     // and nothing else, so a colleague let go here leaves *this* org's pickers and no
     // others'; `users.disabled_at` is the dashboard's account-wide switch and is not what
@@ -79,18 +80,16 @@ export async function listMembers(store: SessionCookieStore): Promise<Member[]> 
  * why that matters: no seam in this repo can call one, so a rule written there is a rule
  * nothing can check (ADR-0016). The ordering is such a rule.
  */
-export async function listMemberships(
-  store: SessionCookieStore,
-): Promise<Membership[]> {
-  const { data } = await createSessionClient(store)
+export async function listMemberships(orgId: string): Promise<Membership[]> {
+  const { data } = await createServiceClient()
     .from("users")
     // Four columns from the person and two from their place here, in one read. The split
     // is the point rather than an accident of storage: a name and an email follow somebody
     // between organisations, and whether they are an admin and whether they are still here
-    // do not. `!inner` is doing no filtering work this policy would not already do — the
-    // `users` policy shows exactly the people who hold a Membership of the Active Org —
-    // but it is what makes the embedded row's presence something the mapper can rely on.
+    // do not. `!inner` with the org named is what keeps everybody else out, and what makes
+    // the embedded row's presence something the mapper can rely on.
     .select("id, name, email, wecom_userid, memberships!inner(is_org_admin, disabled_at)")
+    .eq("memberships.org_id", orgId)
     // The same rule as {@link listMembers}, stated the same way: names are not unique, and
     // this is the table an admin reads down looking for one person.
     //
@@ -119,8 +118,8 @@ export async function listMemberships(
   // it, and it survives the column moving to `memberships`, because the rule is about the
   // name and the name did not change.
   return (data ?? []).map((row) => {
-    // One element, because a person holds at most one Membership per org and the policy on
-    // the embedded table answers with one org. Taken without a fallback, because there is
+    // One element, because a person holds at most one Membership per org and one org is
+    // asked for. Taken without a fallback, because there is
     // nothing sensible to fall back *to* — a person on this screen with no Membership of
     // this org is a contradiction, and `!inner` has already ruled it out of the result set.
     const [membership] = row.memberships;
@@ -162,6 +161,7 @@ export function ownerOptions(
 
 export const membershipDisableRefusals = [
   "not_admin",
+  "other_org",
   "not_found",
   "last_admin",
   "plan_limit",
@@ -213,11 +213,16 @@ export type MembershipDisableStatus = (typeof membershipDisableStatuses)[number]
  * something the app itself can do.
  */
 export async function setMembershipDisabled(
-  { userId, disabledAt }: { userId: string; disabledAt: Date | null },
+  {
+    userId,
+    disabledAt,
+    shownOrgId,
+  }: { userId: string; disabledAt: Date | null; shownOrgId?: string },
   store: SessionCookieStore,
 ): Promise<{ ok: true } | { ok: false; reason: MembershipDisableRefusal }> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) return { ok: false, reason: "not_admin" };
 
   const service = createServiceClient();
@@ -251,7 +256,7 @@ export async function setMembershipDisabled(
   if (
     disabledAt === null &&
     target.disabled_at !== null &&
-    (await membershipCapReached(caller.orgId, store))
+    (await membershipCapReached(caller.orgId))
   ) {
     return { ok: false, reason: "plan_limit" };
   }
@@ -308,20 +313,16 @@ export async function setMembershipDisabled(
  *
  * Counted over `memberships` with the service client and the org filtered by hand, which
  * is `anotherAdminRemains`' shape below and for its reason: the client bypasses RLS, so
- * the boundary the session client would have stated is written out. The *plan* is read
- * through the session client instead, because that is the one read whose answer RLS
- * already scopes — and reading it any other way would be asking a question about an
- * organisation the caller named rather than the one they are in.
+ * the boundary the session client would have stated is written out. The *plan* is read for
+ * the same `orgId`, so both halves are about the organisation the save was authorised for,
+ * whichever one the person has active by now.
  *
  * A count that could not be read is not an empty organisation, and refuses. `noPlan`
  * makes the identical call one level up: a broken read must never come out as a free
  * upgrade, and the direction this fails in is a refusal somebody will report.
  */
-export async function membershipCapReached(
-  orgId: string,
-  store: SessionCookieStore,
-): Promise<boolean> {
-  const { plan, paidMemberships } = await getOrgSettings(store);
+export async function membershipCapReached(orgId: string): Promise<boolean> {
+  const { plan, paidMemberships } = await orgSettingsOf(orgId);
 
   // **The cap is the tier's and the subscription's together** (#180, {@link effectiveMembershipCap}).
   // Read as `plan.membershipCap` alone this would hand every paying organisation an

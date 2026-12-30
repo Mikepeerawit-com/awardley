@@ -11,7 +11,7 @@ import {
 import { addAssignee, createTender, getTender } from "@/lib/tenders/tenders";
 
 import { asPercent, parseBufferPercent, setFxBuffer } from "./fx-buffer";
-import { getOrgSettings } from "./org";
+import { orgSettingsOf } from "./org";
 
 /**
  * The org's FX Buffer, through the same seam the admin screen posts to and against the
@@ -121,7 +121,7 @@ async function createMember(
   if (membershipError) throw membershipError;
 }
 
-/** What the column really holds, read past `getOrgSettings` and its fallback. */
+/** What the column really holds, read past `orgSettingsOf` and its fallback. */
 async function storedBuffer(): Promise<number | null> {
   const { data } = await service
     .from("orgs")
@@ -231,7 +231,7 @@ beforeAll(async () => {
 
   if (!tender.ok) throw new Error(`could not create a Tender: ${tender.reason}`);
 
-  itemId = (await getTender(tender.tenderId, store))!.items[0].id;
+  itemId = (await getTender(tender.tenderId, orgId, store))!.items[0].id;
 
   const added = await addAssignee({ tenderItemId: itemId, userId: admin.id }, store);
 
@@ -337,7 +337,7 @@ describe("setting the buffer", () => {
     // conversion is the thing under test, and a result that reported its own arithmetic
     // back would be agreeing with itself.
     expect(await storedBuffer()).toBeCloseTo(0.035, 8);
-    expect((await getOrgSettings(store)).fxBufferPct).toBeCloseTo(0.035, 8);
+    expect((await orgSettingsOf(orgId)).fxBufferPct).toBeCloseTo(0.035, 8);
   });
 
   it("refuses a member who is not an Org Admin, at the server", async () => {

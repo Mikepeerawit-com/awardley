@@ -4,6 +4,7 @@ import { appOrigin } from "@/lib/app-links";
 import { currentUser } from "@/lib/auth/session";
 import { requiredEnv } from "@/lib/env";
 import { liveMembershipCount } from "@/lib/org/members";
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
@@ -54,6 +55,7 @@ import { isPaying } from "./subscription";
  */
 export const checkoutRefusals = [
   "not_admin",
+  "other_org",
   "no_origin",
   // The row already says a subscription pays for people. The screen has hidden the
   // offer by then, and this is the public endpoint behind the screen: a second Checkout
@@ -77,6 +79,7 @@ export type CheckoutRefusal = (typeof checkoutRefusals)[number];
  */
 export const portalRefusals = [
   "not_admin",
+  "other_org",
   "no_origin",
   "no_customer",
   "stripe_failed",
@@ -108,12 +111,13 @@ const returnPath = "/settings/billing";
  * is found in the environment, not on an Administrator's screen.
  */
 export async function startCheckout(
-  { quantity }: { quantity: number },
+  { quantity, shownOrgId }: { quantity: number; shownOrgId?: string },
   store: SessionCookieStore,
   boundary: StripeBoundary,
 ): Promise<HostedPageResult<CheckoutRefusal>> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) return { ok: false, reason: "not_admin" };
 
   const { origin } = appOrigin();
@@ -170,9 +174,11 @@ export async function startCheckout(
 export async function openPortal(
   store: SessionCookieStore,
   boundary: StripeBoundary,
+  shownOrgId?: string,
 ): Promise<HostedPageResult<PortalRefusal>> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) return { ok: false, reason: "not_admin" };
 
   const { origin } = appOrigin();

@@ -14,7 +14,8 @@ import {
   signUploads,
   signedReadUrls,
 } from "@/lib/images/stored-images";
-import { getOrgSettings } from "@/lib/org/org";
+import { inOrg } from "@/lib/org/in-org";
+import { orgSettingsOf } from "@/lib/org/org";
 import { capReached, referenceImageCap } from "@/lib/plan/plan";
 import { writeProblem } from "@/lib/supabase/plan-cap-refusal";
 import {
@@ -96,13 +97,13 @@ export async function signReferenceImageUploads(
   const { data: tender } = await supabase
     .from("tenders")
     .select("id, tender_items(id)")
-    .eq("id", tenderId)
+    .match(inOrg(caller.orgId, tenderId))
     .maybeSingle()
     .overrideTypes<{ id: string; tender_items: { id: string }[] }, { merge: false }>();
 
   if (!tender) return { ok: false, reason: "not_found" };
 
-  const { plan } = await getOrgSettings(store);
+  const { plan } = await orgSettingsOf(caller.orgId);
   const cap = referenceImageCap(plan, tender.tender_items.length);
 
   // A null cap is no cap, and counting to hand the answer to a `capReached` that would

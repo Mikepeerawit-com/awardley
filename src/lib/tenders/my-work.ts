@@ -91,6 +91,8 @@ export type MyWorkRow = {
  */
 export async function listMyWork(
   today: string,
+  /** The caller's own, whose day `today` is. */
+  orgId: string,
   store: SessionCookieStore,
 ): Promise<MyWorkRow[]> {
   const caller = await currentUser(store);
@@ -105,6 +107,7 @@ export async function listMyWork(
     supabase
       .from("tender_item_assignees")
       .select("tender_item_id")
+      .eq("org_id", orgId)
       .eq("user_id", caller.id)
       .order("tender_item_id")
       .range(from, to),

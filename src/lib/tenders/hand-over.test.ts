@@ -110,7 +110,7 @@ async function stored(tender: string) {
 async function offered(who: Role, owner: Role) {
   const caller = await currentUser(stores[who]);
 
-  return caller !== null && (await mayHandOver(ids[owner], caller, stores[who]));
+  return caller !== null && (await mayHandOver(ids[owner], caller));
 }
 
 const activeOrg = (role: Role, active_org_id: string) =>

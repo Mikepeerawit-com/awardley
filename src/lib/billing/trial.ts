@@ -1,6 +1,7 @@
 import "server-only";
 
 import { currentUser } from "@/lib/auth/session";
+import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
@@ -49,6 +50,7 @@ import type { StripeBoundary } from "./stripe";
  */
 export const trialRefusals = [
   "not_admin",
+  "other_org",
   "trial_used",
   "already_paying",
   "no_trial",
@@ -91,9 +93,11 @@ export async function startTrial(
   at: Date,
   store: SessionCookieStore,
   boundary: StripeBoundary,
+  shownOrgId?: string,
 ): Promise<StartTrialResult> {
   const caller = await currentUser(store);
 
+  if (shownElsewhere(caller, shownOrgId)) return { ok: false, reason: "other_org" };
   if (!caller?.isOrgAdmin) return { ok: false, reason: "not_admin" };
 
   const service = createServiceClient();

@@ -281,8 +281,8 @@ describe("a file added to a Tender", () => {
 
   it("reaches both the Owner's screen and everybody else's", async () => {
     const { id } = await added("Both screens.pdf", "owner");
-    const owners = await loadTenderScreen(tenderId, people.owner.id, stores.owner);
-    const mates = await loadTenderScreen(tenderId, people.mate.id, stores.mate);
+    const owners = await loadTenderScreen(tenderId, { id: people.owner.id, orgId }, stores.owner);
+    const mates = await loadTenderScreen(tenderId, { id: people.mate.id, orgId }, stores.mate);
 
     expect([owners.screen, mates.screen]).toEqual(["comparison", "sourcing"]);
     expect(owners.files?.find((file) => file.id === id)?.mayRemove).toBe(true);

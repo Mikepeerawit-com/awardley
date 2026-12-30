@@ -9,6 +9,7 @@ import {
   type Account,
 } from "@/components/frame/account-settings";
 import { TopLine } from "@/components/frame/top-line";
+import { ShownOrg } from "@/components/shown-org";
 import { ScreenBody } from "@/components/ui/screen-body";
 
 /**
@@ -118,16 +119,21 @@ function SettingsTop({
 export function SettingsScreen({
   at,
   moneyLayer,
+  orgId,
   children,
 }: {
   at: SettingsPageName;
   moneyLayer: boolean;
+  /** Whose page this is, for the forms on it to say. */
+  orgId: string;
   children: ReactNode;
 }) {
   return (
     <>
       <SettingsTop at={at} isOrgAdmin moneyLayer={moneyLayer} />
-      <ScreenBody measure="42rem" flush>{children}</ScreenBody>
+      <ScreenBody measure="42rem" flush>
+        <ShownOrg orgId={orgId}>{children}</ShownOrg>
+      </ScreenBody>
     </>
   );
 }

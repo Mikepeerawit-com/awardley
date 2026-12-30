@@ -118,7 +118,7 @@ describe.each([
     inLocale(
       locale,
       messages,
-      <SettingsScreen at="billing" moneyLayer>
+      <SettingsScreen at="billing" moneyLayer orgId="org-example">
         <h1>Plan</h1>
       </SettingsScreen>,
     );

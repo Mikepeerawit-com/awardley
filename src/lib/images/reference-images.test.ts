@@ -142,7 +142,7 @@ async function aTender(
 
   if (!result.ok) throw new Error(`could not create a Tender: ${result.reason}`);
 
-  const tender = await getTender(result.tenderId, store);
+  const tender = await getTender(result.tenderId, orgId, store);
 
   return {
     tenderId: result.tenderId,

@@ -290,7 +290,7 @@ describe("somebody who is not the Tender's Owner", () => {
   });
 
   it.each(nonOwners)("is drawn the screen with none of the five on it as %s", async (who) => {
-    expect((await loadTenderScreen(here.tender, ids[who], stores[who])).screen).toBe("sourcing");
+    expect((await loadTenderScreen(here.tender, { id: ids[who], orgId: org }, stores[who])).screen).toBe("sourcing");
   });
 
   it("is told it is the Owner's, and not what the plan includes", async () => {
@@ -379,10 +379,28 @@ describe("the Owner", () => {
 
     try {
       for (const act of ["set the Landed Cost", "set the selling price"] as const) {
+        await update("users", ids.inBoth, { active_org_id: otherOrg });
+
+        // The Item supplies its own organisation's plan, whichever one is active by then.
+        const answer = await withReadsOf(
+          "tender_items",
+          async (real) => {
+            const item = await real();
+
+            await update("users", ids.inBoth, { active_org_id: org });
+
+            return item;
+          },
+          () => acts[act](theirs, stores.inBoth),
+        );
+
+        expect(answer, act).toEqual({ ok: false, reason: "not_on_plan" });
+
+        // Let in for the first organisation, the Item of the other is not there to price,
+        // even once that one is active.
         await update("users", ids.inBoth, { active_org_id: org });
 
-        // The Item supplies its own organisation's plan, whichever one is active.
-        const answer = await withReadsOf(
+        const elsewhere = await withReadsOf(
           "tender_items",
           async (real) => {
             await new Promise((resolve) => setTimeout(resolve, 500));
@@ -393,7 +411,7 @@ describe("the Owner", () => {
           () => acts[act](theirs, stores.inBoth),
         );
 
-        expect(answer, act).toEqual({ ok: false, reason: "not_on_plan" });
+        expect(elsewhere, act).toEqual({ ok: false, reason: "not_found" });
       }
 
       expect(await stored(theirs)).toEqual(before);

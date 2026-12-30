@@ -152,6 +152,7 @@ async function createMember(
 async function aTender(
   owner: { id: string; email: string },
   assignees: { id: string; email: string }[] = [],
+  org = orgId,
 ): Promise<{ tenderId: string; itemId: string }> {
   const store = await signedInAs(owner.email);
   const result = await createTender(
@@ -178,7 +179,7 @@ async function aTender(
 
   if (!result.ok) throw new Error(`could not create a Tender: ${result.reason}`);
 
-  const tender = await getTender(result.tenderId, store);
+  const tender = await getTender(result.tenderId, org, store);
   const itemId = tender!.items[0].id;
 
   // Creating a Tender does not enrol anybody, the Owner included: Assignees add
@@ -340,7 +341,7 @@ beforeAll(async () => {
   // `assignee` owns this Tender as well as being on it, which is what makes the Owner
   // override testable: `rival` sources a Quote the Owner did not.
   ({ tenderId, itemId } = await aTender(assignee, [assignee, rival, colleague, admin]));
-  ({ itemId: otherItemId } = await aTender(outsider, [outsider]));
+  ({ itemId: otherItemId } = await aTender(outsider, [outsider], otherOrgId));
 });
 
 afterEach(async () => {
@@ -751,7 +752,7 @@ describe("the frozen rate", () => {
     // Frozen Rate, so re-aiming a live Tender at a new currency would leave every figure
     // at the digits it always had under a label those digits were never computed in.
     //
-    // The stub carries no SGD leg, so a freeze that had read `getOrgSettings` instead of
+    // The stub carries no SGD leg, so a freeze that had read the org's settings instead of
     // the Tender would find no pair and refuse — which is what makes this an assertion
     // about where the currency came from rather than about arithmetic.
     const store = await signedInAs(assignee.email);
@@ -829,7 +830,7 @@ describe("who may enter a Quote", () => {
 
     if (!built.ok) throw new Error(`could not create a Tender: ${built.reason}`);
 
-    const items = (await getTender(built.tenderId, store))!.items;
+    const items = (await getTender(built.tenderId, orgId, store))!.items;
 
     await addAssignee({ tenderItemId: items[1].id, userId: rival.id }, store);
 
@@ -1747,7 +1748,7 @@ describe("taking a Quote back", () => {
 
     if (!built.ok) throw new Error(`could not create a Tender: ${built.reason}`);
 
-    const items = (await getTender(built.tenderId, store))!.items.map((item) => item.id);
+    const items = (await getTender(built.tenderId, orgId, store))!.items.map((item) => item.id);
 
     for (const tenderItemId of items) {
       const added = await addAssignee({ tenderItemId, userId: assignee.id }, store);

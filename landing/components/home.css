@@ -1,0 +1,339 @@
+/* Each section paints the outside half once. On a phone the same boundary
+   runs between rows, leaving the list and the result in the first window. */
+.homePage {
+  --blue: #2d5bd7;
+  --paper: #fff;
+  --ink: #1a1b1e;
+  --quiet: #585b63;
+  --rule: #e7e7e9;
+  --edge: #d4d5d9;
+  --pad: max(16px, (100% - 480px) / 2);
+  --row: clamp(42px, min(11.85vw, 7svh), 52px);
+  --accent: var(--blue);
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --muted-foreground: var(--quiet);
+  color: var(--ink);
+  background: var(--paper);
+  font-size: clamp(15px, 3.85vw, 18px);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (prefers-color-scheme: dark) {
+  .homePage {
+    color-scheme: dark;
+    --blue: #234ab3;
+    --paper: #191a1e;
+    --ink: #f6f6f7;
+    --quiet: #c1c2ca;
+    --rule: #36373c;
+    --edge: #575961;
+    --input: #888994;
+    --card: var(--paper);
+    --border: var(--input);
+    --danger: #ff9898;
+    --ring: #adc1ff;
+  }
+}
+.homePage {
+  & .split {
+    display: grid;
+    grid-template-columns: var(--pad) minmax(0, 1fr) var(--pad);
+    isolation: isolate;
+    position: relative;
+  }
+  & .split::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    grid-column: 1 / -1;
+    /* An absolute grid child with an auto end reaches past the first row. */
+    grid-row: 1 / 2;
+    z-index: -1;
+    background: var(--blue);
+  }
+  & .split > *, & h1 span, & .scene h2 span { grid-column: 2 }
+  & header.split { display: flex; align-items: center; justify-content: space-between; padding: 2px var(--pad); background: var(--blue) }
+  & header::before { display: none }
+  & header a, & footer a, & button, & #waiting-list a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  & button { justify-content: center; cursor: pointer }
+  & [hidden] { display: none }
+  & a:hover, & footer button:hover { text-decoration: underline }
+  & header a { color: white; outline-color: white }
+  & header svg { --mark-1: white; --mark-2: white; --mark-3: white }
+  & h1 { display: contents }
+  & h1 span {
+    font-size: min(13.6vw, 64px);
+    font-weight: 730;
+    letter-spacing: -.065em;
+    line-height: 1.08;
+  }
+  & h1:lang(zh) span { font-size: min(11.6vw, 56px); letter-spacing: 0; line-height: 1.23 }
+  & h1:lang(zh) span:last-child { font-size: min(9.8vw, 50px) }
+  & h1 span:first-child { grid-row: 1; color: white }
+  & h1 span:last-child { grid-row: 4 }
+  & .opening::before { grid-row: 1 / 3 }
+  & .source {
+    grid-row: 2;
+    padding-block: 7px 10px;
+    color: white;
+    font: clamp(12px, 3.2vw, 16px)/1.66 ui-monospace, monospace;
+  }
+  & .source { overflow: clip }
+  & .itemRows { clip-path: inset(-5px 0 -60px) }
+  & .source p { font-family: var(--font-sans); margin-bottom: 3px }
+  & .intro { grid-row: 5; color: var(--quiet); padding-block: 9px 14px }
+  & .intro a, & .save {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--blue);
+    color: white;
+    border-radius: 8px;
+    font-weight: 600;
+    min-height: 48px;
+    font-size: 16px;
+    margin-block: 11px 7px;
+  }
+  & .intro span { font-size: 13px }
+  & .offer {
+    grid-row: 3;
+    padding-top: 5px;
+    font-size: clamp(12px, 3.4vw, 15px);
+    line-height: 1.25;
+  }
+  & .request, & .sheetHead { display: none }
+  & [data-item] {
+    height: var(--row);
+    border-bottom: 1px solid var(--rule);
+    position: relative;
+    display: grid;
+    align-items: center;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  & .product { display: flex; align-items: baseline; gap: .6em }
+  & .product span:first-child { width: .9em; color: var(--quiet) }
+  & .product b { font-weight: 530; letter-spacing: -.025em }
+  & .product span:last-child { font-size: .92em; color: var(--quiet) }
+  & .offers { min-height: 0; position: relative; height: 100%; margin-left: 1.5em }
+  & [data-price] {
+    width: max-content;
+    display: flex;
+    align-items: center;
+    gap: .55em;
+    height: 100%;
+    color: var(--quiet);
+  }
+  & [data-price] span:first-child { color: var(--ink); font-size: 1.12em; font-weight: 650 }
+  & [data-price] small { color: var(--quiet); font-weight: 400; font-size: .82em }
+  & [data-price]:not(:first-child), & .caption b:not(:last-child), & .count span:first-child { opacity: 0 }
+  & .sale {
+    position: absolute;
+    right: 0;
+    bottom: 2px;
+    width: 5.5em;
+    font-size: 1.08em;
+    padding: 4px .5em;
+    border-radius: 6px;
+    border: 1px solid var(--edge);
+    text-align: right;
+  }
+  & .amounts > div { display: none }
+  & .amounts > div:last-child, & .between, & .caption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  & .amounts { color: var(--quiet); border-bottom: 1px solid var(--rule) }
+  & .amounts strong { font-size: 2.12em; color: var(--ink); line-height: 1.47; letter-spacing: -.035em }
+  & .caption > div, & .count { display: grid }
+  & .caption b, & .count span { grid-area: 1 / 1 }
+  & .caption b { font-size: 1.04em; font-weight: 620 }
+  & .caption { min-height: 44px; gap: 4px }
+  & .caption button { min-width: 5.1em }
+  & .caption button[hidden] { display: inline-flex; visibility: hidden }
+  & .caption button { flex: none; color: var(--quiet); text-decoration: underline; text-underline-offset: 4px }
+  & h2 { font-size: min(7.1vw, 36px); line-height: 1.12; letter-spacing: -.044em; font-weight: 710; text-wrap: balance }
+  & h2:lang(zh) { line-height: 1.3; letter-spacing: 0 }
+  & .scene::before { grid-row: 1 / 4 }
+  & .scene h2, & .explain, & #waiting-list > div:first-child { color: white }
+  & .scene h2 { grid-row: 1; padding-top: 32px }
+  & .explain { grid-row: 2; margin-block: 12px 20px }
+  & .device, & .clientSheet {
+    background: var(--paper);
+    border-radius: 9px;
+    grid-row: 3;
+    margin-bottom: 28px;
+    font-size: 13px;
+    color: var(--quiet);
+    padding: 14px 16px 16px;
+  }
+  & .device b, & .device strong, & .field, & .choices b, & .clientSheet b, & .clientSheet strong { color: var(--ink); font-weight: 550 }
+  & .device > b { display: block; font-size: 15px; border-bottom: 1px solid var(--rule); padding-bottom: 10px; margin-bottom: 10px }
+  & .device strong { font-size: 15px }
+  & .device p { margin-block: 11px 4px }
+  & .field, & .option b { border: 1px solid var(--edge); border-radius: 7px; padding: 7px 10px; font-size: 16px }
+  & .currencies { display: flex; align-items: center; justify-content: space-between; gap: 4px }
+  & .currencies .field:first-child { width: 24% }
+  & .currencies b.field, & .option b { font-size: 13px; padding: 4px 7px }
+  & .save { min-height: 44px; margin: 14px 0 0; font-size: 15px }
+  & .choices, & .internal {
+    grid-row: 4;
+    font-size: 13px;
+    margin-block: 18px 24px;
+  }
+  & .choices p, & .option span, & .count { color: var(--quiet) }
+  & .count { flex: none }
+  & .choices .between { margin-block: 10px; gap: 4px }
+  & .option { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 6px 0 6px 14px; margin-left: 6px; border-left: 1px solid var(--rule) }
+  & .option span { display: block }
+  & .option div:nth-child(2) { text-align: right }
+  & .clientSheet, & .internal { padding: 0 11px; line-height: 1.24 }
+  & .clientSheet { z-index: 1; margin-bottom: 19px }
+  & .clientSheet > div, & .internal > div { min-height: 36px }
+  & [data-line], & .internal > div:not(.between) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    border-block-start: 1px solid var(--rule);
+    padding-block: 5px;
+    min-height: 43px;
+    color: var(--ink);
+  }
+  & [data-line] b span { display: none }
+  & [data-line] > span:last-child { grid-column: 2; grid-row: 1 / 3; font-size: 15px }
+  & .clientSheet strong { font-size: 16px; font-weight: 650 }
+  & .clientSheet > div:last-child, & .internal > div:last-child { border-top: 1px solid var(--rule) }
+  & .internal > div:not(.between) { grid-template-columns: 1fr 27% 23%; text-align: right; align-items: end }
+  & .internal > div:first-child { border: 0; color: var(--quiet); align-items: center }
+  & .internal b { color: var(--ink); font-weight: 550; text-align: left }
+  & .internal > div:not(.between) span:last-child { grid-area: 2 / 1; text-align: left; color: var(--quiet) }
+  & .internal > div:first-child span:last-child { display: none }
+  & .internal .between { color: var(--quiet) }
+  & #waiting-list > div { padding-block: 30px }
+  & #waiting-list p { margin-top: 12px }
+  & #waiting-list input[type=email], & #waiting-list button { height: 48px; flex-basis: auto; min-height: 48px }
+  & #waiting-list a { display: flex; width: fit-content; text-underline-offset: 4px }
+  & footer, & footer form { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px }
+  & footer { color: var(--quiet); padding: 14px var(--pad); font-size: 14px; border-top: 1px solid var(--rule) }
+  & footer b { color: var(--ink); font-weight: 530 }
+}
+
+@media (width < 1200px) {
+  .homePage .sale { white-space: nowrap; padding-inline: .25em; min-width: max-content }
+  /* The pending label needs the same contrast as the idle label. */
+  .homePage #waiting-list button { opacity: 1 }
+}
+
+@media (width < 1200px) and (prefers-color-scheme: dark) {
+  .homePage #waiting-list {
+    --accent: #3966da;
+  }
+  /* The introductory link also moves from the blue band onto dark paper. */
+  .homePage .intro a { background: #3966da }
+}
+
+@media (min-width: 1200px) {
+  .homePage {
+    --pad: max(5.55%, (100% - 1584px) / 2);
+    --row: clamp(43px, 3.34vw, 58px);
+    --gap: min(3.9vw, 70px);
+    font-size: clamp(16px, 1.25vw, 21px);
+    & .split {
+      grid-template-columns: var(--pad) minmax(0, 41fr) var(--gap) var(--gap) minmax(0, 59fr) var(--pad);
+    }
+    & .split::before { display: block; grid-column: 1 / 4; grid-row: auto }
+    & header.split {
+      display: grid;
+      background: none;
+      padding: 0;
+      grid-template-rows: 80px;
+    }
+    & header a { justify-self: start }
+    & header a:last-child { grid-column: 5; grid-row: 1; justify-self: end; color: var(--quiet); outline-color: var(--ring); font-size: 15px }
+    & .opening { grid-template-rows: auto auto auto 1fr; min-height: max(54vw, calc(100svh - 80px)) }
+    & h1 span { font-size: min(5.55vw, 99px); padding-block: 8px 23px; letter-spacing: -.07em }
+    & h1:lang(zh) span, & h1:lang(zh) span:last-child { font-size: min(4.75vw, 84px) }
+    & h1 span:last-child { grid-area: 1 / 5 }
+    & .intro { grid-row: 2; color: white; padding: 0 }
+    & .intro a { display: inline-flex; background: white; color: var(--blue); padding-inline: 20px; margin: 22px 15px 0 0; outline-color: white }
+    & .intro span { font-size: 14px }
+    & .source {
+      grid-row: 3;
+      font-size: min(1.32vw, 23px);
+      padding: 0;
+      align-self: start;
+      line-height: var(--row);
+    }
+    & .source div { width: fit-content }
+    & .itemRows { clip-path: inset(0 0 0 calc(-1 * var(--gap))) }
+    & .source p { position: absolute; bottom: 2em; font-size: 13px; line-height: 1.4 }
+    & .offer { grid-area: 2 / 5 / 5; font-size: min(1.04vw, 18.5px); display: grid; grid-template-rows: subgrid; padding: 0 0 55px }
+    & .request { display: block; align-self: end; color: var(--quiet); font-size: .9em }
+    & .request strong { display: block; color: var(--ink); font-size: 1.65em; margin-top: 16px }
+    & .facts { display: flex; gap: 2.5em; margin-block: 22px 28px }
+    & .facts b { display: block; color: var(--ink); margin-top: 5px; font-weight: 480 }
+    & .offerHead { display: grid; grid-template-columns: 41% 13% 31% 15%; align-items: center; padding-bottom: 5px; border-bottom: 1px solid var(--rule) }
+    & .offerHead span:first-child { padding-left: 2em }
+    & .offerHead span:last-child { text-align: right }
+    & [data-item] { grid-template-columns: 47% 1fr; grid-template-rows: 1fr }
+    & .product { gap: 1em }
+    & .product span:last-child { margin-left: auto; font-size: 1em }
+    & .offers { display: flex; gap: .8em; margin-left: 1em }
+    & [data-price] { flex: none; font-size: .91em; gap: .35em }
+    & [data-price] span:first-child { font-size: 1.05em }
+    & [data-price]:not(:first-child) { position: absolute; left: 34% }
+    & [data-price]:not(:first-child) span:last-child { display: none }
+    & [data-price]:nth-child(3) { left: 66% }
+    & .sale { bottom: auto; font-size: 1em; width: 6.6em }
+    & .result { align-self: start; display: grid; grid-template-columns: 49% 51%; align-items: end; padding-top: 16px }
+    & .amounts { grid-area: 1 / 2; border: none }
+    & .amounts > div { display: flex; justify-content: space-between; margin-bottom: 6px }
+    & .amounts > div:last-child { border-top: 1px solid var(--rule); margin-top: 10px }
+    & .amounts strong { font-size: 2.9em }
+    & .caption { display: block; padding-right: 12px }
+    & .caption b { font-size: 1.48em }
+    & .scene {
+      grid-template-rows: auto auto auto;
+      align-content: center;
+      min-height: clamp(680px, 55vw, 985px);
+    }
+    & .scene h2 { display: contents }
+    & h2 { font-size: min(3.02vw, 54px) }
+    & .scene h2 span { align-self: end; grid-row: 1; margin-bottom: 38px }
+    & .scene h2 span:last-child { grid-column: 5; color: var(--ink) }
+    & .explain { grid-row: 3; margin: 30px 0 0 }
+    & .device, & .clientSheet { grid-row: 2; margin: 0; width: min(100%, 336px) }
+    & .choices, & .internal { grid-area: 2 / 5; align-self: center; margin: 0; font-size: min(1.15vw, 20px) }
+    & .option { padding: 14px 0 14px 18px; grid-template-columns: 51% 1fr auto }
+    & .option div { display: flex; justify-content: space-between; align-items: baseline }
+    & .option b { font-size: 1em; padding: 7px 12px }
+    & .option div:nth-child(2) span { font-size: .86em }
+    & .clientSheet, & .internal { font-size: min(.92vw, 16px); line-height: 1.2; --line-height: min(2.8vw, 50px) }
+    & .clientSheet { width: 83%; padding-inline: 1em }
+    & .clientSheet > div, & .internal > div:not(.between), & .internal > div.between { min-height: var(--line-height) }
+    & .sheetHead, & [data-line] { display: grid; grid-template-columns: 54% 20% 26%; align-items: center }
+    & .sheetHead span:last-child, & [data-line] > span:last-child { grid-area: auto; text-align: right; font-size: 1em }
+    & [data-line] b span { display: inline-block; width: 1.55em; color: var(--quiet) }
+    & .clientSheet > div:last-child { justify-content: end; gap: 12px; min-height: 52px }
+    & .clientSheet strong { font-size: 1.46em }
+    & .internal > div:not(.between) { grid-template-columns: 54% 13% 13% 20%; align-items: center }
+    & .internal > div:not(.between) span:last-child { display: block; grid-area: auto; padding-left: 1.5em }
+    & .internal > div:not(:first-child):not(.between) b { visibility: hidden }
+    & .internal > div:first-child { padding-top: var(--line-height); position: relative; min-height: calc(2 * var(--line-height)) }
+    & .internal > div:first-child b { position: absolute; top: .8em; left: 0; grid-column: 2 / -1 }
+    & .internal > div:first-child b + span { grid-column: 2 }
+    & .internal .between { justify-content: end; gap: 1.6em; min-height: 52px }
+    & #waiting-list { grid-template-rows: auto }
+    & #waiting-list > div { padding-block: min(8vw, 144px) }
+    & #waiting-list > div:last-child { grid-area: 1 / 5; margin-left: 0 }
+    & footer { padding-block: 24px; column-gap: 26px }
+    & footer > span { margin-left: auto }
+  }
+}

@@ -134,8 +134,7 @@ describe("the Quotes sheet's keyboard", () => {
   });
 
   it("is one stop between the hero and the form, on the page itself", async () => {
-    // The sheet is a `md:` column, absent from the phone layout along with the panel it
-    // sits in — so the measure #197 took has to be taken at a width that draws it.
+    // The example now has a single playback control in place of the editable grid.
     await page.viewport(1280, 900);
 
     render(
@@ -146,7 +145,7 @@ describe("the Quotes sheet's keyboard", () => {
       </NextIntlClientProvider>,
     );
 
-    const sheet = document.querySelector("table")!;
+    const sheet = document.querySelector("[data-example]")!;
     const email = screen.getByRole("textbox");
     const stops: Element[] = [];
 

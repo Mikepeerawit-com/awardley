@@ -709,7 +709,8 @@ describe("adding a list to a Tender that exists", () => {
 
     const row = within(line.closest("li")!);
     expect(row.getByText("Code already in this client request")).toBeDefined();
-    expect(document.activeElement).toBe(row.getByLabelText("Material code"));
+    // The line can be marked one render before the save ends, and the focus moves when it ends.
+    await waitFor(() => expect(document.activeElement).toBe(row.getByLabelText("Material code")));
     expect(screen.getByText("2 items found")).toBeDefined();
     expect(button("Add 2 items").disabled).toBe(true);
   });
@@ -897,7 +898,8 @@ describe("a list that grows too long by editing", () => {
     expect(screen.getByText(list.ready)).toBeDefined();
     expect(screen.queryByText(list.unread.list_too_long)).toBeNull();
     expect(button(save).disabled).toBe(false);
-  });
+    // Every line is drawn, and finding a button by name reads all of them: slow on a small machine.
+  }, 30_000);
 });
 
 describe("a list that comes to nothing", () => {

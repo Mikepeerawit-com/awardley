@@ -47,10 +47,21 @@ describe("what a client request asks of its Owner", () => {
 
     expect(read(request(items))).toEqual({
       group: "needs_you",
-      step: { kind: "ask", items: ids(...items) },
+      step: { kind: "ask", items: ids(...items), several: true },
       count: { priced: 0, total: 2 },
       due: { kind: "prices", late: false },
       ring: "new",
+    });
+  });
+
+  it("asks for people for one Item alone where no other needs a price", () => {
+    const alone = item({ finders: [] });
+    const others = [priced(), item({ noSupplier: true }), item({ outcome: "cancelled" })];
+
+    expect(read(request([alone, ...others])).step).toEqual({
+      kind: "ask",
+      items: ids(alone),
+      several: false,
     });
   });
 
@@ -58,7 +69,7 @@ describe("what a client request asks of its Owner", () => {
     const alone = item({ finders: [] });
     const state = read(request([item(), alone]));
 
-    expect(state.step).toEqual({ kind: "ask", items: ids(alone) });
+    expect(state.step).toEqual({ kind: "ask", items: ids(alone), several: true });
     expect(state.ring).toBe("open");
   });
 
@@ -96,7 +107,7 @@ describe("what a client request asks of its Owner", () => {
       const state = read(request([item({ finders: ["wei"] }), left], over), { ...owner, members });
 
       expect(state.group).toBe("needs_you");
-      expect(state.step).toEqual({ kind: "ask", items: ids(left) });
+      expect(state.step).toEqual({ kind: "ask", items: ids(left), several: true });
     }
     // Somebody was asked once, so it is not new.
     expect(read(request([left]), { ...owner, members }).ring).toBe("open");

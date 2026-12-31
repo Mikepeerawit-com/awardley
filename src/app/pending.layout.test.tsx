@@ -123,6 +123,7 @@ vi.mock("@/app/actions/tenders", () => ({
   updateTenderItemAction: () => new Promise(() => {}),
   removeTenderItemAction: () => new Promise(() => {}),
   addAssigneeAction: () => new Promise(() => {}),
+  addAssigneesToUnpricedAction: () => new Promise(() => {}),
   removeAssigneeAction: () => new Promise(() => {}),
   recordSubmissionAction: () => new Promise(() => {}),
   clearSubmissionAction: () => new Promise(() => {}),

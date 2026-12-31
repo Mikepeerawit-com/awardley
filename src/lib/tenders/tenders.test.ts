@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
+import { createQuote, recordNoSupplierFound } from "@/lib/quotes/quotes";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import {
   memoryCookieStore,
@@ -10,6 +11,7 @@ import {
 import { tenderOutcome } from "./outcome";
 import {
   addAssignee,
+  addAssigneesToUnpriced,
   addTenderItems,
   byNameThenId,
   createTender,
@@ -1094,6 +1096,213 @@ describe("Assignees", () => {
       await addAssignee({ tenderItemId, userId: owner.id }, await signedInAs(owner.email)),
     ).toEqual({ ok: false, reason: "not_found" });
   });
+});
+
+describe("the same people on every Item with no price yet", () => {
+  const list = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      productName: `Product ${index + 1}`,
+      description: null,
+      quantity: 1,
+      unit: "piece",
+    }));
+
+  /** Who is on each Item, in the order the client gave them. */
+  async function finders(tenderId: string): Promise<string[][]> {
+    const { data, error } = await service
+      .from("tender_items")
+      .select("ordinal, assignees:tender_item_assignees(user_id)")
+      .eq("tender_id", tenderId)
+      .order("ordinal")
+      .overrideTypes<{ assignees: { user_id: string }[] }[], { merge: false }>();
+
+    if (error) throw error;
+
+    return data.map((item) => item.assignees.map((row) => row.user_id).sort());
+  }
+
+  async function itemIds(tenderId: string): Promise<string[]> {
+    const { data, error } = await service
+      .from("tender_items")
+      .select("id")
+      .eq("tender_id", tenderId)
+      .order("ordinal");
+
+    if (error) throw error;
+
+    return data.map((item) => item.id);
+  }
+
+  /** The Owner's own, in the currency of the organisation, so that no rate is asked for. */
+  async function price(tenderItemId: string, store: SessionCookieStore) {
+    await addAssignee({ tenderItemId, userId: owner.id }, store);
+
+    const result = await createQuote(
+      {
+        tenderItemId,
+        supplierName: "Ace Medical",
+        unitPrice: 10,
+        currency: "THB",
+        quotedUnit: "piece",
+        leadTimeDays: null,
+        matchType: "exact",
+        alternativeProductName: null,
+        detailNotes: null,
+        quotedAt: "2026-08-05",
+      },
+      store,
+    );
+
+    if (!result.ok) throw new Error(result.reason);
+  }
+
+  const both = () => [owner.id, mate.id].sort();
+
+  it("puts everybody picked on all of them, and pressing twice changes nothing more", async () => {
+    const tenderId = await aTender({ items: list(3) });
+    const store = await signedInAs(owner.email);
+    const [first] = await itemIds(tenderId);
+
+    await addAssignee({ tenderItemId: first, userId: mate.id }, store);
+
+    for (let press = 0; press < 2; press += 1) {
+      expect(
+        await addAssigneesToUnpriced({ tenderId, userIds: [mate.id, owner.id, mate.id] }, store),
+      ).toEqual({
+        ok: true,
+        added: press === 0 ? { people: 2, items: 3 } : { people: 0, items: 0 },
+      });
+      expect(await finders(tenderId)).toEqual([both(), both(), both()]);
+    }
+  });
+
+  it("goes by what has a price when it saves, and takes nobody off", async () => {
+    const tenderId = await aTender({ items: list(4) });
+    const store = await signedInAs(owner.email);
+    const [priced, unfound, decided] = await itemIds(tenderId);
+
+    // All of it after a page was opened on four Items without a price.
+    await price(priced, store);
+    await addAssignee({ tenderItemId: unfound, userId: owner.id }, store);
+    expect(await recordNoSupplierFound({ tenderItemId: unfound, note: null }, store)).toEqual({
+      ok: true,
+    });
+    await setItemOutcome({ itemId: decided, outcome: "cancelled", decidedAt: runInstant }, store);
+    await addTenderItems({ tenderId, items: [{ ...list(1)[0], productName: "Added since" }] }, store);
+
+    expect(await addAssigneesToUnpriced({ tenderId, userIds: [mate.id] }, store)).toEqual({
+      ok: true,
+      added: { people: 1, items: 2 },
+    });
+    expect(await finders(tenderId)).toEqual([[owner.id], [owner.id], [], [mate.id], [mate.id]]);
+  });
+
+  it("saves nothing once every Item has a price, or the prices have gone out", async () => {
+    const tenderId = await aTender({ items: list(2) });
+    const store = await signedInAs(owner.email);
+    const [first, second] = await itemIds(tenderId);
+    const nothing = { ok: false, reason: "nothing_to_price" };
+
+    await recordSubmission({ tenderId, submittedAt: runInstant }, store);
+    expect(await addAssigneesToUnpriced({ tenderId, userIds: [mate.id] }, store)).toEqual(nothing);
+    await recordSubmission({ tenderId, submittedAt: null }, store);
+    await price(first, store);
+    await price(second, store);
+    expect(await addAssigneesToUnpriced({ tenderId, userIds: [mate.id] }, store)).toEqual(nothing);
+    expect(await finders(tenderId)).toEqual([[owner.id], [owner.id]]);
+  });
+
+  it("is refused to everybody but the Owner, for themselves too", async () => {
+    const tenderId = await aTender({ items: list(2) });
+
+    expect(
+      await addAssigneesToUnpriced(
+        { tenderId, userIds: [mate.id] },
+        await signedInAs(mate.email),
+      ),
+    ).toEqual({ ok: false, reason: "forbidden" });
+    expect(
+      await addAssigneesToUnpriced(
+        { tenderId, userIds: [outsider.id] },
+        await signedInAs(outsider.email),
+      ),
+    ).toEqual({ ok: false, reason: "not_found" });
+    expect(
+      await addAssigneesToUnpriced({ tenderId, userIds: [mate.id] }, memoryCookieStore()),
+    ).toEqual({ ok: false, reason: "forbidden" });
+    expect(await finders(tenderId)).toEqual([[], []]);
+  });
+
+  it("saves nobody where one of the people cannot be asked, or nobody was picked", async () => {
+    const tenderId = await aTender({ items: list(2) });
+    const store = await signedInAs(owner.email);
+    const ask = (...userIds: string[]) => addAssigneesToUnpriced({ tenderId, userIds }, store);
+    const refused = { ok: false, reason: "someone_unassignable" };
+    const setDisabled = (at: string | null) =>
+      service
+        .from("memberships")
+        .update({ disabled_at: at })
+        .eq("user_id", mate.id)
+        .eq("org_id", orgId);
+
+    expect(await ask()).toEqual({ ok: false, reason: "nobody_picked" });
+    expect(await ask(owner.id, outsider.id)).toEqual(refused);
+    expect(await ask(owner.id, "")).toEqual(refused);
+    expect(await ask(owner.id, "nobody")).toEqual(refused);
+    await setDisabled(disabledAt);
+    try {
+      expect(await ask(owner.id, mate.id)).toEqual(refused);
+    } finally {
+      await setDisabled(null);
+    }
+    expect(await finders(tenderId)).toEqual([[], []]);
+  });
+
+  it("says that it failed, and not that somebody has left, where the people could not be read", async () => {
+    const tenderId = await aTender({ items: list(2) });
+    const store = await signedInAs(owner.email);
+    // More than one batch of ids: only the second is not answered.
+    const many = [mate.id, ...Array.from({ length: 100 }, () => crypto.randomUUID()), owner.id];
+    const ask = (userIds: string[]) => addAssigneesToUnpriced({ tenderId, userIds }, store);
+    const real = globalThis.fetch;
+    let failed = 0;
+    const failing = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = decodeURIComponent(input instanceof Request ? input.url : String(input));
+
+      if (!/\/memberships\?.*user_id=in\./.test(url) || !url.includes(owner.id)) {
+        return real(input, init);
+      }
+      failed += 1;
+
+      return Response.json({ message: "made up", code: "XX000" }, { status: 500 });
+    });
+
+    try {
+      expect(await ask([owner.id, mate.id])).toEqual({ ok: false, reason: "failed" });
+      expect(await ask(many)).toEqual({ ok: false, reason: "failed" });
+      expect(failed).toBeGreaterThanOrEqual(2);
+    } finally {
+      failing.mockRestore();
+    }
+    expect(await ask(many)).toEqual({ ok: false, reason: "someone_unassignable" });
+    expect(await finders(tenderId)).toEqual([[], []]);
+    expect(await ask([owner.id, mate.id])).toEqual({ ok: true, added: { people: 2, items: 2 } });
+  });
+
+  it("does it for 600 Items, and counts more rows than one answer of a read holds", async () => {
+    const tenderId = await aTender({ items: list(500) });
+    const store = await signedInAs(owner.email);
+
+    expect((await addTenderItems({ tenderId, items: list(100) }, store)).ok).toBe(true);
+
+    expect(
+      await addAssigneesToUnpriced(
+        { tenderId, userIds: [owner.id, mate.id] },
+        store,
+      ),
+    ).toEqual({ ok: true, added: { people: 2, items: 600 } });
+    expect((await finders(tenderId)).every((ids) => ids.length === 2)).toBe(true);
+  }, 30_000);
 });
 
 /**

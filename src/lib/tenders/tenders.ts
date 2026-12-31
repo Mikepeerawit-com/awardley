@@ -15,7 +15,8 @@ import { orgSettingsOf } from "@/lib/org/org";
 import { shownElsewhere } from "@/lib/org/shown-org";
 import { rescheduleReminders, scheduleReminders } from "@/lib/reminders/reminders";
 import type { Deadlines } from "@/lib/reminders/schedule";
-import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
+import { countItemSourcing } from "@/lib/quotes/quotes";
+import { everyRow, everyRowAbout, inBatches } from "@/lib/supabase/in-batches";
 import { writeProblem } from "@/lib/supabase/plan-cap-refusal";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import {
@@ -24,6 +25,7 @@ import {
 } from "@/lib/supabase/session-client";
 import { capReached } from "@/lib/plan/plan";
 import { isItemOutcome, tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
+import { needsPrice } from "./next-step";
 import { announceOutcome, type OutboundBoundary } from "./outcome-news";
 import { itemAsSubmitted } from "./tender-form";
 import { ownsTender } from "./viewer";
@@ -75,6 +77,9 @@ export const tenderProblems = [
   "not_owner",
   "not_owner_outcome",
   "unassignable",
+  "nobody_picked",
+  "someone_unassignable",
+  "nothing_to_price",
   "incomplete",
   "invalid_date",
   "deadlines_out_of_order",
@@ -813,6 +818,89 @@ export async function addAssignee(
   return error === null ? { ok: true } : { ok: false, reason: "failed" };
 }
 
+/**
+ * The same people on every Item of a Tender that has no price yet, for its Owner. It only adds.
+ *
+ * Which Items those are is read here, at the moment of saving, and never taken from the page:
+ * one added since gets the people too, and one priced since does not. `added` is what was new:
+ * how many people, and on how many Items. One statement for all of it, so that either all of it is saved or nothing is.
+ */
+export async function addAssigneesToUnpriced(
+  { tenderId, userIds }: { tenderId: string; userIds: string[] },
+  store: SessionCookieStore,
+): Promise<TenderResult<{ added: { people: number; items: number } }>> {
+  const caller = await currentUser(store);
+
+  if (!caller) return { ok: false, reason: "forbidden" };
+
+  const supabase = createSessionClient(store);
+  const { data: tender, error: unread } = await supabase
+    .from("tenders")
+    .select("owner_user_id, submitted_at")
+    .match(inOrg(caller.orgId, tenderId))
+    .maybeSingle();
+
+  if (unread !== null) return { ok: false, reason: "failed" };
+  if (!tender) return { ok: false, reason: "not_found" };
+
+  if (!ownsTender({ ownerUserId: tender.owner_user_id, callerId: caller.id })) {
+    return { ok: false, reason: "forbidden" };
+  }
+
+  const people = [...new Set(userIds)];
+
+  if (people.length === 0) return { ok: false, reason: "nobody_picked" };
+
+  const problem = await assignableProblem(people, caller.orgId);
+
+  if (problem !== null) {
+    return { ok: false, reason: problem === "failed" ? "failed" : "someone_unassignable" };
+  }
+
+  const items = await everyRow<{ id: string; outcome: ItemOutcome | null }>((from, to) =>
+    supabase
+      .from("tender_items")
+      .select("id, outcome")
+      .eq("tender_id", tenderId)
+      .order("id")
+      .range(from, to),
+  );
+  const answers = await countItemSourcing(
+    items.map((item) => item.id),
+    store,
+  );
+  const unpriced = items.filter(({ id, outcome }) =>
+    needsPrice(tender.submitted_at, {
+      outcome,
+      priced: (answers.get(id)?.quoteCount ?? 0) > 0,
+      noSupplier: (answers.get(id)?.noSupplierFoundCount ?? 0) > 0,
+    }),
+  );
+
+  if (unpriced.length === 0) return { ok: false, reason: "nothing_to_price" };
+
+  // What comes back are the rows that were not there before.
+  const { data: rows, error } = await supabase
+    .from("tender_item_assignees")
+    .upsert(
+      unpriced.flatMap(({ id }) =>
+        people.map((userId) => ({ tender_item_id: id, user_id: userId, org_id: caller.orgId })),
+      ),
+      { onConflict: "tender_item_id,user_id", ignoreDuplicates: true },
+    )
+    .select("tender_item_id, user_id");
+
+  if (error !== null) return { ok: false, reason: "failed" };
+
+  return {
+    ok: true,
+    added: {
+      people: new Set(rows.map((row) => row.user_id)).size,
+      items: new Set(rows.map((row) => row.tender_item_id)).size,
+    },
+  };
+}
+
 export async function removeAssignee(
   { tenderItemId, userId }: { tenderItemId: string; userId: string },
   store: SessionCookieStore,
@@ -1117,7 +1205,7 @@ async function standingProblem(
 }
 
 /**
- * Can this person be given a Tender — as its Owner, or as an Assignee?
+ * Can this person be given a Tender — as its Owner, or as an Assignee? Of several, can each?
  *
  * Asked of `orgId`, which is the caller's own and the organisation the save writes to, so
  * "no such person" and "somebody else's colleague" are the same answer, which is the answer
@@ -1131,23 +1219,35 @@ async function standingProblem(
  *
  * The refusal is `unassignable`, never `not_found`: what is missing is the *person*, and
  * on /tenders/new there is no Tender to report as gone. The two share a shape and cannot
- * share a sentence.
+ * share a sentence. A read that failed says nothing about the person, and is `failed`.
  */
 async function assignableProblem(
-  userId: string,
+  people: string | string[],
   orgId: string,
 ): Promise<TenderProblem | null> {
-  if (!userId) return "incomplete";
+  const userIds = [people].flat();
 
-  const { data } = await createServiceClient()
-    .from("memberships")
-    .select("user_id")
-    .eq("user_id", userId)
-    .eq("org_id", orgId)
-    .is("disabled_at", null)
-    .maybeSingle();
+  if (userIds.some((userId) => !userId)) return "incomplete";
 
-  return data ? null : "unassignable";
+  const service = createServiceClient();
+  let isUnread = false;
+  const live = await inBatches(userIds, async (some) => {
+    const { data, error } = await service
+      .from("memberships")
+      .select("user_id")
+      .in("user_id", some)
+      .eq("org_id", orgId)
+      .is("disabled_at", null);
+
+    // An id that is no uuid is an answer too: there is no such person.
+    if (error !== null && error.code !== "22P02") isUnread = true;
+
+    return data ?? [];
+  });
+
+  if (isUnread) return "failed";
+
+  return live.length === userIds.length ? null : "unassignable";
 }
 
 /**

@@ -384,6 +384,18 @@ export function screens(m: Messages) {
       at: "requests",
       body: requestScreen(ownersView, { people: "item-gloves" }),
     },
+    "a tender, picking people for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(unaskedView, { people: "all" }),
+    },
+    "a tender, everybody picked for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(allAskedView, { people: "all" }),
+    },
     "a tender, a price's menu open": {
       measure: null,
       flush: true,
@@ -474,6 +486,18 @@ export function screens(m: Messages) {
       flush: true,
       at: "requests",
       body: requestScreen(unbrokenView, { people: "item-gloves" }),
+    },
+    "a tender, picking among fifteen people for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen({ ...unaskedView, members: fifteen }, { people: "all" }),
+    },
+    "a tender, picking people with unbroken names for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen({ ...unaskedView, members: unbrokenView.members }, { people: "all" }),
     },
     "a tender somebody else owns, in an unbroken unit": {
       measure: null,
@@ -2646,6 +2670,48 @@ const ownersView: Extract<RequestView, { screen: "comparison" }> = {
   sheet: { reportingCurrency: "THB", items: sheetItems, photos: quotePhotos },
   priceSheet,
 };
+
+/** The same Items before any price, with one colleague on the first of them alone. */
+const unaskedView = beforeAnyPrice((index) => (index === 0 ? members.slice(0, 2) : []));
+
+/** The reader and one other under the longest names, on the first Item alone and so on "1 of 4". */
+const fifteen: Member[] = [
+  { id: "user-somchai", name: unbrokenMembers[1].name },
+  { id: "user-nok", name: "ณัฐวุฒิพงศ์พิพัฒน์ศรีสุวรรณเกษตรสมบูรณ์รุ่งเรืองกิจ" },
+  ...Array.from({ length: 13 }, (_, index) => ({
+    id: `user-more-${index}`,
+    name: `Colleague number ${index + 1}`,
+  })),
+];
+
+/** And with everybody on all of them. */
+const allAskedView = beforeAnyPrice(() => members);
+
+function beforeAnyPrice(
+  assignees: (index: number) => typeof members,
+): Extract<RequestView, { screen: "comparison" }> {
+  return {
+    ...ownersView,
+    tender: {
+      ...tender,
+      items: tender.items.map((item, index) => ({
+        ...item,
+        outcome: null,
+        outcomeAt: null,
+        assignees: assignees(index),
+      })),
+    },
+    sheet: {
+      ...ownersView.sheet,
+      items: sheetItems.map((item) => ({
+        ...item,
+        quotes: [],
+        selectedQuoteId: null,
+        sourcing: { ...item.sourcing, quoteCount: 0, noSupplierFound: [] },
+      })),
+    },
+  };
+}
 
 /** The same Items, each with the Owner on it and no price of theirs. */
 const ownPricesOwedView: Extract<RequestView, { screen: "comparison" }> = {

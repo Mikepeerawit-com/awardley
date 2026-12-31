@@ -114,6 +114,11 @@ and not whose answer is missing.
 **Only somebody who is still in the company is waited for.** An Item whose finders have all left
 asks the Owner for somebody new, and the ones who left stay in its box of people to be taken off.
 
+**People are picked once for every Item with no price yet** (31 December 2026). "Ask colleagues"
+opens one box for all of them where there are two or more, and the page's "···" has it as long as
+there is one. It only adds people, and which Items it is for is read when it saves, by the next
+step's own rule: "No supplier found", an answered Item and a Tender that went out are not in it.
+
 **The Owner's count is everybody's work, and anybody else's is their own.** Somebody who is not
 the Owner reads how many of *their* Items have *their* price, and a Tender they have finished
 their part of says whose it is now. They cannot tell from the group, the ring, the count or the

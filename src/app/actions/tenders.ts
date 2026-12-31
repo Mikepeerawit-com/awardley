@@ -18,6 +18,7 @@ import {
 } from "@/lib/tenders/tender-form";
 import {
   addAssignee,
+  addAssigneesToUnpriced,
   addTenderItems,
   createTender,
   recordSubmission,
@@ -148,6 +149,21 @@ export async function addAssigneeAction(
   );
 
   return afterTenderWrite(result, text(formData, "tenderId"));
+}
+
+/** The people ticked, on every Item with no price yet. Which Items those are is not posted. */
+export async function addAssigneesToUnpricedAction(
+  _previous: { error?: TenderProblem },
+  formData: FormData,
+): Promise<{ error?: TenderProblem; added?: { people: number; items: number } }> {
+  const tenderId = text(formData, "tenderId");
+  const result = await addAssigneesToUnpriced(
+    { tenderId, userIds: formData.getAll("userId").map(String) },
+    await cookies(),
+  );
+  const { error } = afterTenderWrite(result, tenderId);
+
+  return result.ok ? { added: result.added } : { error };
 }
 
 export async function removeAssigneeAction(

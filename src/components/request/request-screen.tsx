@@ -13,6 +13,7 @@ import {
   requestItems,
   requestPageState,
   shownPriceSheet,
+  withoutPrice,
   type RequestView,
 } from "@/lib/tenders/request-items";
 
@@ -41,6 +42,7 @@ export function RequestScreen({
   const isOwner = view.screen === "comparison";
   const items = requestItems(view, readerId);
   const state = requestPageState(view, items, readerId, today);
+  const unpriced = isOwner ? withoutPrice(tender, items) : [];
   const names = shortNames(members);
   const read = isOwner && view.priceSheet !== "unknown" ? view.priceSheet : null;
   // By the figures drawn here and not by the other read's, so that the download is of these.
@@ -51,27 +53,37 @@ export function RequestScreen({
   }));
 
   return (
-    <Screen
-      flush
-      top={{
-        kind: "back",
-        href: "/tenders",
-        label: t("title"),
-        here: tender.reference,
-        tools: (
-          <RequestMenu
-            tenderId={tender.id}
-            owner={
-              isOwner ? { priceSheet, isSent: tender.submittedAt !== null } : null
-            }
-          />
-        ),
-      }}
+    <OpenedItems
+      key={`${asked.item}-${asked.people}`}
+      item={openedItem(items, asked.item)}
+      people={asked.people}
     >
-      <OpenedItems
-        key={`${asked.item}-${asked.people}`}
-        item={openedItem(items, asked.item)}
-        people={asked.people}
+      <Screen
+        flush
+        top={{
+          kind: "back",
+          href: "/tenders",
+          label: t("title"),
+          here: tender.reference,
+          tools: (
+            <RequestMenu
+              tenderId={tender.id}
+              owner={
+                isOwner
+                  ? {
+                      priceSheet,
+                      isSent: tender.submittedAt !== null,
+                      asking: {
+                        finders: unpriced.map((item) => item.assignees.map(({ id }) => id)),
+                        members,
+                        readerId,
+                      },
+                    }
+                  : null
+              }
+            />
+          ),
+        }}
       >
         <RequestHead
           tender={tender}
@@ -115,7 +127,7 @@ export function RequestScreen({
           today={today}
           timezone={timezone}
         />
-      </OpenedItems>
-    </Screen>
+      </Screen>
+    </OpenedItems>
   );
 }

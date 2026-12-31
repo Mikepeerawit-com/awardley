@@ -369,7 +369,7 @@ describe("listWorklist", () => {
     const [tenderItemId] = itemIds;
 
     await removeAssignee({ tenderItemId, userId: owner.id }, store);
-    expect(await step()).toEqual({ kind: "ask", items: itemIds });
+    expect(await step()).toEqual({ kind: "ask", items: itemIds, several: itemIds.length > 1 });
 
     await addAssignee({ tenderItemId, userId: colleague.id }, store);
     expect(await step()).toEqual({ kind: "wait", items: itemIds, people: [colleague.id] });

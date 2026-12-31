@@ -4,7 +4,6 @@ import { getTranslations } from "next-intl/server";
 
 import { PageOrg } from "@/components/frame/page-org";
 import { Screen } from "@/components/screen";
-import { Measure } from "@/components/ui/screen-body";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { currentUser } from "@/lib/auth/session";
 import { todayIn } from "@/lib/calendar-date";
@@ -42,15 +41,13 @@ export default async function NewTenderPage() {
         {/* The Owner defaults to whoever is recording it — they are the one who has the
             client's email open — and stays changeable in the same breath. */}
         {/* Nothing is owned yet, so there is no former Owner to keep. */}
-        <Measure>
-          <NewTenderForm
-            orgId={user.orgId}
-            company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}
-            members={ownerOptions(members, null)}
-            defaultOwnerId={user.id}
-            today={today}
-          />
-        </Measure>
+        <NewTenderForm
+          orgId={user.orgId}
+          company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}
+          members={ownerOptions(members, null)}
+          defaultOwnerId={user.id}
+          today={today}
+        />
       </Screen>
     </PageOrg>
   );

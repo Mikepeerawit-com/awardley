@@ -1,16 +1,25 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import {
   addTenderItemsAction,
   removeTenderItemAction,
   updateTenderItemAction,
-  type TenderFormState,
 } from "@/app/actions/tenders";
+import { announce } from "@/components/frame/announcer";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
-import { ItemListBox } from "@/components/tenders/item-list-box";
+import {
+  Panel,
+  PanelBody,
+  PanelFoot,
+  panelMain,
+  panelAside,
+  usePanelClose,
+} from "@/components/panel/panel";
+import { useEditSave } from "@/components/tenders/use-edit-save";
+import { ItemListBox, WaitingForLine } from "@/components/tenders/item-list-box";
 import { SaveLabel } from "@/components/tenders/save-label";
 import { TenderItemInputs } from "@/components/tenders/tender-item-fields";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
@@ -26,7 +35,7 @@ import { lossesMark } from "@/lib/tenders/losses";
 import { itemAsSubmitted } from "@/lib/tenders/tender-form";
 import type { TenderItem } from "@/lib/tenders/tenders";
 
-const initialState: TenderFormState = {};
+type RequestBrief = { reference: string; client: string; number: number };
 
 /**
  * Whether the last submit came back refused.
@@ -39,50 +48,9 @@ function wasRefused(state: { error?: unknown; submitted?: unknown }): boolean {
   return state.error !== undefined || state.submitted !== undefined;
 }
 
-/**
- * One existing Item, **behind a fold summarised by its product name**: open it, save its
- * edits, or take it off the Tender.
- *
- * **Why it folds at all** is ADR-0031: the act on this surface is correcting one thing
- * you already know is wrong, so three open forms put two forms nobody came for in front
- * of the one they did. The summary *adds* information rather than hiding it — three
- * identical unlabelled bordered boxes become three product names, which is how the
- * Reference Image gallery on this same screen already labels an Item.
- *
- * **The summary carries the product name and nothing else.** Not a completeness mark:
- * `updateTenderItem` gates this path as `addTenderItems` gates the other, so a saved Item
- * always has a name, a unit and a positive quantity and nothing half-finished can hide
- * behind a tidy bar. Not the quantity either — {@link Fold}'s count slot means *how many
- * things are in there*, and a quantity in it would read as the number of things behind
- * the fold.
- *
- * **Openness is derived on every render and never remembered**, the posture {@link Fold}
- * already takes. Two things derive it, and nothing else may: a submit
- * this Item's server refused, which brings it back open with what was typed still in it,
- * and `defaultOpen` for the case the page knows about and this component does not — a
- * Tender with one Item on it. A fold the reader opened by hand survives a save that
- * succeeds untouched, because React writes `open` only when its own value for it changes
- * and that value did not.
- *
- * **A refused *remove* opens it too**, which the save's refusal makes obvious only once
- * you notice the notice is inside the panel: the last Item on a Tender cannot go, and a
- * bar that stayed shut would swallow the sentence saying so.
- *
- * **Two forms, one row of buttons.** Saving an Item and removing it are separate server
- * actions and so are separate `<form>`s — a submit cannot post to two of them — but they
- * were also two stacked rows, 12px apart, with the destructive one directly under the
- * one pressed every time. They share a row now, Save at the leading edge and Remove at
- * the trailing one, which takes 56px off each Item card *and* puts the width of the card
- * between the two targets rather than a finger's width.
- *
- * `form={...}` is what makes that possible: a submit button may sit outside the form it
- * posts, addressed by id. The save's button lives below its form in a row of its own.
- * The ids are built from the Item's, because this screen draws one of these per Item.
- *
- * **Removing asks first** (ADR-0045), under that row and over the width of the card, and says
- * what goes with the Item. The form that removes it is the question's, and sends along what the
- * question said: where something else would go by now nothing is removed, and it is asked anew.
- */
+/** The same Item behind its name on the edit page and in a panel from the request.
+ * Removing it asks the same question in both places, with only the prices this reader
+ * may know about. The edit page also holds the Assignees, as before (ADR-0033). */
 export function EditTenderItemForm({
   tenderId,
   item,
@@ -92,6 +60,7 @@ export function EditTenderItemForm({
   prices = [],
   pictureCount = 0,
   removable,
+  panel,
   defaultOpen = false,
 }: {
   tenderId: string;
@@ -108,6 +77,7 @@ export function EditTenderItemForm({
   /** How many of the client's pictures are of it. They stay. */
   pictureCount?: number;
   removable: boolean;
+  panel?: RequestBrief;
   /**
    * **The one Item of a one-Item Tender**, which is the case the page can see and this
    * component cannot: a fold over a list of one is a bar with nothing to choose between,
@@ -122,12 +92,20 @@ export function EditTenderItemForm({
   defaultOpen?: boolean;
 }) {
   const t = useTranslations("tenders");
-  const [state, formAction, isPending] = useActionState(
-    updateTenderItemAction,
-    initialState,
-  );
+  const close = usePanelClose();
+  const {
+    state,
+    submit,
+    pending: isPending,
+    live,
+  } = useEditSave(updateTenderItemAction, panel ? close : undefined);
+  const remove = orNoAnswer(removeTenderItemAction);
   const [removeState, removeAction, isRemoving] = useActionState(
-    orNoAnswer(removeTenderItemAction),
+    async (previous: Awaited<ReturnType<typeof remove>>, data: FormData) => {
+      const answer = await remove(previous, data);
+      if (!answer.error && panel) close();
+      return answer;
+    },
     {},
   );
   const words = useTranslations("ask");
@@ -144,85 +122,113 @@ export function EditTenderItemForm({
 
   const saveId = `save-item-${item.id}`;
 
-  // Either action having been refused. Both say so inside the panel, so both have to
-  // open it — the sentence explaining that the last Item on a Tender cannot go is no use
-  // behind a shut bar.
-  const refused = wasRefused(state) || wasRefused(removeState);
+  const fields = (
+    <form
+      id={saveId}
+      onSubmit={isRemoving || (panel && isAsking) ? (event) => event.preventDefault() : submit}
+      className="flex min-w-0 flex-col gap-field"
+    >
+      <input type="hidden" name="tenderId" value={tenderId} />
+      <input type="hidden" name="itemId" value={item.id} />
+      <TenderItemInputs
+        domId={`item-${item.id}`}
+        defaults={itemAsSubmitted(item)}
+        state={state}
+        pending={isPending || isRemoving}
+      />
+    </form>
+  );
+
+  const save = (
+    <Button
+      type="submit"
+      form={saveId}
+      variant={panel ? "default" : "outline"}
+      className={panel ? panelMain : undefined}
+      focusableWhenDisabled={live}
+      disabled={!live || isPending || isRemoving}
+    >
+      <SaveLabel idle={t("form.save")} isPending={isPending} />
+    </Button>
+  );
+  const askToRemove =
+    removable && !isAsking ? (
+      <Button
+        ref={opener}
+        data-remove
+        type="button"
+        variant={panel ? "ghost" : "destructive"}
+        className={panel ? panelAside : undefined}
+        focusableWhenDisabled
+        disabled={isRemoving || isPending}
+        onClick={ask}
+      >
+        {isRemoving ? t("item.removing") : t("item.remove")}
+      </Button>
+    ) : null;
+  const question = !removable ? null : isAsking ? (
+    <form action={removeAction}>
+      <input type="hidden" name="tenderId" value={tenderId} />
+      <input type="hidden" name="itemId" value={item.id} />
+      <input
+        type="hidden"
+        name="named"
+        value={lossesMark(item.productName, prices, pictureCount)}
+      />
+      <Question
+        ask={t("item.removePrompt", { item: item.productName })}
+        says={losses}
+        confirm={words("remove")}
+        pending={t("item.removing")}
+        isPending={isRemoving}
+        keep={words("keep")}
+        onKeep={keep}
+        back={back}
+        isLate={isLate}
+        problem={<TenderProblemNotice error={removeState.error} />}
+      />
+    </form>
+  ) : (
+    <TenderProblemNotice error={removeState.error} />
+  );
+
+  if (panel) {
+    return (
+      <Panel title={t("request.editItem")} row={`item-${item.id}`}>
+        <PanelBody>
+          <div className="type-quiet mb-4 flex min-w-0 justify-between gap-3">
+            <span className="shrink-0">{t("request.itemNumber", { number: panel.number })}</span>
+            <span className="min-w-0 text-right break-words">
+              {panel.reference} · {panel.client}
+            </span>
+          </div>
+          {fields}
+          {question}
+        </PanelBody>
+        {!isAsking && (
+          <PanelFoot>
+            {askToRemove}
+            {save}
+          </PanelFoot>
+        )}
+      </Panel>
+    );
+  }
 
   return (
-    // No surface of its own: `Fold` already draws the card this form used to draw for
-    // itself, and its panel already spends the padding.
     <Fold
-      // What "Edit item" on the client request's page leads to.
       id={`edit-item-${item.id}`}
       level={3}
       title={item.productName}
-      defaultOpen={defaultOpen || refused}
+      defaultOpen={defaultOpen || wasRefused(state) || wasRefused(removeState)}
     >
       <div className="flex flex-col gap-field">
-        <form id={saveId} action={formAction} className="flex flex-col gap-field">
-          <input type="hidden" name="tenderId" value={tenderId} />
-          <input type="hidden" name="itemId" value={item.id} />
-
-          <TenderProblemNotice error={state.error} />
-          {/* What the last submit was refused for, if it was — otherwise the Item as it
-              is saved. React restores the inputs from these on every submit. */}
-          <TenderItemInputs
-            domId={`item-${item.id}`}
-            defaults={state.submitted?.items?.[0] ?? itemAsSubmitted(item)}
-          />
-        </form>
-
+        {fields}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button
-            type="submit"
-            form={saveId}
-            variant="outline"
-            disabled={isPending}
-          >
-            {isPending ? t("form.saving") : t("form.save")}
-          </Button>
-
-          {removable && !isAsking ? (
-            <Button
-              ref={opener}
-              data-remove
-              type="button"
-              variant="destructive"
-              focusableWhenDisabled
-              disabled={isRemoving}
-              onClick={ask}
-            >
-              {isRemoving ? t("item.removing") : t("item.remove")}
-            </Button>
-          ) : null}
+          {save}
+          {askToRemove}
         </div>
-
-        {!removable ? null : isAsking ? (
-          <form action={removeAction}>
-            <input type="hidden" name="tenderId" value={tenderId} />
-            <input type="hidden" name="itemId" value={item.id} />
-            <input
-              type="hidden"
-              name="named"
-              value={lossesMark(item.productName, prices, pictureCount)}
-            />
-            <Question
-              ask={t("item.removePrompt", { item: item.productName })}
-              says={losses}
-              confirm={words("remove")}
-              pending={t("item.removing")}
-              isPending={isRemoving}
-              keep={words("keep")}
-              onKeep={keep}
-              back={back}
-              isLate={isLate}
-              problem={<TenderProblemNotice error={removeState.error} />}
-            />
-          </form>
-        ) : (
-          <TenderProblemNotice error={removeState.error} />
-        )}
+        {question}
 
         {/* This Item's Assignees, inside its own panel (ADR-0033, ADR-0031): the
             per-Item control lands where the reader already is when editing the Item.
@@ -286,12 +292,16 @@ function usePricesGoing(
 export function AddTenderItemsForm({
   tenderId,
   takenCodes,
+  panel,
+  offset = panel?.number ?? 0,
   defaultOpen = false,
   initialText,
 }: {
   tenderId: string;
   /** The Tender's Material Codes, so that a line repeating one is marked before saving. */
   takenCodes: string[];
+  offset?: number;
+  panel?: RequestBrief;
   /** For the shared screen record: the `layout` guards cannot see into a shut fold. */
   defaultOpen?: boolean;
   /** Likewise, a list already read. */
@@ -316,44 +326,99 @@ export function AddTenderItemsForm({
   const addLabel =
     list.lines.length === 0 ? t("item.add") : t("list.add", { count: list.lines.length });
 
+  const close = usePanelClose();
+  useEffect(() => {
+    if (panel && state.added !== undefined) {
+      announce(t("list.added", { count: state.added }));
+      close();
+    }
+  }, [panel, state, close, t]);
+
+  const domId = `add-items-${tenderId}`;
+  useEffect(() => {
+    if (state.error && !state.takenCodes?.length)
+      document.getElementById(`${domId}-error`)?.focus();
+  }, [domId, state]);
+  const fields = (
+    <form
+      id={domId}
+      className="flex min-w-0 flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!list.showBox && waiting === null && !isPending) save({ tenderId });
+      }}
+    >
+      <ItemListBox
+        list={list}
+        domId={domId}
+        offset={offset}
+        inPanel={!!panel}
+        saving={isPending}
+        focusedAtSave={focusedAtSave}
+      />
+      <TenderProblemNotice id={`${domId}-error`} error={state.error} />
+      {!list.showBox && waiting !== null && (
+        <div id={waitingId} className="type-quiet">
+          {waiting === "lines" ? (
+            <WaitingForLine list={list} domId={domId} offset={offset} />
+          ) : waiting === "too_long" ? (
+            t("list.unread.list_too_long")
+          ) : (
+            t("list.waiting.empty")
+          )}
+        </div>
+      )}
+    </form>
+  );
+  const add = !list.showBox && (
+    <Button
+      type="submit"
+      form={domId}
+      variant={panel ? "default" : "outline"}
+      className={panel ? panelMain : undefined}
+      focusableWhenDisabled={!!panel && isPending}
+      disabled={isPending || waiting !== null}
+      aria-describedby={waiting === null ? undefined : waitingId}
+    >
+      <SaveLabel idle={addLabel} isPending={isPending} />
+    </Button>
+  );
+
+  if (panel) {
+    return (
+      <Panel title={t("item.add")}>
+        <PanelBody>
+          <div className="type-quiet mb-4 flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span>{panel.reference}</span>
+            <strong className="text-foreground min-w-0 break-words">{panel.client}</strong>
+            <span className="ml-auto">{t("list.soFar", { count: panel.number })}</span>
+          </div>
+          {fields}
+        </PanelBody>
+        {!list.showBox && (
+          <PanelFoot>
+            <button
+              className={panelAside}
+              type="button"
+              disabled={isPending}
+              onClick={list.openBox}
+            >
+              {t("list.change")}
+            </button>
+            {add}
+          </PanelFoot>
+        )}
+      </Panel>
+    );
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-label">
       <Fold level={3} title={t("item.add")} defaultOpen={defaultOpen || wasRefused(state)}>
-        <form
-          className="flex min-w-0 flex-col gap-field"
-          onSubmit={(event) => {
-            event.preventDefault();
-
-            if (waiting === null && !isPending) save({ tenderId });
-          }}
-        >
-          <ItemListBox
-            list={list}
-            domId={`add-items-${tenderId}`}
-            saving={isPending}
-            focusedAtSave={focusedAtSave}
-          />
-          <TenderProblemNotice error={state.error} />
-
-          {list.showBox ? null : (
-            <div className="flex min-w-0 flex-col items-start gap-label">
-              {waiting !== null ? (
-                <p id={waitingId} className="type-quiet">
-                  {waiting === "too_long"
-                    ? t("list.unread.list_too_long")
-                    : t(`list.waiting.${waiting}`)}
-                </p>
-              ) : null}
-              <Button
-                type="submit"
-                disabled={isPending || waiting !== null}
-                aria-describedby={waiting === null ? undefined : waitingId}
-              >
-                <SaveLabel idle={addLabel} isPending={isPending} />
-              </Button>
-            </div>
-          )}
-        </form>
+        <div className="flex min-w-0 flex-col items-start gap-field">
+          <div className="w-full">{fields}</div>
+          {add}
+        </div>
       </Fold>
       <p role="status" className="type-quiet empty:hidden">
         {state.added !== undefined && !list.hasList

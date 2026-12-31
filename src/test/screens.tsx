@@ -155,16 +155,14 @@ export function screens(m: Messages) {
         heading: true,
       }}
     >
-      <Measure>
-        <NewTenderForm
-          orgId="org-example"
-          company="Example Trading"
-          members={ownerChoices}
-          defaultOwnerId="user-somchai"
-          today="2026-08-12"
-          {...list}
-        />
-      </Measure>
+      <NewTenderForm
+        orgId="org-example"
+        company="Example Trading"
+        members={ownerChoices}
+        defaultOwnerId="user-somchai"
+        today="2026-08-12"
+        {...list}
+      />
     </Body>
   );
 
@@ -231,6 +229,7 @@ export function screens(m: Messages) {
 
           <AddTenderItemsForm
             tenderId={tender.id}
+            offset={tender.items.length}
             takenCodes={tender.items.flatMap((item) => item.materialCode ?? [])}
             defaultOpen={addingItem}
             initialText={addingList}
@@ -341,19 +340,36 @@ export function screens(m: Messages) {
     // lesson: a contrast claim, a focus ring, a tap floor and a region width are each a
     // claim about a *list of surfaces*, and the list is only as long as the screens
     // somebody measured.
-    "recording a tender": { measure: 768, at: "new", body: recordingATender() },
+    "recording a tender": { measure: null, at: "new", body: recordingATender() },
     // One paste away, and most of the screen: what was understood, the client, the date
     // and the button.
     "recording a tender, with a list read": {
-      measure: 768,
+      measure: null,
       at: "new",
       body: recordingATender({ initialText: cleanList, moreOpen: true }),
     },
     // Lines that need somebody, open on their inputs, and the button waiting for them.
     "recording a tender, with lines to fix": {
-      measure: 768,
+      measure: null,
       at: "new",
       body: recordingATender({ initialText: markedList }),
+    },
+    "recording a tender, list not read": {
+      measure: null,
+      at: "new",
+      body: recordingATender({ initialText: "Product\tQty\tUnit" }),
+    },
+    "recording a tender, with rows and columns left out": {
+      measure: null,
+      at: "new",
+      body: recordingATender({
+        initialText: "No.\tItem\tQty\tUnit\tTarget price\n1\tApron\t99999999999.999\tbox\t12\nAlso 20 boxes of wipes\nTotal\t\t50",
+      }),
+    },
+    "recording a tender, correcting one item": {
+      measure: null,
+      at: "new",
+      body: <Pressed first="[data-line-toggle]">{recordingATender({ initialText: cleanList })}</Pressed>,
     },
     // ── One client request, as `RequestScreen` draws it for whoever reads it ──────────
     //
@@ -625,6 +641,39 @@ export function screens(m: Messages) {
       measure: 768,
       at: "requests",
       body: editingATender({ openingItems: true }),
+    },
+    "adding items from the request": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(ownersView)}>
+          <AddTenderItemsForm
+            tenderId={tender.id}
+            takenCodes={[]}
+            panel={{ reference: tender.reference, client: tender.clientName, number: tender.items.length }}
+            initialText={markedList}
+          />
+        </Over>
+      ),
+    },
+    "editing one item from the request": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(ownersView)}>
+          <EditTenderItemForm
+            tenderId={tender.id}
+            item={tender.items[0]}
+            members={[]}
+            callerId={tender.ownerUserId}
+            isOwner
+            removable
+            panel={{ reference: tender.reference, client: tender.clientName, number: 1 }}
+          />
+        </Over>
+      ),
     },
     // ── Adding and correcting a price: a panel over the page it was opened from ──────
     //

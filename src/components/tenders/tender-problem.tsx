@@ -12,7 +12,13 @@ import type { TenderProblem } from "@/lib/tenders/tenders";
  * `TenderProblem` shows up as a missing key in both message files rather than as an
  * unexplained failed save.
  */
-export function TenderProblemNotice({ error }: { error?: TenderProblem | NoAnswer }) {
+export function TenderProblemNotice({
+  error,
+  id,
+}: {
+  id?: string;
+  error?: TenderProblem | NoAnswer;
+}) {
   const t = useTranslations("tenders.error");
   const page = useTranslations("tenders.request.notSaved");
 
@@ -20,8 +26,14 @@ export function TenderProblemNotice({ error }: { error?: TenderProblem | NoAnswe
 
   return (
     <p
+      id={id}
+      tabIndex={-1}
       role="alert"
-      className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
+      className={
+        id
+          ? "text-destructive text-sm"
+          : "border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
+      }
     >
       {error === "offline" || error === "unanswered" ? page(error) : t(error)}
     </p>

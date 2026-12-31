@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PanelClose } from "@/components/panel/panel";
 import messages from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
 import { refused, submittedItems } from "@/lib/tenders/tender-form";
@@ -180,6 +181,49 @@ describe("an existing Item's form", () => {
 
     // And nothing else opened: the refusal is about one Item.
     expect(foldFor(gloves).open).toBe(false);
+  });
+
+  it("keeps the panel and its draft until a correction is answered with success", async () => {
+    const close = vi.fn();
+    const user = userEvent.setup();
+    posted.update.mockImplementationOnce(async (_, data) =>
+      refused("invalid_quantity", { items: submittedItems(data) }),
+    ).mockRejectedValueOnce(new TypeError("No reply"));
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <PanelClose value={close}>
+          <EditTenderItemForm
+            tenderId="request"
+            item={masks}
+            members={[]}
+            callerId={somchai.id}
+            isOwner
+            removable={false}
+            panel={{ reference: "T-20", client: "Greenfield", number: 1 }}
+          />
+        </PanelClose>
+      </NextIntlClientProvider>,
+    );
+    const panel = within(screen.getByRole("dialog", { name: "Edit item" }));
+    expect(panel.queryByRole("button", { name: "Remove item" })).toBeNull();
+    const details = panel.getByLabelText("Details");
+    const quantity = panel.getByLabelText("Quantity");
+    const save = panel.getByRole("button", { name: "Save" });
+    await user.type(details, "Four layers");
+    await user.clear(quantity);
+    await user.click(save);
+    await waitFor(() => expect(document.activeElement).toBe(quantity));
+    await user.type(quantity, "14");
+    await user.click(save);
+    await panel.findByText(messages.tenders.request.notSaved.unanswered);
+    expect(close).not.toHaveBeenCalled();
+    expect(details).toHaveProperty("value", "Four layers");
+    expect(quantity).toHaveProperty("value", "14");
+    await user.click(save);
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(submittedItems(posted.update.mock.calls[2][1])[0]).toMatchObject({
+      quantity: "14", description: "Four layers",
+    });
   });
 
   it("leaves a fold the reader opened by hand open across a save that succeeds", async () => {

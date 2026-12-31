@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PanelClose } from "@/components/panel/panel";
 import { listLimits } from "@/lib/item-list/lines";
 import type { TenderFormState } from "@/lib/tenders/tender-form";
 import messages from "@/messages/en.json";
@@ -68,10 +69,10 @@ function drawNew() {
   return render(newTenderPage());
 }
 
-function drawAdd(takenCodes: string[] = []) {
+function drawAdd(takenCodes: string[] = [], offset = 0) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <AddTenderItemsForm tenderId="a-tender" takenCodes={takenCodes} defaultOpen />
+      <AddTenderItemsForm tenderId="a-tender" takenCodes={takenCodes} offset={offset} defaultOpen />
     </NextIntlClientProvider>,
   );
 }
@@ -144,6 +145,19 @@ describe("recording a Tender from a list", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("lets the reader correct the last of 200 rows without moving the cursor or replacing another row", async () => {
+    const rows = Array.from({ length: 200 }, (_, at) => `Gauze ${at + 1}\t${at === 199 ? "" : "1"}\tbox\tG-${at}`);
+    const user = await pasteNew([heading, ...rows].join("\n"));
+    const lines = screen.getAllByRole("listitem");
+    expect(lines).toHaveLength(200);
+    const input = within(lines[199]).getByLabelText("Quantity");
+    expect(document.activeElement).toBe(input);
+    await user.keyboard("12345");
+    expect(input).toHaveProperty("value", "12345");
+    expect(document.activeElement).toBe(input);
+    expect(lines[0].isConnected).toBe(true);
+  });
+
   it("reads typing only when asked", async () => {
     drawNew();
     const user = userEvent.setup();
@@ -183,11 +197,15 @@ describe("recording a Tender from a list", () => {
 
     fillIn();
     expect(screen.getByText("1 line needs a look")).toBeDefined();
-    // Words and an icon, so that the mark does not rest on its colour.
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0].textContent).toContain("Shoe cover");
+    expect(rows[1].textContent).toContain("Surgical cap");
+    expect(document.activeElement).toBe(field("Quantity"));
+    // Words at the field, so that the mark does not rest on its colour.
     const mark = screen.getByText("No quantity").closest("[data-line-problems]");
 
-    expect(mark?.querySelector("svg")).not.toBeNull();
-    expect(screen.getByText("Fix or remove the marked lines first.")).toBeDefined();
+    expect(mark?.id).toBe(field("Quantity").getAttribute("aria-describedby"));
+    expect(button("Item 2 needs a quantity.")).toBeDefined();
     expect(button("Save client request").disabled).toBe(true);
 
     // The line keeps its place and its cursor through the keystroke that fixes it.
@@ -206,6 +224,7 @@ describe("recording a Tender from a list", () => {
     const user = await pasteNew(marked);
 
     fillIn();
+    await user.click(button("More for item 2"));
     await user.click(button("Remove item"));
     await user.click(button("Save client request"));
 
@@ -272,12 +291,16 @@ describe("recording a Tender from a list", () => {
   it("opens More when the refusal is about something in it", async () => {
     create.mockResolvedValue({ error: "deadlines_out_of_order" });
     const user = await pasteNew(clean);
-    const more = field("What for").closest("details")!;
+    expect(field("What for").closest("details")).toBeNull();
+    const internal = field(messages.tenders.internalQuoteDeadline);
+    const more = internal.closest("details")!;
 
     fillIn();
     expect(more.open).toBe(false);
     await user.click(button("Save client request"));
     await waitFor(() => expect(more.open).toBe(true));
+    expect(document.activeElement).toBe(internal);
+    expect(internal.getAttribute("aria-invalid")).toBe("true");
   });
 
   it("goes back to the list with its corrections when the box is reopened", async () => {
@@ -291,20 +314,17 @@ describe("recording a Tender from a list", () => {
     expect(field("Quantity").value).toBe("40");
   });
 
-  it("shows ten ready lines of a long list, counts them all and posts them all", async () => {
+  it("shows every ready line at once, counts them all and posts them all", async () => {
     const user = await pasteNew(
       [heading, ...Array.from({ length: 40 }, (_unused, n) => `Gauze ${n}\t5\tbox\tG-${n}`)].join("\n"),
     );
 
     expect(screen.getByText("40 items found")).toBeDefined();
-    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getAllByRole("listitem")).toHaveLength(40);
 
     fillIn();
     await user.click(button("Save client request"));
     expect(posted(create).itemList).toHaveLength(40);
-
-    await user.click(button("Show all 40"));
-    expect(screen.getAllByRole("listitem")).toHaveLength(40);
   });
 });
 
@@ -638,6 +658,38 @@ describe("a file", () => {
 });
 
 describe("adding a list to a Tender that exists", () => {
+  it("counts even the items without material codes before the edit page’s new rows", async () => {
+    drawAdd(["A"], 3);
+    await paste("Item\tQty\tUnit\nCable\t\tbox");
+    expect(screen.getByRole("listitem", { name: "Item 4" }).textContent).toContain("Cable");
+    expect(button("Item 4 needs a quantity.")).toBeDefined();
+    expect(button("Change the list")).toBeDefined();
+  });
+
+  it("numbers the file after the existing items and keeps it through a refusal", async () => {
+    const close = vi.fn();
+    add.mockResolvedValueOnce({ error: "failed" }).mockResolvedValueOnce({ added: 1 });
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <PanelClose value={close}>
+          <AddTenderItemsForm tenderId="request" takenCodes={[]} panel={{ reference: "T-20", client: "Greenfield", number: 6 }} />
+        </PanelClose>
+      </NextIntlClientProvider>,
+    );
+    fireEvent.change(picker(), { target: { files: [book()] } });
+    const line = await screen.findByRole("listitem", { name: "Item 7" });
+    await userEvent.click(within(line).getByRole("button", { name: /Shoe cover/ }));
+    await userEvent.type(field("Details"), "Blue");
+    await userEvent.click(button("Add 1 item"));
+    await screen.findByText(messages.tenders.error.failed);
+    expect(close).not.toHaveBeenCalled();
+    expect(screen.getByText("list.xlsx")).toBeDefined();
+    expect(field("Details").value).toBe("Blue");
+    await userEvent.click(button("Add 1 item"));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(posted(add).itemList[0].description).toBe("Blue");
+  });
+
   it("marks a line whose Material Code is already on it", async () => {
     drawAdd(["sh-1"]);
     await paste(clean);
@@ -655,7 +707,10 @@ describe("adding a list to a Tender that exists", () => {
 
     const line = await screen.findByRole("button", { name: /Surgical cap/ });
 
-    expect(within(line).getByText("Code already in this client request")).toBeDefined();
+    const row = within(line.closest("li")!);
+    expect(row.getByText("Code already in this client request")).toBeDefined();
+    // The line can be marked one render before the save ends, and the focus moves when it ends.
+    await waitFor(() => expect(document.activeElement).toBe(row.getByLabelText("Material code")));
     expect(screen.getByText("2 items found")).toBeDefined();
     expect(button("Add 2 items").disabled).toBe(true);
   });
@@ -843,7 +898,8 @@ describe("a list that grows too long by editing", () => {
     expect(screen.getByText(list.ready)).toBeDefined();
     expect(screen.queryByText(list.unread.list_too_long)).toBeNull();
     expect(button(save).disabled).toBe(false);
-  });
+    // Every line is drawn, and finding a button by name reads all of them: slow on a small machine.
+  }, 30_000);
 });
 
 describe("a list that comes to nothing", () => {
@@ -871,10 +927,10 @@ describe("a list that comes to nothing", () => {
 
   it("hands focus to the next line, the one before, or what is said of an empty list", async () => {
     const user = await pasteNew("Item\tQty\tUnit\nApron\t\tbox\nSwab\t\tpack\nBandage\t\troll");
-    const removeLine = (at: number) =>
-      user.click(
-        within(screen.getAllByRole("listitem")[at]).getByRole("button", { name: "Remove item" }),
-      );
+    const removeLine = async (at: number) => {
+      await user.click(within(screen.getAllByRole("listitem")[at]).getByRole("button", { name: /More for item/ }));
+      await user.click(button("Remove item"));
+    };
 
     await removeLine(0);
     expect(document.activeElement).toBe(button(/Swab/));

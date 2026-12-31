@@ -94,6 +94,22 @@ describe("the Owner on the edit form", () => {
     expect(postedOwner(action.mock.calls[1][1])).toBe(nok.id);
   });
 
+  it("leaves the selected Owner and notes in place when no reply arrives", async () => {
+    action.mockRejectedValueOnce(new TypeError("No reply"));
+    drawn(true);
+    const owner = screen.getByRole("combobox");
+    const notes = screen.getByLabelText(en.tenders.notes);
+    await userEvent.selectOptions(owner, nok.id);
+    await userEvent.type(notes, "Call on Monday");
+    await save();
+    await screen.findByText(en.tenders.request.notSaved.unanswered);
+    expect(owner).toHaveProperty("value", nok.id);
+    expect(notes).toHaveProperty("value", "Call on Monday");
+    await save();
+    expect(submittedTender(action.mock.calls[1][1]).notes).toBe("Call on Monday");
+    expect(postedOwner(action.mock.calls[1][1])).toBe(nok.id);
+  });
+
   it("is a name for everybody else, and stays one after a refusal", async () => {
     action.mockImplementation(async (_previous, formData) =>
       refused("not_owner", { tender: submittedTender(formData) }),

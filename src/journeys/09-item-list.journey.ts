@@ -6,11 +6,13 @@ import { row, workbook } from "@/test/workbook";
 
 import {
   goBack,
+  itemRow,
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
   openRequestMenu,
   signInInBrowser,
+  waitHidden,
   waitVisible,
   withPhoneSession,
 } from "./browser";
@@ -44,8 +46,6 @@ type ListFixture = {
   /** Rows as Excel puts them on the clipboard. The third Item's quantity is two numbers. */
   pasted: string[][];
   pastedSays: { found: string; needLook: string; leftOut: string; unused: string };
-  /** How the ready lines are drawn, codes and all. */
-  pastedReady: string[];
   /** The third Item's quantity once the client has been asked. */
   correctedQuantity: string;
   pastedItems: SavedItem[];
@@ -79,11 +79,6 @@ const fixturesByLocale: Record<Locale, ListFixture> = {
       leftOut: "1 row left out: hidden, totals or repeated headings.",
       unused: "Columns not used: No. · Remarks",
     },
-    pastedReady: [
-      "1,200 × box · MC-40017 · PR-2201",
-      "5,000 × piece · MC-40022 · PR-2201",
-      "300.5 × box · MC-40017 · PR-2207",
-    ],
     correctedQuantity: "15",
     pastedItems: [
       { productName: "Nitrile examination gloves", description: "Size M, powder-free", quantity: 1200, unit: "box", materialCode: "MC-40017", clientRequestNumber: "PR-2201" },
@@ -137,11 +132,6 @@ const fixturesByLocale: Record<Locale, ListFixture> = {
       leftOut: "未读取 1 行：隐藏行、合计或重复的表头。",
       unused: "未使用的列：序号 · 备注",
     },
-    pastedReady: [
-      "1,200 × 盒 · MC-40017 · PR-2201",
-      "5,000 × 个 · MC-40022 · PR-2201",
-      "300.5 × 盒 · MC-40017 · PR-2207",
-    ],
     correctedQuantity: "15",
     pastedItems: [
       { productName: "丁腈检查手套", description: "M 码，无粉", quantity: 1200, unit: "盒", materialCode: "MC-40017", clientRequestNumber: "PR-2201" },
@@ -290,8 +280,16 @@ describe.each<Locale>(["en", "zh-Hans"])(
           await waitVisible(page.getByText(sentence, { exact: true }));
         }
 
-        for (const line of data.pastedReady) {
-          await waitVisible(page.getByText(line, { exact: true }));
+        // Each field has its own column now. Check the order against the client's list.
+        for (const [index, item] of data.pastedItems.entries()) {
+          const line = page.getByRole("listitem", {
+            name: t.tenders.request.itemNumber.replace("{number}", String(index + 1)),
+            exact: true,
+          });
+          for (const value of [item.productName, item.description, item.unit, item.materialCode, item.clientRequestNumber]) {
+            if (value) await waitVisible(line.getByText(value, { exact: true }));
+          }
+          if (index !== 2) await waitVisible(line.getByText(item.quantity.toLocaleString("en-US"), { exact: true }));
         }
 
         // The line it could not read is there, open, with the figure as the client wrote it.
@@ -314,7 +312,7 @@ describe.each<Locale>(["en", "zh-Hans"])(
         // Everything else is filled in, so it is that line alone that holds the button.
         const create = page.getByRole("button", { name: t.tenders.form.create });
 
-        await waitVisible(page.getByText(t.tenders.list.waiting.lines, { exact: true }));
+        await waitVisible(page.getByRole("button", { name: t.tenders.list.problem.unreadable_quantity }));
         expect(await create.isDisabled()).toBe(true);
 
         await quantity.fill(data.correctedQuantity);
@@ -374,9 +372,10 @@ describe.each<Locale>(["en", "zh-Hans"])(
           await unclear.getByLabel(t.tenders.item.quantity, { exact: true }).inputValue(),
         ).toBe(data.unclearQuantity);
         await waitVisible(repeated.getByText(t.tenders.list.problem.code_on_tender));
-        await waitVisible(page.getByText(t.tenders.list.waiting.lines, { exact: true }));
+        await waitVisible(page.getByRole("button", { name: t.tenders.list.problem.unreadable_quantity }));
 
-        await repeated.getByRole("button", { name: t.tenders.item.remove }).click();
+        await repeated.getByRole("button", { name: t.tenders.request.moreItem.replace("{number}", String(data.pastedItems.length + 3)) }).click();
+        await page.getByRole("dialog").getByRole("button", { name: t.tenders.item.remove }).click();
         await waitVisible(page.getByText(data.fileSays.oneLeft, { exact: true }));
 
         const add = page.getByRole("button", { name: data.fileSays.add, exact: true });
@@ -409,6 +408,36 @@ describe.each<Locale>(["en", "zh-Hans"])(
         expect(await quantities.allInnerTexts()).toEqual(
           everything.map(({ quantity: count, unit }) => `${count.toLocaleString("en-US")} ${unit}`),
         );
+
+        // The request itself opens the two panels. A saved addition appears in its own
+        // row, and a correction changes just that row, in the same place.
+        await page.getByRole("link", { name: t.tenders.item.add }).click();
+        const adding = page.getByRole("dialog", { name: t.tenders.item.add });
+        await adding.getByLabel(t.tenders.list.label).fill("Item\tQty\tUnit\nCable\t3\tbox");
+        await adding.getByRole("button", { name: t.tenders.list.read }).click();
+        await waitVisible(adding.getByRole("listitem", {
+          name: t.tenders.request.itemNumber.replace("{number}", "8"),
+        }));
+        await adding.getByRole("button", { name: locale === "en" ? "Add 1 item" : "添加 1 个产品项" }).click();
+        await waitHidden(adding);
+
+        // On a phone the menu is on the open row.
+        const cable = itemRow(page, "Cable");
+        await cable.getByRole("button", { name: "Cable", exact: true }).click();
+        await cable.getByRole("button", {
+          name: t.tenders.request.moreItem.replace("{number}", "8"), exact: true,
+        }).click();
+        await page.getByRole("link", { name: t.tenders.request.editItem }).click();
+        const editing = page.getByRole("dialog", { name: t.tenders.request.editItem });
+        const amount = editing.getByLabel(t.tenders.item.quantity, { exact: true });
+        expect(await amount.inputValue()).toBe("3");
+        await amount.fill("4");
+        await editing.getByRole("button", { name: t.tenders.form.save, exact: true }).click();
+        await waitHidden(editing);
+        expect(await world.savedItems(tenderIds[0])).toEqual([
+          ...everything,
+          { productName: "Cable", description: null, quantity: 4, unit: "box", materialCode: null, clientRequestNumber: null },
+        ]);
       });
     });
 
@@ -434,7 +463,10 @@ describe.each<Locale>(["en", "zh-Hans"])(
           locale,
           asCopied([...data.pasted.slice(0, 3), [data.strayOrder]]),
         );
-        await waitVisible(page.getByText(data.pastedReady[1], { exact: true }));
+        const ready = page.getByRole("listitem").filter({ hasText: data.pastedItems[1].productName });
+        for (const value of ["5,000", data.pastedItems[1].unit, "MC-40022", "PR-2201"]) {
+          await waitVisible(ready.getByText(value, { exact: true }));
+        }
         await waitVisible(page.getByText(data.strayOrderSays, { exact: true }));
         await waitVisible(
           page

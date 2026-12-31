@@ -46,7 +46,6 @@ export default async function GroupRobotPage() {
         company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}
       >
         <GroupRobotStatus configured={status.configured} updatedAt={status.updatedAt} />
-        <p className="text-muted-foreground">{t("description")}</p>
       </SettingsHead>
       <GroupRobotForm configured={status.configured} />
     </SettingsScreen>

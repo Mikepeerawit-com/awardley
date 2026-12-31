@@ -176,7 +176,7 @@ export function SettingsIndex({
                   >
                     <Link href={page.href} prefetch={false} className={pageRow}>
                       {t(page.label)}
-                      <ChevronRight aria-hidden className="text-icon size-5 shrink-0" />
+                      <ChevronRight aria-hidden strokeWidth={1.25} className="text-icon size-5 shrink-0" />
                     </Link>
                   </li>
                 ))}

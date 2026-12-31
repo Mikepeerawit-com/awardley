@@ -10,6 +10,7 @@ import { BillingTrialForm } from "@/components/admin/billing-trial-form";
 import { CurrencyConversionForm } from "@/components/admin/currency-conversion-form";
 import { GroupRobotForm, GroupRobotStatus } from "@/components/admin/group-robot-form";
 import { InviteForm } from "@/components/admin/invite-form";
+import { PlanFacts } from "@/components/admin/plan-facts";
 import { MembershipList } from "@/components/admin/membership-list";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { ChooseLanguageOptions } from "@/components/auth/choose-language-options";
@@ -815,11 +816,34 @@ export function screens(m: Messages) {
       body: (
         <SettingsBody at="people">
           <h1 className="sr-only">{m.people.title}</h1>
-          <MembershipList members={memberships} />
-          <section className="border-hairline-soft flex flex-col gap-field border-t px-4 pt-4 lg:mt-4 lg:px-12">
-            <h2 className="type-subhead">{m.people.invite.title}</h2>
-            <InviteForm />
-          </section>
+          <MembershipList members={memberships} readerId="user-somchai" />
+          <InviteForm />
+        </SettingsBody>
+      ),
+    },
+    "People with one long name and address": {
+      measure: null,
+      at: "settings",
+      body: (
+        <SettingsBody at="people">
+          <h1 className="sr-only">{m.people.title}</h1>
+          <MembershipList
+            readerId="user-somchai"
+            members={[{ ...memberships[0], name: "A".repeat(90), email: "a".repeat(64) + "@example.test" }]}
+          />
+          <InviteForm />
+        </SettingsBody>
+      ),
+    },
+    "the WeCom group before an address is saved": {
+      measure: 672,
+      at: "settings",
+      body: (
+        <SettingsBody at="group-robot">
+          <SettingsHead title={m.groupRobot.title} company={company}>
+            <GroupRobotStatus configured={false} updatedAt={null} />
+          </SettingsHead>
+          <GroupRobotForm configured={false} />
         </SettingsBody>
       ),
     },
@@ -833,7 +857,6 @@ export function screens(m: Messages) {
                 when it was last changed and the control that removes it, neither of which
                 exists on an org that has never saved one. */}
             <GroupRobotStatus configured updatedAt="2026-08-20T09:15:00Z" />
-            <p className="text-muted-foreground">{m.groupRobot.description}</p>
           </SettingsHead>
           <GroupRobotForm configured />
         </SettingsBody>
@@ -856,11 +879,17 @@ export function screens(m: Messages) {
     // has never paid is offered two things and told one; one whose card has just stopped
     // working is offered one thing and told four, including the two longest sentences here.
     "the plan and payment screen": {
-      measure: null,
+      measure: 672,
       at: "settings",
       body: (
-        <SettingsBody at="billing">
-          <SettingsHead title={m.billing.plan.free} company={company} />
+        <SettingsBody at="billing" moneyLayer={false}>
+          <SettingsHead title={m.billing.plan.free} company={company}>
+            <BillingFacts
+              plan={{ id: "free", openTenderCap: 1, membershipCap: 3, photosPerItemCap: 5, moneyLayer: false }}
+              live={4}
+              paid={null}
+            />
+          </SettingsHead>
           <Ways>
             <BillingTrialForm />
             {/* Four, which is the org the People screen above is drawn for: two fixtures
@@ -878,7 +907,11 @@ export function screens(m: Messages) {
           <SettingsHead title={m.billing.plan.paid} company={company}>
             {/* Paying for fewer people than are in the org, which is the gap the two
                 numbers exist to show and the widest this sentence gets. */}
-            <BillingPaidFor paid={3} live={4} />
+            <BillingFacts
+              plan={{ id: "paid", openTenderCap: null, membershipCap: null, photosPerItemCap: null, moneyLayer: true }}
+              paid={3}
+              live={4}
+            />
             {/* The trial this organisation converted from, still said: the date is kept
                 after it lapses precisely so this line can exist. */}
             <BillingTrialEnded endedAt="2026-08-20T09:15:00Z" />
@@ -1162,17 +1195,19 @@ export function Body({ top = itemTop, children }: { top?: Top; children: React.R
 
 /**
  * One of an Org Admin's pages in **Settings**, in the frame its page draws. The money layer
- * is on because the widest row of pages is the one worth measuring.
+ * is on for the widest row of pages, except on the free plan itself.
  */
 export function SettingsBody({
+  moneyLayer = true,
   at,
   children,
 }: {
   at: SettingsPageName;
+  moneyLayer?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <SettingsScreen at={at} moneyLayer orgId="org-example">
+    <SettingsScreen at={at} moneyLayer={moneyLayer} orgId="org-example">
       {children}
     </SettingsScreen>
   );
@@ -1183,6 +1218,13 @@ function ConvertedInto({ currency }: { currency: string }) {
   const t = useTranslations("currencyConversion");
 
   return <p className="text-muted-foreground">{t("description", { currency })}</p>;
+}
+
+/** The page gets these words on the server. Here they come from the screen's locale. */
+function BillingFacts(props: Omit<React.ComponentProps<typeof PlanFacts>, "t">) {
+  const t = useTranslations("billing");
+
+  return <PlanFacts t={t} {...props} />;
 }
 
 /**
@@ -1204,18 +1246,6 @@ function BillingTrialEnded({ endedAt }: { endedAt: string }) {
         date: format.dateTime(new Date(endedAt), instantDayFormat("Asia/Bangkok")),
       })}
     </p>
-  );
-}
-
-/** How many people the plan pays for against how many are here, the same way. */
-function BillingPaidFor({ paid, live }: { paid: number; live: number }) {
-  const t = useTranslations("billing");
-
-  return (
-    <dl>
-      <dt className="field-label">{t("peopleLabel")}</dt>
-      <dd>{t("people", { paid, live })}</dd>
-    </dl>
   );
 }
 

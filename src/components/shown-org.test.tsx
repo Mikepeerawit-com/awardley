@@ -217,3 +217,62 @@ it("draws a field that was not on the form when it was sent as it would be other
 
   expect(screen.getByRole("status").textContent).toBe("typed b");
 });
+
+it("keeps a refused percentage and later typing while the next reply is missing", async () => {
+  answer = { status: "out_of_range" };
+  render(page("the FX Buffer", "org-one"));
+  const field = box(en.currencyConversion.field);
+  const save = screen.getByRole("button", { name: en.currencyConversion.save });
+  fireEvent.change(field, { target: { value: "200" } });
+  await userEvent.click(save);
+  expect((await screen.findByRole("status")).textContent).toBe(en.currencyConversion.status.out_of_range);
+  expect(field.value).toBe("200");
+
+  let reject!: (error: Error) => void;
+  action.current = () => new Promise((_, fail) => { reject = fail; });
+  await userEvent.click(save);
+  fireEvent.change(field, { target: { value: "2.5" } });
+  reject(new TypeError("Connection lost"));
+  expect(await screen.findByRole("alert")).toBeDefined();
+  expect(field.value).toBe("2.5");
+});
+
+it("keeps an address after a refusal and clears it once saved", async () => {
+  render(page("the Group Robot", "org-one"));
+  const [[label, address]] = type("the Group Robot");
+  const save = screen.getByRole("button", { name: en.groupRobot.save });
+  answer = { status: "not_a_wecom_webhook" };
+  await userEvent.click(save);
+  expect(box(label).value).toBe(address);
+  answer = { status: "saved" };
+  await userEvent.click(save);
+  expect(box(label).value).toBe("");
+});
+
+it.each(["already_invited", "plan_limit", "rate_limit"] as const)(
+  "keeps both invitation fields after %s and clears them on success",
+  async (status) => {
+    answer = { status };
+    render(page("the invitation", "org-one"));
+    const fields = type("the invitation");
+    const send = screen.getByRole("button", { name: en.people.invite.submit });
+    await userEvent.click(send);
+    expect((await screen.findByRole("status")).textContent).toBe(en.people.invite.status[status]);
+    for (const [label, value] of fields) expect(box(label).value).toBe(value);
+    answer = { status: "sent" };
+    await userEvent.click(send);
+    for (const [label] of fields) expect(box(label).value).toBe("");
+  },
+);
+
+it("puts a refused removal beside Remove and leaves a new address in place", async () => {
+  answer = { status: "save_failed" };
+  render(page("the Group Robot", "org-one"));
+  const [[label, address]] = type("the Group Robot");
+  const remove = screen.getByRole("button", { name: en.groupRobot.remove });
+  await userEvent.click(remove);
+  const reply = await screen.findByRole("status");
+  expect(reply.textContent).toBe(en.groupRobot.status.save_failed);
+  expect(remove.closest("section")?.contains(reply)).toBe(true);
+  expect(box(label).value).toBe(address);
+});

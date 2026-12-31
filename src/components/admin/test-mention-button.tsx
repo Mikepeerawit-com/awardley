@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { sendTestMentionAction, type TestMentionState } from "@/app/actions/admin";
+import { useSettingsAction } from "@/components/admin/use-settings-action";
+import { menuRow } from "@/components/request/pop";
 import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 
@@ -22,30 +23,36 @@ const initialState: TestMentionState = {};
 export function TestMentionButton({
   userId,
   hasUserid,
+  inMenu = false,
 }: {
   userId: string;
   hasUserid: boolean;
+  inMenu?: boolean;
 }) {
   const t = useTranslations("people.wecom.test");
-  const [state, formAction, isPending] = useActionState(
+  const { state, formAction, problem, isPending } = useSettingsAction(
     sendTestMentionAction,
     initialState,
   );
 
   return (
-    <form action={formAction} className="-ml-4 flex flex-wrap items-center gap-2 lg:ml-0">
+    <form action={formAction} className="flex flex-col items-start gap-1">
       <ShownOrgField />
       <input type="hidden" name="userId" value={userId} />
       <Button
         type="submit"
         variant="ghost"
+        className={`${menuRow} justify-start text-foreground`}
+        focusableWhenDisabled={isPending}
         disabled={isPending || !hasUserid}
       >
         {isPending ? t("sending") : t("send")}
       </Button>
-      {state.status ? (
+      {problem ? (
+        <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
+      ) : state.status ? (
         <span
-          role="status"
+          role={inMenu && state.status !== "sent" ? "alert" : "status"}
           className={
             state.status === "sent"
               ? "text-muted-foreground text-xs"

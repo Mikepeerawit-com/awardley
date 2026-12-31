@@ -908,7 +908,8 @@
           "send_failed": "企业微信没有接收这条消息。没有人收到通知，请重试。",
           "no_robot": "还没有设置企业微信群，无法发送。"
         }
-      }
+      },
+      "forPerson": "{name}的企业微信 ID"
     },
     "membership": {
       "disable": "停用",
@@ -925,35 +926,39 @@
         "plan_limit": "当前套餐可容纳的成员数量已满，无法恢复该同事。请先停用另一位同事，或升级套餐。",
         "failed": "保存失败，请重试。"
       }
-    }
+    },
+    "you": "你",
+    "more": "{name}的更多操作"
   },
   "groupRobot": {
     "title": "企业微信群",
     "description": "Awardley 会把提醒、客户的答复和每日摘要发到一个企业微信群：用中文，不含价格和供应商名称。",
-    "configured": "已保存。最近修改：{when}。",
+    "configured": "保存于{when}",
     "notConfigured": "尚未填写，不会向任何群发送消息。",
     "label": "群地址",
-    "placeholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
+    "placeholder": "https://qyapi.weixin.qq.com/…?key=…",
     "help": "在企业微信群的机器人设置中复制。保存后不会再次显示：拿到它的人都能在群里发言。",
     "save": "保存",
     "saving": "保存中…",
     "remove": "移除",
     "removing": "移除中…",
     "status": {
-      "saved": "已保存。请到“成员”页面发送一条测试 @ 提醒，确认能送达。",
+      "saved": "已保存。",
       "cleared": "已移除。在保存新的地址之前，不会向群里发送任何消息。",
       "not_admin": "只有组织管理员可以修改。",
       "other_org": "打开此页面后，您已切换到其他公司，因此没有保存：请切换回原来的公司后重试，或刷新页面。",
-      "not_a_wecom_webhook": "这不是企业微信群的地址。它应以 https://qyapi.weixin.qq.com/ 开头，并带有 key 参数。",
+      "not_a_wecom_webhook": "未保存。企业微信群地址应以 https://qyapi.weixin.qq.com/ 开头，以密钥结尾。",
       "save_failed": "保存失败。地址未被修改，请重试。"
     },
     "replace": "新的群地址",
     "replaceHelp": "会替换已保存的地址。保存后不会再次显示：拿到它的人都能在群里发言。",
-    "removeHelp": "在保存新地址之前，Awardley 不会向群里发送任何消息。"
+    "removeHelp": "在保存新地址之前，Awardley 不会向群里发送任何消息。",
+    "saved": "已保存",
+    "check": "如需确认对方能否收到消息，请到“<people>成员</people>”页面发送测试 @ 提醒。"
   },
   "currencyConversion": {
     "title": "外币价格",
-    "description": "供应商用其他币种给的价格，会按市场汇率再加上这里设置的比例换算成{currency}，因为银行的汇率比市场汇率贵。",
+    "description": "供应商用其他币种给的价格，会按该价格当日的市场汇率再加上这里设置的比例换算成{currency}，因为银行的汇率比市场汇率贵。",
     "label": "在市场汇率上增加",
     "field": "在市场汇率上增加的百分比",
     "help": "0 到 10 之间的百分比。只对从现在起填写的价格有效。已经填写的价格保留原来的汇率，除非更正了它的日期。",
@@ -965,7 +970,7 @@
       "other_org": "打开此页面后，您已切换到其他公司，因此没有保存：请切换回原来的公司后重试，或刷新页面。",
       "not_on_plan": "你的套餐不包含价格与毛利功能。",
       "not_a_percentage": "这不是一个数字。请填写百分比，例如 2 或 2.5。",
-      "out_of_range": "请填写 0 到 10 之间的百分比。把 2 写成 200 会让所有外币价格变成三倍。",
+      "out_of_range": "未保存。请填写 0 到 10 之间的百分比，例如 2 或 2.5。",
       "too_precise": "最多两位小数——填 2.25，而不是 2.255。",
       "save_failed": "保存失败。数值未被修改，请重试。"
     },
@@ -1014,7 +1019,12 @@
       "no_customer": "还没有人为这家公司付过费，暂时没有可管理的内容。",
       "stripe_failed": "连不上 Stripe。没有产生任何扣款，请重试。"
     },
-    "peopleLabel": "成员"
+    "peopleLabel": "成员",
+    "requests": "进行中的客户询价",
+    "pictures": "每个产品项的图片",
+    "limit": "最多 {count}",
+    "unlimited": "不限",
+    "excluded": "此套餐不包含到岸成本、售价、毛利和价格表。"
   },
   "email": {
     "reminder": {
@@ -1074,5 +1084,9 @@
     "undone": "此操作无法撤销。",
     "keep": "保留",
     "remove": "确认移除"
+  },
+  "settingsReply": {
+    "failed": "操作出错。请先查看页面，再重试。",
+    "unanswered": "连接已断开，未收到 Awardley 的答复。请先确认操作是否成功，再重试。"
   }
 }

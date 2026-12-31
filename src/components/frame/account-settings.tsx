@@ -90,7 +90,7 @@ const menuRow =
 
 /** A row of Settings: the full width of the page, and tall enough for a thumb. */
 export const pageRow =
-  "flex min-h-13 min-w-0 flex-wrap items-center justify-between gap-x-3 px-4 py-0.5 lg:min-h-10 lg:px-12";
+  "flex min-h-13 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-0.5 lg:min-h-10 lg:px-12";
 
 function Line() {
   return <div role="separator" className="bg-hairline-soft -mx-1 my-1 h-px" />;
@@ -132,7 +132,7 @@ function Companies({ account, variant }: { account: Account; variant: "menu" | "
         className={
           variant === "menu"
             ? "text-ink-faint px-2 py-1 text-xs"
-            : "text-ink-faint px-4 pt-3 text-xs lg:px-12"
+            : "text-ink-faint px-4 pt-3 text-xs leading-5 lg:px-12"
         }
       >
         {t("label")}
@@ -168,7 +168,7 @@ function Companies({ account, variant }: { account: Account; variant: "menu" | "
                   startTransition(() => switchOrg(org.id));
                 }}
               >
-                <span className={variant === "menu" ? "min-w-0 flex-1 break-words pl-6" : "min-w-0 break-words"}>
+                <span className={variant === "menu" ? "min-w-0 flex-1 break-words pl-6" : "min-w-0 flex-1 break-words"}>
                   {org.name}
                 </span>
                 {isPending && switchingTo === org.id ? (

@@ -8,6 +8,7 @@ import "@/app/actions/billing";
 import { BillingPortalForm } from "@/components/admin/billing-portal-form";
 import { BillingSubscribeForm } from "@/components/admin/billing-subscribe-form";
 import { BillingTrialForm } from "@/components/admin/billing-trial-form";
+import { PlanFacts } from "@/components/admin/plan-facts";
 import { SettingsHead, Ways } from "@/components/settings/settings-parts";
 import { SettingsScreen } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
@@ -88,12 +89,7 @@ export default async function BillingPage({
         title={plan.id === "paid" ? t("plan.paid") : t("plan.free")}
         company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}
       >
-        {paidMemberships !== null ? (
-          <dl>
-            <dt className="field-label">{t("peopleLabel")}</dt>
-            <dd>{t("people", { paid: paidMemberships, live })}</dd>
-          </dl>
-        ) : null}
+        <PlanFacts t={t} plan={plan} paid={paidMemberships} live={live} />
 
         {/*
           Both sides of the trial are said, because both are things somebody acts on: one

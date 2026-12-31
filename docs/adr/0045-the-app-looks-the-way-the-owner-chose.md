@@ -364,3 +364,10 @@ is removing an Item, a photo of a price or a client's picture, and recording a w
   from nobody who has gone on to another field.
 - **The picker waits for its scripts**, because it could not ask before. A browser that runs none
   has a plain form instead, which asks nothing.
+
+## Settings
+
+People now puts the test mention and Disable in each person's menu, replacing the earlier
+choice to keep them in the row. Restore and saving a WeCom ID stay in the row. Plan shows
+the limits already read for the company. Invitations still say when a limit is reached
+after the press, and removing a group address still takes one press.

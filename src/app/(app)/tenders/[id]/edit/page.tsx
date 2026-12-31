@@ -119,6 +119,7 @@ export default async function EditTenderPage({
             <div id="add-items" className="scroll-mt-14 lg:scroll-mt-2">
               <AddTenderItemsForm
                 tenderId={tender.id}
+                offset={tender.items.length}
                 takenCodes={tender.items.flatMap((item) => item.materialCode ?? [])}
               />
             </div>

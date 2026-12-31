@@ -371,3 +371,14 @@ People now puts the test mention and Disable in each person's menu, replacing th
 choice to keep them in the row. Restore and saving a WeCom ID stay in the row. Plan shows
 the limits already read for the company. Invitations still say when a limit is reached
 after the press, and removing a group address still takes one press.
+
+## Recording a client request and correcting its Items
+
+The client's list stays in its own order, with a box where a value needs correcting.
+The client, what the request is for and the day it is due stand above it. More holds
+the other dates, the Owner and notes. The first field that needs attention takes the
+keyboard. A refusal or a lost reply leaves the draft and its file in place.
+
+From the request, adding Items and editing one open in a panel. The edit page keeps
+its folds, people and pictures. Both ways in use the same actions and the same
+reader's view of what goes with an Item when it is removed.

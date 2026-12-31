@@ -97,7 +97,7 @@ it("comes back to the button that was pressed once the save is refused", async (
   await waitFor(() => expect(document.activeElement).toBe(save()));
 });
 
-it("comes to what is said of the list when the refusal leaves the button waiting", async () => {
+it("goes to the code the server refused when the button has to wait", async () => {
   draw();
   save().focus();
   await userEvent.keyboard("{Enter}");
@@ -105,6 +105,6 @@ it("comes to what is said of the list when the refusal leaves the button waiting
   await drawnAgain();
   await act(async () => answer({ error: "code_on_tender", takenCodes: ["SC-1"] }));
 
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByText("1 item found")));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(tenders.item.materialCode)));
   expect(save().disabled).toBe(true);
 });

@@ -126,15 +126,17 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await page.getByRole("button", { name: t.tenders.list.read }).click();
         await waitVisible(page.getByText(data.twoItemsFound, { exact: true }));
         await waitVisible(page.getByText(data.oneLineNeedsALook, { exact: true }));
-        await waitVisible(page.getByText(t.tenders.list.problem.no_unit));
+        await waitVisible(page.getByText(t.tenders.list.problem.no_unit, { exact: true }));
 
         await page.getByLabel(t.tenders.client, { exact: true }).fill(data.clientName);
         await page
           .getByLabel(t.tenders.clientSubmissionDeadline, { exact: true })
           .fill(daysFromNow(12));
 
-        // The rest is filled in already and kept behind More; every field is still the
-        // member's to say.
+        // The phone shows the defaults even before More opens.
+        const summary = await page.locator("summary").filter({ hasText: data.ownerName }).innerText();
+        expect(summary).toContain(t.tenders.dateReceived);
+        expect(summary).toContain(data.ownerName);
         await page.getByRole("heading", { name: t.tenders.list.more, exact: true }).click();
         await page.getByLabel(t.tenders.tenderTitle, { exact: true }).fill(data.title);
         await page.getByLabel(t.tenders.dateReceived, { exact: true }).fill(today);
@@ -142,7 +144,9 @@ describe.each<Locale>(["en", "zh-Hans"])(
           .getByLabel(t.tenders.internalQuoteDeadline, { exact: true })
           .fill(daysFromNow(5));
 
-        // The line with no unit is open with what was read of it, and holds the button.
+        // The missing unit is in its own cell. Opening the row shows all six fields.
+        await waitVisible(page.getByLabel(t.tenders.item.unit, { exact: true }));
+        await page.getByRole("button", { name: data.item1.product }).click();
         const create = page.getByRole("button", { name: t.tenders.form.create });
 
         expect(

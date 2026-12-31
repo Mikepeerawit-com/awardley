@@ -410,7 +410,10 @@
     "list": {
       "label": "客户的清单",
       "placeholder": "丁腈手套 M 码，50 盒",
-      "hint": "粘贴文字或 Excel 行，或选择 .xlsx 文件。",
+      "hint": "粘贴文字或从 Excel 复制的行，或选择不超过 5 MB 的 .xlsx 文件。",
+      "needsQuantity": "第 {number} 项还缺数量。",
+      "soFar": "已有 {count} 个产品项",
+      "optional": "选填",
       "read": "读取清单",
       "chooseFile": "选择文件",
       "reading": "正在读取…",

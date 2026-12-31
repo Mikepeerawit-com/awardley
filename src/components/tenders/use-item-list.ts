@@ -17,28 +17,23 @@ import { itemAsSubmitted, postedLine } from "@/lib/tenders/tender-form";
 /** A client's list between arriving and being confirmed: state, so no form reset empties it. */
 export type ItemList = ReturnType<typeof useItemList>;
 
-/** Which half of the list a line is drawn in. */
-type Place = "marked" | "ready";
-
-/** Past this many, opening every marked line is a wall of inputs and not a help. */
-const openAtOnce = 5;
-
 const none: string[] = [];
 
 type Found = ReadList & {
-  /** Where a line stays while it is worked on, or the fix that moves it takes the cursor. */
-  places: ReadonlyMap<number, Place>;
+  file?: File;
   open: ReadonlySet<number>;
+  /** Keep a correction in its box through the keystroke that makes it valid. */
+  marked: ReadonlyMap<number, LineProblem[]>;
 };
 
-function found(list: ReadList, takenCodes: string[]): Found {
+function found(list: ReadList, takenCodes: string[], file?: File): Found {
   const problems = checkLines(list.lines, takenCodes);
-  const marked = list.lines.filter((_line, index) => problems[index].length > 0);
 
   return {
     ...list,
-    places: new Map(marked.map((line) => [line.id, "marked"])),
-    open: new Set(marked.slice(0, openAtOnce).map((line) => line.id)),
+    file,
+    marked: new Map(list.lines.map((line, index) => [line.id, problems[index]])),
+    open: new Set(),
   };
 }
 
@@ -54,18 +49,16 @@ export function useItemList({
   // The Tender's own codes, and any the server has since said were taken — by a colleague
   // adding the same list from another phone.
   const [refusedCodes, setRefusedCodes] = useState(none);
-  const takenCodes = useMemo(
-    () => [...onTender, ...refusedCodes],
-    [onTender, refusedCodes],
-  );
+  const takenCodes = useMemo(() => [...onTender, ...refusedCodes], [onTender, refusedCodes]);
   const [text, setText] = useState(initialText);
-  const [problem, setProblem] = useState<ListProblem | null>(null);
+  const [initial] = useState(() => (initialText === "" ? null : readText(initialText)));
+  const [problem, setProblem] = useState<ListProblem | null>(
+    initial && !initial.ok ? initial.problem : null,
+  );
   const [reading, setReading] = useState(false);
-  const [list, setList] = useState<Found | null>(() => {
-    const result = initialText === "" ? null : readText(initialText);
-
-    return result?.ok ? found(result, takenCodes) : null;
-  });
+  const [list, setList] = useState<Found | null>(() =>
+    initial?.ok ? found(initial, takenCodes) : null,
+  );
   const [showBox, setShowBox] = useState(list === null);
   // Only the latest reading may answer: a big file picked first can finish last.
   const latest = useRef(0);
@@ -75,12 +68,11 @@ export function useItemList({
   // Counted as the server counts it, after every edit: a correction can make a list longer.
   const tooLong = useMemo(
     () =>
-      charactersIn(lines.map((line) => itemAsSubmitted(postedLine(line)))) >
-      listLimits.characters,
+      charactersIn(lines.map((line) => itemAsSubmitted(postedLine(line)))) > listLimits.characters,
     [lines],
   );
 
-  function take(result: ReadResult) {
+  function take(result: ReadResult, file?: File) {
     setReading(false);
 
     if (!result.ok) {
@@ -90,7 +82,7 @@ export function useItemList({
     }
 
     setProblem(null);
-    setList(found(result, takenCodes));
+    setList(found(result, takenCodes, file));
     setShowBox(false);
   }
 
@@ -127,7 +119,7 @@ export function useItemList({
       result = { ok: false, problem: "unreadable_file" };
     }
 
-    if (latest.current === mine) take(result);
+    if (latest.current === mine) take(result, file);
   }
 
   function change(id: number, fields: Partial<LineFields>) {
@@ -149,21 +141,14 @@ export function useItemList({
     );
   }
 
-  /** Open a line to work on it, holding it where it is; or put it away, letting it move. */
-  function toggle(id: number, place: Place) {
+  function toggle(id: number) {
     setList((current) => {
       if (current === null) return current;
 
       const open = new Set(current.open);
-      const places = new Map(current.places);
+      if (!open.delete(id)) open.add(id);
 
-      if (open.delete(id)) places.delete(id);
-      else {
-        open.add(id);
-        places.set(id, place);
-      }
-
-      return { ...current, open, places };
+      return { ...current, open };
     });
   }
 
@@ -187,8 +172,7 @@ export function useItemList({
     line,
     problems: problems[index],
     open: list?.open.has(line.id) ?? false,
-    place:
-      list?.places.get(line.id) ?? (problems[index].length > 0 ? "marked" : "ready"),
+    marked: list?.marked.get(line.id) ?? [],
   }));
 
   return {
@@ -200,6 +184,7 @@ export function useItemList({
     /** Whether there is a list behind the box to go back to. */
     hasList: list !== null,
     entries,
+    file: list?.file,
     lines,
     leftOut: list?.leftOut ?? 0,
     unreadRows: list?.unreadRows ?? none,
@@ -223,5 +208,5 @@ export type Entry = {
   line: ItemLine;
   problems: LineProblem[];
   open: boolean;
-  place: Place;
+  marked: LineProblem[];
 };

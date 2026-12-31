@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { PanelLink } from "@/components/panel/panel-link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -57,7 +57,7 @@ export function ItemMenu({
         if (!open && picking) setPeople(null);
       }}
       label={t(picking ? "people.title" : "moreItem", { number })}
-      trigger={<MoreTrigger label={t("moreItem", { number })} />}
+      trigger={<MoreTrigger id={`item-menu-${itemId}`} label={t("moreItem", { number })} />}
       // Under the names it is about, where the screen is wide enough to show them.
       anchor={picking ? () => document.getElementById(`people-${itemId}`) : undefined}
       align={picking ? "start" : "end"}
@@ -95,13 +95,14 @@ export function ItemMenu({
               onSaved={() => setMenu(false)}
             />
           )}
-          <Link
-            href={`/tenders/${tenderId}/edit?item=${itemId}#edit-item-${itemId}`}
-            prefetch={false}
+          <PanelLink
+            href={`/tenders/${tenderId}/items/${itemId}/edit`}
+            opener={`item-menu-${itemId}`}
+            onClick={() => setMenu(false)}
             className={menuRow}
           >
             {t("editItem")}
-          </Link>
+          </PanelLink>
         </>
       )}
     </Pop>

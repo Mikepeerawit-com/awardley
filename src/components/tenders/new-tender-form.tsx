@@ -1,17 +1,18 @@
 "use client";
 
-import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
-import { createTenderAction, type TenderFormState } from "@/app/actions/tenders";
-import { ItemListBox } from "@/components/tenders/item-list-box";
+import { createTenderAction } from "@/app/actions/tenders";
+import { ItemListBox, WaitingForLine } from "@/components/tenders/item-list-box";
 import { SaveLabel } from "@/components/tenders/save-label";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
+import { requestField } from "@/components/tenders/use-edit-save";
 import { useItemList } from "@/components/tenders/use-item-list";
 import { useListSave } from "@/components/tenders/use-list-save";
 import { Button } from "@/components/ui/button";
-import { Fold } from "@/components/ui/fold";
+import { useDay } from "@/components/use-day";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -21,21 +22,7 @@ import { shownOrgField } from "@/lib/org/shown-org";
 import { internalQuoteDeadlineFor, titleName } from "@/lib/tenders/new-tender-defaults";
 import type { SubmittedTender } from "@/lib/tenders/tender-form";
 
-/** The refusals about something behind *More*, which has to open for them to make sense. */
-const aboutMore: ReadonlySet<TenderFormState["error"]> = new Set([
-  "incomplete",
-  "invalid_date",
-  "deadlines_out_of_order",
-  "unassignable",
-  "too_long",
-]);
-
-/**
- * Recording a Tender from the client's own list: one box, then the two things no list says,
- * then one button. Everything else is filled in and kept behind *More*.
- *
- * Every value is state rather than an uncontrolled input, so a refused save loses nothing.
- */
+/** The list supplies a title and the day supplies the dates, until somebody types their own. */
 export function NewTenderForm({
   initialText,
   moreOpen = false,
@@ -101,6 +88,19 @@ export function NewTenderForm({
   };
   const tender = { ...offered, ...typed };
 
+  const say = useDay(today);
+  const owner = members.find(({ id }) => id === tender.ownerUserId);
+  const fault = requestField(state.error, tender);
+  const notice = <TenderProblemNotice error={state.error} id="request-error" />;
+
+  useEffect(() => {
+    if (!fault) return;
+    const field = document.getElementById(fault);
+    const more = field?.closest("details");
+    if (more) more.open = true;
+    field?.focus();
+  }, [state, fault]);
+
   const waiting =
     list.lines.length === 0
       ? "empty"
@@ -122,6 +122,8 @@ export function NewTenderForm({
     id: field,
     name: field,
     value: tender[field],
+    "aria-invalid": field === fault || undefined,
+    "aria-describedby": field === fault ? "request-error" : undefined,
     onChange: (event: { target: { value: string } }) => {
       const { value } = event.target;
 
@@ -144,22 +146,98 @@ export function NewTenderForm({
 
   return (
     <form
-      className="flex min-w-0 flex-col gap-group"
+      className="flex min-w-0 flex-col gap-3 [&_input]:scroll-my-40 min-h-[calc(100dvh-9.5rem)] lg:min-h-[calc(100dvh-7.75rem)]"
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (waiting !== null || isPending || isElsewhere) return;
+        if (list.showBox || waiting !== null || isPending || isElsewhere) return;
 
         save({
           ...tender,
           title: tender.title.trim() || offered.title,
           dateReceived: tender.dateReceived || offered.dateReceived,
-          internalQuoteDeadline:
-            tender.internalQuoteDeadline || offered.internalQuoteDeadline,
+          internalQuoteDeadline: tender.internalQuoteDeadline || offered.internalQuoteDeadline,
           [shownOrgField]: orgId,
         });
       }}
     >
+      {!list.showBox && (
+        <div className="flex min-w-0 max-w-[55.5rem] flex-col gap-2">
+          <div className="grid gap-3 lg:grid-cols-[1fr_1fr_10.5rem]">
+            <Field name="clientName" label={t("client")}>
+              <Input {...bind("clientName")} readOnly={isPending} autoComplete="off" />
+              {fault === "clientName" && notice}
+            </Field>
+            <Field name="title" label={t("tenderTitle")}>
+              <Input {...bind("title")} readOnly={isPending} />
+              {fault === "title" && notice}
+            </Field>
+            <Field name="clientSubmissionDeadline" label={t("clientSubmissionDeadline")}>
+              <Input
+                {...bind("clientSubmissionDeadline")}
+                className="max-lg:max-w-[49%]"
+                readOnly={isPending}
+                type="date"
+              />
+              {fault === "clientSubmissionDeadline" && notice}
+            </Field>
+          </div>
+
+          <details className="group" open={moreOpen}>
+            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 py-2 text-sm group-open:py-0 lg:min-h-8 lg:flex-nowrap lg:py-0 [&::-webkit-details-marker]:hidden">
+              <ChevronDown className="size-4 shrink-0 -rotate-90 group-open:rotate-0" aria-hidden />
+              <h2>{t("list.more")}</h2>
+              <span className="type-quiet min-w-0 break-words group-open:hidden max-lg:basis-full max-lg:pl-6">
+                {[
+                  tender.internalQuoteDeadline &&
+                    t("internalQuoteDeadline") + " " + say(tender.internalQuoteDeadline),
+                  tender.dateReceived && t("dateReceived") + " " + say(tender.dateReceived),
+                  owner && t("owner") + " " + owner.name,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            </summary>
+            <div className="grid grid-cols-2 gap-3 pt-2 lg:grid-cols-[1fr_1fr_1fr_1.5fr]">
+              <Field name="internalQuoteDeadline" label={t("internalQuoteDeadline")}>
+                <Input {...bind("internalQuoteDeadline")} readOnly={isPending} type="date" />
+                {fault === "internalQuoteDeadline" && notice}
+              </Field>
+              <Field name="dateReceived" label={t("dateReceived")}>
+                <Input {...bind("dateReceived")} readOnly={isPending} type="date" />
+                {fault === "dateReceived" && notice}
+              </Field>
+              <Field name="expectedDecisionDate" label={t("expectedDecisionDate")}>
+                <Input {...bind("expectedDecisionDate")} readOnly={isPending} type="date" />
+                {fault === "expectedDecisionDate" && notice}
+              </Field>
+              <Field name="ownerUserId" label={t("owner")}>
+                {/* A select has no `readOnly`. What is sent is the state, not this control. */}
+                <NativeSelect {...bind("ownerUserId")} disabled={isPending}>
+                  {members.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.former ? t("formerMember", { name: member.name }) : member.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+                {fault === "ownerUserId" && notice}
+              </Field>
+              <p className="type-quiet col-span-full">{t("expectedDecisionHint")}</p>
+              <div className="col-span-full">
+                <Field name="notes" label={t("notes")}>
+                  <Textarea
+                    {...bind("notes")}
+                    className="min-h-11 lg:min-h-8"
+                    readOnly={isPending}
+                    rows={1}
+                  />
+                </Field>
+              </div>
+            </div>
+          </details>
+        </div>
+      )}
+
       <ItemListBox
         list={list}
         domId="new-tender"
@@ -167,97 +245,44 @@ export function NewTenderForm({
         focusedAtSave={focusedAtSave}
       />
 
-      {list.showBox ? null : (
-        <>
-          <div className="grid gap-field sm:grid-cols-2">
-            <Field name="clientName" label={t("client")}>
-              <Input {...bind("clientName")} readOnly={isPending} autoComplete="off" />
-            </Field>
-            <Field name="clientSubmissionDeadline" label={t("clientSubmissionDeadline")}>
-              <Input {...bind("clientSubmissionDeadline")} readOnly={isPending} type="date" />
-            </Field>
-          </div>
-
-          <Fold title={t("list.more")} defaultOpen={moreOpen || aboutMore.has(state.error)}>
-            <div className="flex flex-col gap-field">
-              <Field name="title" label={t("tenderTitle")}>
-                <Input {...bind("title")} readOnly={isPending} />
-              </Field>
-              <div className="grid gap-field sm:grid-cols-2">
-                <Field name="dateReceived" label={t("dateReceived")}>
-                  <Input {...bind("dateReceived")} readOnly={isPending} type="date" />
-                </Field>
-                <Field name="ownerUserId" label={t("owner")}>
-                  {/* A select has no `readOnly`. What is sent is the state, not this control. */}
-                  <NativeSelect {...bind("ownerUserId")} disabled={isPending}>
-                    {members.map((member) => (
-                      <option key={member.id} value={member.id}>
-                        {member.former
-                          ? t("formerMember", { name: member.name })
-                          : member.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <Field name="internalQuoteDeadline" label={t("internalQuoteDeadline")}>
-                  <Input {...bind("internalQuoteDeadline")} readOnly={isPending} type="date" />
-                </Field>
-                <Field name="expectedDecisionDate" label={t("expectedDecisionDate")}>
-                  <Input {...bind("expectedDecisionDate")} readOnly={isPending} type="date" />
-                </Field>
-              </div>
-              <Field name="notes" label={t("notes")}>
-                <Textarea {...bind("notes")} readOnly={isPending} rows={3} />
-              </Field>
+      {(isElsewhere || !list.showBox) && (
+        <footer className="bg-background border-hairline-soft sticky bottom-[calc(49px+env(safe-area-inset-bottom))] z-10 mt-auto flex flex-col gap-2 border-t py-3 lg:bottom-0 lg:flex-row lg:items-center lg:justify-end lg:gap-4">
+          {isElsewhere ? (
+            <p
+              id="new-tender-elsewhere"
+              role="alert"
+              className="text-destructive text-sm break-words"
+            >
+              {t("form.elsewhere", { company })}
+            </p>
+          ) : !fault ? (
+            notice
+          ) : null}
+          {!list.showBox && waiting !== null && (
+            <div id="new-tender-waiting" className="type-quiet">
+              {waiting === "lines" ? (
+                <WaitingForLine list={list} domId="new-tender" />
+              ) : waiting === "too_long" ? (
+                t("list.unread.list_too_long")
+              ) : (
+                t(`list.waiting.${waiting}`)
+              )}
             </div>
-          </Fold>
-        </>
-      )}
-
-      {/* Beside the button that was pressed: above a long list it is off the screen. */}
-      {isElsewhere ? (
-        <p id="new-tender-elsewhere" role="alert" className="text-destructive text-sm break-words">
-          {t("form.elsewhere", { company })}
-        </p>
-      ) : (
-        <TenderProblemNotice error={state.error} />
-      )}
-
-      <div className="flex min-w-0 flex-col gap-label">
-        {!list.showBox && waiting !== null ? (
-          <p id="new-tender-waiting" className="type-quiet">
-            {waiting === "too_long"
-              ? t("list.unread.list_too_long")
-              : t(`list.waiting.${waiting}`)}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-3">
-          {list.showBox ? null : (
+          )}
+          {!list.showBox && (
             <Button
+              className="max-lg:h-12 max-lg:w-full max-lg:text-base"
               type="submit"
               disabled={isPending || waiting !== null || isElsewhere}
               aria-describedby={
-                isElsewhere
-                  ? "new-tender-elsewhere"
-                  : waiting === null
-                    ? undefined
-                    : "new-tender-waiting"
+                isElsewhere ? "new-tender-elsewhere" : waiting ? "new-tender-waiting" : undefined
               }
             >
               <SaveLabel idle={t("form.create")} isPending={isPending} />
             </Button>
           )}
-          <Button
-            variant="ghost"
-            // Alone on the row, its word starts where every label above it does.
-            className="first:-ml-4 lg:first:-ml-3"
-            nativeButton={false}
-            render={<Link href="/tenders" />}
-          >
-            {t("form.cancel")}
-          </Button>
-        </div>
-      </div>
+        </footer>
+      )}
     </form>
   );
 }
@@ -271,9 +296,21 @@ function Field({
   label: string;
   children: ReactNode;
 }) {
+  const t = useTranslations("tenders.list");
   return (
-    <div className="flex min-w-0 flex-col gap-label">
-      <Label htmlFor={name}>{label}</Label>
+    <div
+      className={
+        name === "ownerUserId"
+          ? "flex min-w-0 flex-col gap-label max-lg:col-span-2"
+          : "flex min-w-0 flex-col gap-label"
+      }
+    >
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <Label htmlFor={name}>{label}</Label>
+        {(name === "notes" || name === "expectedDecisionDate") && (
+          <span className="text-muted-foreground text-xs">{t("optional")}</span>
+        )}
+      </div>
       {children}
     </div>
   );

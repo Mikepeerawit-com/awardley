@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -130,14 +129,13 @@ export function RequestItems({
           ))}
         </ul>
       </div>
-      <Link
-        href={`/tenders/${tenderId}/edit#add-items`}
-        prefetch={false}
+      <PanelLink
+        href={`/tenders/${tenderId}/items/add`}
         className={cn(addKey, "mb-3 ml-4 text-sm lg:ml-12 lg:h-8 lg:gap-3")}
       >
         <Plus aria-hidden className="text-icon size-4" />
         {t("item.add")}
-      </Link>
+      </PanelLink>
       {isOwner && moneyLayer ? (
         <Totals
           items={items}

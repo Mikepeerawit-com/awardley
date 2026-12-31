@@ -410,7 +410,10 @@
     "list": {
       "label": "The client's list",
       "placeholder": "Nitrile gloves M, 50 boxes",
-      "hint": "Paste text or Excel rows, or choose an .xlsx file.",
+      "hint": "Paste text or rows copied from Excel, or choose an .xlsx file of up to 5 MB.",
+      "needsQuantity": "Item {number} needs a quantity.",
+      "soFar": "{count, plural, =1 {# item so far} other {# items so far}}",
+      "optional": "optional",
       "read": "Read the list",
       "chooseFile": "Choose a file",
       "reading": "Reading…",

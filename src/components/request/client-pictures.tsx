@@ -7,15 +7,16 @@ import { useActionState, useId, useMemo, useRef, useState } from "react";
 import {
   assignReferenceImageAction,
   recordReferenceImagesAction,
-  removeReferenceImageAction,
   signReferenceImageUploadsAction,
   type ReferenceImageFormState,
 } from "@/app/actions/reference-images";
 import { ImageLightbox } from "@/components/images/image-lightbox";
 import { ImageProblemNotice } from "@/components/images/image-problem-notice";
+import { useRemoval } from "@/components/images/use-removal";
 import { useImageUpload } from "@/components/images/use-image-upload";
 import { addKey, quietKey } from "@/components/request/looks";
 import { PictureKey, type NamedPicture } from "@/components/request/pictures";
+import { Question, useAsking } from "@/components/ui/ask-first";
 import { buttonVariants } from "@/components/ui/button";
 import { KeepingSelect, useKeptChoice } from "@/components/ui/keeping-select";
 import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
@@ -55,17 +56,13 @@ export function ClientPictures({
       {pictures.length === 0 ? <p className="type-quiet">{t("none")}</p> : null}
       <ul>
         {pictures.map((picture, index) => (
-          <li
+          <PictureRow
             key={picture.id}
-            // Where a phone has no room for all of it, the name keeps its line and the rest goes under it.
-            className="flex flex-wrap items-center gap-x-2 lg:grid lg:min-h-8 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-x-4"
-          >
-            <PictureKey picture={picture} withName onPress={() => setOpenAt(index)} />
-            <div className="ml-auto flex min-w-0 items-center gap-x-2 lg:contents">
-              <ItemPicker tenderId={tenderId} picture={picture} items={items} />
-              <RemovePicture tenderId={tenderId} picture={picture} />
-            </div>
-          </li>
+            tenderId={tenderId}
+            picture={picture}
+            items={items}
+            onOpen={() => setOpenAt(index)}
+          />
         ))}
       </ul>
       <AddPictures tenderId={tenderId} allowance={allowance} />
@@ -78,6 +75,88 @@ export function ClientPictures({
         />
       )}
     </>
+  );
+}
+
+/** One picture. Removing it asks first, over the whole of the line. */
+function PictureRow({
+  tenderId,
+  picture,
+  items,
+  onOpen,
+}: {
+  tenderId: string;
+  picture: ClientPicture;
+  items: { id: string; number: number; productName: string }[];
+  onOpen: () => void;
+}) {
+  const t = useTranslations("tenders.referenceImages");
+  const words = useTranslations("ask");
+  const { state, formAction, isPending } = useRemoval();
+  const { isAsking, ask, keep, opener, back } = useAsking(picture.name);
+  // On from the picture that takes its place, the one before it, or the way to add another.
+  const row = useHandsOnFocus<HTMLLIElement>((gone) => {
+    const list = gone.closest("ul");
+    const at = [...(list?.children ?? [])].indexOf(gone);
+
+    return () =>
+      (list?.children[at] ?? list?.lastElementChild)?.querySelector<HTMLElement>(
+        "[data-remove]",
+      ) ?? list?.parentElement?.querySelector<HTMLElement>("input[type=file]");
+  });
+
+  return (
+    <li
+      ref={row}
+      // Where a phone has no room for all of it, the name keeps its line and the rest goes under it.
+      className="flex flex-wrap items-center gap-x-2 lg:grid lg:min-h-8 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:gap-x-4"
+    >
+      <PictureKey picture={picture} withName onPress={onOpen} />
+      <div className="ml-auto flex min-w-0 items-center gap-x-2 lg:contents">
+        <ItemPicker tenderId={tenderId} picture={picture} items={items} />
+        {isAsking ? (
+          // Its place is kept, or the picker would move to where a second tap lands.
+          <span aria-hidden className={cn(quietKey, "invisible")}>
+            {t("remove")}
+          </span>
+        ) : (
+          <button
+            ref={opener}
+            data-remove
+            type="button"
+            aria-label={`${t(isPending ? "removing" : "remove")}: ${picture.name}`}
+            className={quietKey}
+            {...whileBusy(isPending)}
+            onClick={() => {
+              if (!isPending) ask();
+            }}
+          >
+            {t(isPending ? "removing" : "remove")}
+          </button>
+        )}
+      </div>
+      {isAsking ? (
+        <form action={formAction} className="w-full min-w-0 py-2 lg:col-span-full">
+          <input type="hidden" name="tenderId" value={tenderId} />
+          <input type="hidden" name="imageId" value={picture.id} />
+          <Question
+            ask={t("removePrompt", { name: picture.name })}
+            says={[words("undone")]}
+            confirm={words("remove")}
+            pending={t("removing")}
+            isPending={isPending}
+            keep={words("keep")}
+            onKeep={keep}
+            back={back}
+            problem={<ImageProblemNotice error={state.error} />}
+          />
+        </form>
+      ) : state.error === undefined ? null : (
+        <div className="w-full lg:col-span-full">
+          <ImageProblemNotice error={state.error} />
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -150,38 +229,6 @@ function SaveChoice({ isPending }: { isPending: boolean }) {
     >
       {t(isPending ? "saving" : "save")}
     </button>
-  );
-}
-
-function RemovePicture({ tenderId, picture }: { tenderId: string; picture: ClientPicture }) {
-  const t = useTranslations("tenders.referenceImages");
-  const [state, formAction, isPending] = useActionState(removeReferenceImageAction, initialState);
-  useUnfoldsWhenRefused(state);
-  // On from the picture that takes its place, the one before it, or the way to add another.
-  const form = useHandsOnFocus<HTMLFormElement>((gone) => {
-    const list = gone.closest("ul");
-    const at = [...(list?.children ?? [])].indexOf(gone.closest("li")!);
-
-    return () =>
-      (list?.children[at] ?? list?.lastElementChild)?.querySelector<HTMLElement>(
-        "button[type=submit]",
-      ) ?? list?.parentElement?.querySelector<HTMLElement>("input[type=file]");
-  });
-
-  return (
-    <form ref={form} action={formAction}>
-      <input type="hidden" name="tenderId" value={tenderId} />
-      <input type="hidden" name="imageId" value={picture.id} />
-      <button
-        type="submit"
-        aria-label={`${t(isPending ? "removing" : "remove")}: ${picture.name}`}
-        className={quietKey}
-        {...whileBusy(isPending)}
-      >
-        {t(isPending ? "removing" : "remove")}
-      </button>
-      <ImageProblemNotice error={state.error} />
-    </form>
   );
 }
 

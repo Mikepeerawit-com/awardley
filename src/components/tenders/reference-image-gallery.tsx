@@ -5,11 +5,12 @@ import { useTranslations } from "next-intl";
 
 import {
   assignReferenceImageAction,
-  removeReferenceImageAction,
   type ReferenceImageFormState,
 } from "@/app/actions/reference-images";
 import { ImageLightbox } from "@/components/images/image-lightbox";
 import { ImageProblemNotice } from "@/components/images/image-problem-notice";
+import { useRemoval } from "@/components/images/use-removal";
+import { Question, useAsking } from "@/components/ui/ask-first";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import type { ReferenceImage } from "@/lib/images/reference-images";
@@ -87,10 +88,14 @@ export function ReferenceImageGallery({
 
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {group.images.map((image) => (
-              <li key={image.id} className="flex flex-col gap-1.5">
+              <li
+                key={image.id}
+                // On a phone its question has the whole line, and the picture stays as it was.
+                className="group/card flex flex-col gap-1.5 max-sm:has-[[data-answer]]:col-span-full"
+              >
                 <button
                   type="button"
-                  className="bg-muted flex aspect-square items-center justify-center overflow-hidden rounded-control border"
+                  className="bg-muted max-sm:group-has-[[data-answer]]/card:w-[calc(50%-6px)] flex aspect-square items-center justify-center overflow-hidden rounded-control border"
                   onClick={() => setOpenAt(ordered.indexOf(image))}
                 >
                   {image.url === "" ? (
@@ -116,7 +121,13 @@ export function ReferenceImageGallery({
                 </button>
 
                 <AssignForm tenderId={tenderId} image={image} items={items} />
-                <RemoveForm tenderId={tenderId} imageId={image.id} />
+                <RemoveForm
+                  tenderId={tenderId}
+                  imageId={image.id}
+                  // For who hears the buttons: by its number on the client request, and what it is of.
+                  isOnly={images.length === 1}
+                  name={t("numbered", { number: images.indexOf(image) + 1, label: group.label })}
+                />
               </li>
             ))}
           </ul>
@@ -201,23 +212,60 @@ function AssignForm({
  * that can orphan bytes — the row goes first and the object second, which the module's own
  * comment explains.
  */
-function RemoveForm({ tenderId, imageId }: { tenderId: string; imageId: string }) {
+function RemoveForm({
+  tenderId,
+  imageId,
+  isOnly,
+  name,
+}: {
+  tenderId: string;
+  imageId: string;
+  /** The only picture there is. Of several, each question says which one it is about. */
+  isOnly: boolean;
+  name: string;
+}) {
   const t = useTranslations("tenders.referenceImages");
-  const [state, formAction, isPending] = useActionState(
-    removeReferenceImageAction,
-    initialState,
-  );
+  const words = useTranslations("ask");
+  const { state, formAction, isPending } = useRemoval();
+  const { isAsking, ask, keep, opener, back } = useAsking(name);
+  const problem = <ImageProblemNotice error={state.error} />;
+
+  if (!isAsking) {
+    return (
+      <div>
+        <Button
+          ref={opener}
+          data-remove
+          type="button"
+          variant="ghost"
+          size="sm"
+          focusableWhenDisabled
+          disabled={isPending}
+          aria-label={`${t(isPending ? "removing" : "remove")}: ${name}`}
+          onClick={ask}
+        >
+          {isPending ? t("removing") : t("remove")}
+        </Button>
+        {problem}
+      </div>
+    );
+  }
 
   return (
-    <form action={formAction}>
+    <form action={formAction} className="min-w-0">
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="imageId" value={imageId} />
-
-      <Button type="submit" variant="ghost" size="sm" disabled={isPending}>
-        {isPending ? t("removing") : t("remove")}
-      </Button>
-
-      <ImageProblemNotice error={state.error} />
+      <Question
+        ask={isOnly ? t("removeThis") : t("removePrompt", { name })}
+        says={[words("undone")]}
+        confirm={words("remove")}
+        pending={t("removing")}
+        isPending={isPending}
+        keep={words("keep")}
+        onKeep={keep}
+        back={back}
+        problem={problem}
+      />
     </form>
   );
 }

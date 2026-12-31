@@ -187,12 +187,15 @@ describe("the panel of a price, from the keyboard", () => {
       key(w.photos.removeNumbered.replace("{position}", String(position)));
 
     await press(remove(2));
+    await press(key(w.photos.removeConfirm));
     expect(document.activeElement?.textContent).toBe(w.photos.removing);
     rerender(correcting({ photos: ["one"] }));
     await answer({});
     await waitFor(() => expect(document.activeElement).toBe(remove(1)));
 
     await userEvent.keyboard("{Enter}");
+    expect(document.activeElement).toBe(key(words.ask.keep));
+    await press(key(w.photos.removeConfirm));
     rerender(correcting({ photos: [] }));
     await answer({});
     await waitFor(() => expect(document.activeElement).toBe(key(w.photos.choose)));
@@ -219,6 +222,7 @@ describe("a photo of a price that is being corrected", () => {
     const save = key("Save THB 640.00");
 
     await press(key(w.photos.removeNumbered.replace("{position}", "1")));
+    await press(key(w.photos.removeConfirm));
     await isWaiting(save);
     expect(key(w.delete).ariaDisabled).toBe("true");
     screen.getByLabelText("Supplier").focus();
@@ -232,7 +236,7 @@ describe("a photo of a price that is being corrected", () => {
     more.open = false;
     await answer({ error: "failed" });
     await waitFor(() => expect(more.open).toBe(true));
-    expect(screen.getByRole("alert").checkVisibility()).toBe(true);
+    expect(screen.getAllByRole("alert").at(-1)!.checkVisibility()).toBe(true);
     expect(save.ariaDisabled).not.toBe("true");
   });
 
@@ -300,6 +304,7 @@ describe("a photo that was refused, on a phone", () => {
   it("says why in sight, out of a More that was folded and over it", async () => {
     render(correcting());
     await press(key(w.photos.removeNumbered.replace("{position}", "1")));
+    await press(key(w.photos.removeConfirm));
 
     const more = document.querySelector("details")!;
 
@@ -307,7 +312,9 @@ describe("a photo that was refused, on a phone", () => {
     document.querySelector("footer")!.previousElementSibling!.scrollTop = 0;
     await answer({ error: "failed" });
 
-    const why = (await screen.findByRole("alert")).getBoundingClientRect();
+    const why = (
+      await screen.findByText(words.images.error.failed)
+    ).getBoundingClientRect();
 
     expect(why.top).toBeGreaterThan(0);
     expect(why.bottom).toBeLessThanOrEqual(

@@ -12,7 +12,19 @@ import {
 import { recordingEmail, type EmailStub } from "@/lib/email/email-stub";
 import { recordingRobot, type RobotStub } from "@/lib/wecom/robot-stub";
 
-import { addAssignee, createTender, setItemOutcome } from "./tenders";
+import { shortNames } from "@/lib/org/short-names";
+
+import { pricesThatGo } from "./goes-with-item";
+import { lossesMark } from "./losses";
+import { outcomeNews, requestItems } from "./request-items";
+import { loadTenderScreen } from "./tender-screen";
+import {
+  addAssignee,
+  addTenderItems,
+  createTender,
+  removeTenderItem,
+  setItemOutcome,
+} from "./tenders";
 
 /**
  * The news that follows a Tender Item being won or lost.
@@ -609,5 +621,476 @@ describe("where the outcome news sends people", () => {
 
     expect(addressedTo(robot, nok)).toContain("请进入系统打开该产品项");
     expect(addressedTo(robot, nok)).not.toContain("http");
+  });
+});
+
+describe("the question asked before it", () => {
+  /** What the Owner's page says about the Item, read as the page reads it. */
+  async function saysOf(tender: { id: string; itemId: string }, who = owner) {
+    const view = await loadTenderScreen(tender.id, { id: who.id, orgId }, await signedInAs(who));
+
+    if (view.tender === null) throw new Error("the Tender could not be read");
+
+    const item = requestItems({ ...view, tender: view.tender }, who.id)[0];
+    const isOwner = view.screen === "comparison";
+
+    return {
+      view,
+      news: outcomeNews(item, {
+        names: shortNames(view.members),
+        readerId: who.id,
+        postsToGroup: isOwner && view.postsToGroup,
+      }),
+    };
+  }
+
+  it("names who is told and nobody else: each once, and nobody who was disabled", async () => {
+    const tender = await aTender([nok, anong, owner]);
+
+    await quoteOn(tender.itemId, nok, "Ace Medical");
+    await quoteOn(tender.itemId, nok, "Siam Surgical");
+    await quoteOn(tender.itemId, anong, "Bangkok Medical");
+    await quoteOn(tender.itemId, owner, "Chao Phraya");
+
+    const disable = (disabled_at: string | null) =>
+      service.from("memberships").update({ disabled_at }).eq("user_id", anong.id).eq("org_id", orgId);
+
+    await disable("2026-08-09T00:00:00Z");
+
+    try {
+      const { news } = await saysOf(tender);
+      const email = recordingEmail();
+
+      await decide(tender.itemId, "won", recordingRobot(), email);
+
+      expect(news).toMatchObject({ people: ["Nok"], you: true, group: true, any: true });
+      expect(email.sent.map(({ payload }) => payload.to).sort()).toEqual([nok.email, owner.email].sort());
+    } finally {
+      await disable(null);
+    }
+  });
+
+  it("has nobody to name where nobody gave a price, and then nobody is told", async () => {
+    const tender = await aTender([nok]);
+    const { news } = await saysOf(tender);
+    const [email, robot] = [recordingEmail(), recordingRobot()];
+
+    await decide(tender.itemId, "lost", robot, email);
+    expect(news.any).toBe(false);
+    expect(email.sent).toEqual([]);
+    expect(mine(robot)).toEqual([]);
+  });
+
+  describe("where somebody else would be told by the time it is answered", () => {
+    /** The Owner's session answers with what its page said, while another one goes on working. */
+    const answer = async (itemId: string, told: string | null, outcome = "won") => {
+      const [robot, email] = [recordingRobot(), recordingEmail()];
+      const result = await setItemOutcome(
+        { itemId, outcome, decidedAt, told },
+        await signedInAs(owner),
+        { robot, email },
+      );
+      const { data } = await service.from("tender_items").select("outcome").eq("id", itemId).single();
+
+      return { result, sent: email.sent.length + mine(robot).length, saved: data!.outcome };
+    };
+    const refused = { result: { ok: false, reason: "news_changed" }, sent: 0, saved: null };
+    const asDisabled = (disabled_at: string | null) =>
+      service.from("memberships").update({ disabled_at }).eq("user_id", anong.id).eq("org_id", orgId);
+
+    it.each([
+      ["a first price", [], [nok]],
+      ["the price of a second colleague", [nok], [anong]],
+    ] as const)("saves and sends nothing after %s, and saves with what is so now", async (_what, before, since) => {
+      const tender = await aTender([nok, anong]);
+
+      for (const who of before) await quoteOn(tender.itemId, who, "Ace Medical");
+
+      const page = await saysOf(tender);
+
+      for (const who of since) await quoteOn(tender.itemId, who, "Bangkok Medical");
+      expect(await answer(tender.itemId, page.news.mark)).toEqual(refused);
+
+      const { news } = await saysOf(tender);
+
+      expect(news.people).toHaveLength(before.length + 1);
+      expect(await answer(tender.itemId, news.mark)).toMatchObject({ result: { ok: true }, saved: "won" });
+    });
+
+    it("saves and sends nothing after somebody was disabled", async () => {
+      const tender = await aTender([nok, anong]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+      await quoteOn(tender.itemId, anong, "Bangkok Medical");
+
+      const page = await saysOf(tender);
+
+      await asDisabled("2026-08-09T00:00:00Z");
+      try {
+        expect(await answer(tender.itemId, page.news.mark)).toEqual(refused);
+        expect((await saysOf(tender)).news.people).toEqual(["Nok"]);
+      } finally {
+        await asDisabled(null);
+      }
+    });
+
+    it("saves and sends nothing where a group has come, and shows no address of it", async () => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+      await service.from("group_robots").delete().eq("org_id", orgId);
+
+      const page = await saysOf(tender);
+
+      await service.from("group_robots").insert({ org_id: orgId, webhook_url: webhook, updated_by: owner.id });
+      expect(await answer(tender.itemId, page.news.mark)).toEqual(refused);
+      expect((await saysOf(tender)).news.mark).not.toContain("qyapi");
+    });
+
+    it("saves where the same colleague gave another price, which is no other news", async () => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      const page = await saysOf(tender);
+
+      await quoteOn(tender.itemId, nok, "Siam Surgical");
+      expect(await answer(tender.itemId, page.news.mark)).toMatchObject({ saved: "won" });
+    });
+
+    it("needs no mark for what is told to nobody, nor from a page that sends none", async () => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+      expect(await answer(tender.itemId, "nobody", "no_bid")).toMatchObject({ sent: 0, saved: "no_bid" });
+      expect(await answer(tender.itemId, null)).toMatchObject({ result: { ok: true }, saved: "won" });
+    });
+
+    it("gives a colleague no right to it", async () => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      const { news } = await saysOf(tender);
+      const result = await setItemOutcome(
+        { itemId: tender.itemId, outcome: "won", decidedAt, told: news.mark },
+        await signedInAs(nok),
+      );
+
+      expect(result).toEqual({ ok: false, reason: "not_owner_outcome" });
+    });
+  });
+
+  describe("where something changes while it is being saved or sent", () => {
+    /** Does something when the Outcome is about to be written, after everything was looked up. */
+    const beforeTheWrite = (act: () => Promise<unknown>) => {
+      const real = globalThis.fetch;
+
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const isWrite = init?.method === "PATCH" && String(input).includes("/tender_items");
+
+        if (isWrite) await act();
+
+        return real(input, init);
+      });
+    };
+    /** Does something while the first email is on its way. */
+    const whileEmailing = (act: () => Promise<unknown>) => {
+      const email = recordingEmail();
+      const { fetch } = email;
+
+      email.fetch = async (...args) => {
+        if (email.sent.length === 0) await act();
+
+        return fetch!(...args);
+      };
+
+      return email;
+    };
+    const save = async (
+      itemId: string,
+      over: Partial<Parameters<typeof setItemOutcome>[0]>,
+      email = recordingEmail(),
+    ) => {
+      const robot = recordingRobot();
+      const result = await setItemOutcome(
+        { itemId, outcome: "won", decidedAt, ...over },
+        await signedInAs(owner),
+        { robot, email },
+      );
+
+      return { result, posts: mine(robot).length, to: email.sent.map(({ payload }) => payload.to) };
+    };
+    const noGroup = () => service.from("group_robots").delete().eq("org_id", orgId);
+    const aGroup = (address = webhook) =>
+      service
+        .from("group_robots")
+        .upsert({ org_id: orgId, webhook_url: address, updated_by: owner.id }, { onConflict: "org_id" });
+
+    afterEach(async () => {
+      vi.restoreAllMocks();
+      await aGroup();
+    });
+
+    it("tells nobody of a win that was to be silent, when the first price comes with it", async () => {
+      const tender = await aTender([nok]);
+      const { news } = await saysOf(tender);
+
+      expect(news.mark).toBe("");
+      beforeTheWrite(() => quoteOn(tender.itemId, nok, "Ace Medical"));
+      expect(await save(tender.itemId, { told: news.mark })).toEqual({
+        result: { ok: true },
+        posts: 0,
+        to: [],
+      });
+      expect(await notificationsOn(tender.itemId)).toEqual([]);
+    });
+
+    it("tells no second colleague, whose price comes with it", async () => {
+      const tender = await aTender([nok, anong]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      const { news } = await saysOf(tender);
+
+      beforeTheWrite(() => quoteOn(tender.itemId, anong, "Bangkok Medical"));
+      expect(await save(tender.itemId, { told: news.mark })).toMatchObject({ to: [nok.email] });
+      expect((await notificationsOn(tender.itemId)).map((row) => row.user_id)).toEqual([nok.id]);
+    });
+
+    it.each([
+      ["set up", null],
+      ["changed to another one", `${webhook}-before`],
+    ])("posts to no group that is %s while the emails go out", async (_what, before) => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+      if (before === null) await noGroup();
+      else await aGroup(before);
+
+      const { news } = await saysOf(tender);
+      const sent = await save(
+        tender.itemId,
+        { told: news.mark },
+        whileEmailing(async () => aGroup()),
+      );
+
+      expect(sent).toEqual({ result: { ok: true }, posts: 0, to: [nok.email] });
+    });
+
+    it.each([
+      ["as they were asked about", undefined],
+      ["over one that was there", "lost"],
+    ])("saves one of two answers given at once, and tells of it once, %s", async (_what, first) => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+      if (first) await decide(tender.itemId, first, recordingRobot());
+
+      const { news } = await saysOf(tender);
+      const told = news.mark;
+      const both = Promise.withResolvers<void>();
+      let writing = 0;
+
+      beforeTheWrite(async () => {
+        if (++writing === 2) both.resolve();
+        await both.promise;
+      });
+
+      const answers = await Promise.all([
+        save(tender.itemId, { told, shown: first ?? null }),
+        save(tender.itemId, { told, shown: first ?? null }),
+      ]);
+
+      expect(answers.map(({ result }) => result)).toContainEqual({ ok: true });
+      expect(answers.map(({ result }) => result)).toContainEqual({
+        ok: false,
+        reason: "outcome_changed",
+      });
+      expect(answers.flatMap(({ to }) => to)).toEqual([nok.email]);
+      expect(
+        (await notificationsOn(tender.itemId)).filter(({ type }) => type === "outcome:won"),
+      ).toHaveLength(1);
+    });
+
+    it("writes nothing over a decision that the page did not show", async () => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      const { news } = await saysOf(tender);
+
+      await decide(tender.itemId, "won", recordingRobot());
+      for (const outcome of ["lost", "won", null]) {
+        expect(await save(tender.itemId, { outcome, told: news.mark, shown: null })).toEqual({
+          result: { ok: false, reason: "outcome_changed" },
+          posts: 0,
+          to: [],
+        });
+      }
+
+      const { data } = await service.from("tender_items").select("outcome").eq("id", tender.itemId).single();
+
+      expect(data).toEqual({ outcome: "won" });
+    });
+  });
+
+  it("sends nothing on a page that could not read who is told, and knows that without a price nobody is", async () => {
+    const tender = await aTender([nok]);
+    const unread = async () => {
+      const { view } = await saysOf(tender);
+      const [row] = requestItems(view as never, owner.id);
+
+      return outcomeNews(row, { names: new Map(), readerId: owner.id, postsToGroup: false });
+    };
+
+    expect((await unread()).mark).toBe("");
+    await quoteOn(tender.itemId, nok, "Ace Medical");
+
+    const { mark, people } = await unread();
+    const email = recordingEmail();
+
+    expect(people).toBeNull();
+    expect(
+      await setItemOutcome(
+        { itemId: tender.itemId, outcome: "won", decidedAt, told: mark },
+        await signedInAs(owner),
+        { email, robot: recordingRobot() },
+      ),
+    ).toEqual({ ok: false, reason: "news_changed" });
+    expect(email.sent).toEqual([]);
+  });
+
+  describe("an Item that is removed after more has come to it than the question named", () => {
+    const twoItems = async () => {
+      const tender = await aTender([nok, anong]);
+      const added = await addTenderItems(
+        {
+          tenderId: tender.id,
+          items: [{ productName: "Masks", description: null, quantity: 10, unit: "piece" }],
+        },
+        await signedInAs(owner),
+      );
+
+      if (!added.ok) throw new Error(added.reason);
+
+      return tender;
+    };
+    /** What the edit page of this reader sends along. */
+    const namedFor = async (tender: { id: string; itemId: string }, who: typeof owner) => {
+      const { view } = await saysOf(tender, who);
+      const prices = await pricesThatGo(view.tender!, view.members, who.id, await signedInAs(who));
+
+      return lossesMark("PICC catheter 4Fr", prices!.get(tender.itemId) ?? [], 0);
+    };
+    const remove = async (itemId: string, who: typeof owner, named: string) =>
+      removeTenderItem(itemId, await signedInAs(who), named);
+    const isThere = async (itemId: string) =>
+      (await service.from("tender_items").select("id").eq("id", itemId)).data?.length === 1;
+    const changed = { ok: false, reason: "losses_changed" };
+
+    it("stays when a price came, and goes with the answer to what is so now", async () => {
+      const tender = await twoItems();
+      const before = await namedFor(tender, owner);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+      expect(await remove(tender.itemId, owner, before)).toEqual(changed);
+      expect(await isThere(tender.itemId)).toBe(true);
+      expect(await remove(tender.itemId, owner, await namedFor(tender, owner))).toEqual({ ok: true });
+      expect(await isThere(tender.itemId)).toBe(false);
+    });
+
+    it("stays when a photo, a picture or another name came", async () => {
+      const tender = await twoItems();
+      const quoteId = await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      for (const change of [
+        () =>
+          service.from("quote_photos").insert({
+            org_id: orgId,
+            quote_id: quoteId,
+            storage_path: `${orgId}/quotes/${quoteId}/two.jpg`,
+            uploaded_by_user_id: nok.id,
+          }),
+        () =>
+          service.from("reference_images").insert({
+            org_id: orgId,
+            tender_id: tender.id,
+            tender_item_id: tender.itemId,
+            storage_path: `${orgId}/tenders/${tender.id}/one.jpg`,
+            uploaded_by_user_id: nok.id,
+          }),
+        () => service.from("tender_items").update({ product_name: "Gauze" }).eq("id", tender.itemId),
+      ]) {
+        const { data: pictures } = await service
+          .from("reference_images")
+          .select("id")
+          .eq("tender_item_id", tender.itemId);
+        const { view } = await saysOf(tender);
+        const prices = await pricesThatGo(view.tender!, [], owner.id, await signedInAs(owner));
+        const named = lossesMark("PICC catheter 4Fr", prices!.get(tender.itemId)!, pictures!.length);
+
+        expect((await change()).error).toBeNull();
+        expect(await remove(tender.itemId, owner, named)).toEqual(changed);
+      }
+    });
+
+    it("tells a colleague nothing of a price that is not theirs", async () => {
+      const tender = await twoItems();
+      const before = await namedFor(tender, anong);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+      expect(await namedFor(tender, anong)).toBe(before);
+      expect(await remove(tender.itemId, anong, before)).toEqual({ ok: true });
+    });
+
+    it("stays when the colleague gave a price of their own since", async () => {
+      const tender = await twoItems();
+      const before = await namedFor(tender, anong);
+
+      await quoteOn(tender.itemId, anong, "Bangkok Medical");
+      expect(await remove(tender.itemId, anong, before)).toEqual(changed);
+    });
+  });
+
+  it("knows of the group and not its address, and tells a colleague neither", async () => {
+    const tender = await aTender([nok, anong]);
+
+    await quoteOn(tender.itemId, anong, "Bangkok Medical");
+
+    const [owners, colleagues] = [await saysOf(tender), await saysOf(tender, nok)];
+
+    expect(owners.view).toMatchObject({ postsToGroup: true });
+    expect(JSON.stringify(owners.view)).not.toContain("qyapi");
+    expect(colleagues.view).not.toHaveProperty("postsToGroup");
+    expect(colleagues.news).toEqual({ people: [], you: false, group: false, any: false, mark: "" });
+  });
+
+  it("counts for the Owner what goes with an Item, and for a colleague only their own", async () => {
+    const tender = await aTender([nok, anong]);
+
+    const withPhoto = await quoteOn(tender.itemId, nok, "Ace Medical");
+
+    await quoteOn(tender.itemId, nok, "Siam Surgical");
+    await quoteOn(tender.itemId, anong, "Bangkok Medical");
+    await service.from("quote_photos").insert({
+      org_id: orgId,
+      quote_id: withPhoto,
+      storage_path: `${orgId}/quotes/${withPhoto}/one.jpg`,
+      uploaded_by_user_id: nok.id,
+    });
+
+    const goes = async (who: { id: string; email: string }) => {
+      const { view } = await saysOf(tender, { ...owner, ...who });
+      const prices = await pricesThatGo(view.tender!, view.members, who.id, await signedInAs(who));
+
+      return prices?.get(tender.itemId) ?? [];
+    };
+
+    expect(await goes(owner)).toEqual([
+      { userId: nok.id, name: "Nok", count: 2, hasPhotos: true },
+      { userId: anong.id, name: "Anong", count: 1, hasPhotos: false },
+    ]);
+    expect(await goes(anong)).toEqual([{ userId: anong.id, name: "Anong", count: 1, hasPhotos: false }]);
   });
 });

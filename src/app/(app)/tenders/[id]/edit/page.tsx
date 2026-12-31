@@ -18,6 +18,7 @@ import { listReferenceImages } from "@/lib/images/reference-images";
 import { listMembers, ownerOptions } from "@/lib/org/members";
 import { orgSettingsOf } from "@/lib/org/org";
 import { referenceImageCap, remainingUnderCap } from "@/lib/plan/plan";
+import { pricesThatGo } from "@/lib/tenders/goes-with-item";
 import { getTender, mayHandOver } from "@/lib/tenders/tenders";
 
 export default async function EditTenderPage({
@@ -38,14 +39,20 @@ export default async function EditTenderPage({
   // reads still happening when there is no such Tender — they come back empty through
   // RLS and are thrown away, which is one wasted trip on the mistaken link in exchange
   // for two removed from every real edit.
-  const [tender, members, referenceImages, settings] = await Promise.all([
-    getTender(id, user.orgId, store),
-    listMembers(user.orgId),
+  const tenderRead = getTender(id, user.orgId, store);
+  const membersRead = listMembers(user.orgId);
+  const [tender, members, referenceImages, settings, prices] = await Promise.all([
+    tenderRead,
+    membersRead,
     listReferenceImages(id, store),
     // A fourth, for the plan's cap on Reference Images. It joins the batch rather than
     // being read inside the Section below, where it would not begin until React rendered
     // that far down — later than serial.
     orgSettingsOf(user.orgId),
+    // What removing an Item takes along, for the question that is asked first.
+    Promise.all([tenderRead, membersRead]).then(([read, people]) =>
+      read === null ? null : pricesThatGo(read, people, user.id, store),
+    ),
   ]);
 
   if (!tender) notFound();
@@ -96,6 +103,10 @@ export default async function EditTenderPage({
                 members={members}
                 callerId={user.id}
                 isOwner={tender.ownerUserId === user.id}
+                prices={prices === null ? null : (prices.get(item.id) ?? [])}
+                pictureCount={
+                  referenceImages.filter((image) => image.tenderItemId === item.id).length
+                }
                 // The last Item cannot go: a Tender that asks for nothing is a Tender
                 // nobody can Bid on, and the server refuses it either way.
                 removable={tender.items.length > 1}

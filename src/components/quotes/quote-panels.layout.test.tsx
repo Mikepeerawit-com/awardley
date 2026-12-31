@@ -143,14 +143,17 @@ describe.each(locales)("a second button in the panel, read in %s", (...language)
     ],
     [
       "correcting a price",
+      words.photos.removeConfirm,
+      words.photos.removing,
+      // Removing a photo asks first, and what works is the answer.
       words.photos.removeNumbered.replace("{position}", "1"),
-      words.photos.removingNumbered.replace("{position}", "1"),
     ],
     ["deleting the price that was chosen", words.deleteConfirm, words.deleting],
-  ] as const)("says what it is doing on %s", async (name, before, after) => {
+  ])("says what it is doing on %s", async (name, before, after, asks?: string) => {
     const user = userEvent.setup();
 
-    draw(name, language);
+    draw(name as Parameters<typeof draw>[0], language);
+    if (asks) await user.click(screen.getByRole("button", { name: asks }));
     await user.click(screen.getByRole("button", { name: before }));
 
     const pressed = screen.getByRole<HTMLButtonElement>("button", { name: after });

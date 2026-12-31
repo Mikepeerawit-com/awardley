@@ -287,7 +287,16 @@
       "materialCode": "Material code",
       "clientRequestNumber": "Client's request number",
       "materialCodeLine": "Material code: {code}",
-      "clientRequestNumberLine": "Client's request number: {number}"
+      "clientRequestNumberLine": "Client's request number: {number}",
+      "removePrompt": "Remove “{item}”?",
+      "yourPricesGo": "{count, plural, =1 {Your price goes with it.} other {Your # prices go with it.}}",
+      "pricesOfOneGo": "{count, plural, =1 {# price from {name} goes with it.} other {# prices from {name} go with it.}}",
+      "pricesGo": "{count} prices go with it: {list}.",
+      "pricesFrom": "{count} from {name}",
+      "pricesFromYou": "{count} from you",
+      "pricesUnread": "If it has prices, they go with it, with any supplier photos.",
+      "photosGo": "Supplier photos go too.",
+      "picturesStay": "{count, plural, =1 {Its client picture stays} other {Its # client pictures stay}} on the client request, not linked to an item."
     },
     "form": {
       "create": "Save client request",
@@ -321,7 +330,10 @@
       "assignTo": "Item this picture is of",
       "remove": "Remove",
       "removing": "Removing…",
-      "altOf": "Client picture: {label}"
+      "altOf": "Client picture: {label}",
+      "removePrompt": "Remove {name}?",
+      "removeThis": "Remove this picture?",
+      "numbered": "Picture {number} ({label})"
     },
     "error": {
       "forbidden": "You are not signed in, or this is the owner's to change.",
@@ -340,6 +352,9 @@
       "invalid_quantity": "Give each item a quantity above zero, with 3 decimals at most.",
       "last_item": "This is the only item, so it cannot be removed.",
       "invalid_outcome": "That is not an answer that can be saved for an item.",
+      "news_changed": "Who is told has changed since this page was opened, so nothing was saved. Look again, then answer.",
+      "outcome_changed": "The client's answer on this item was changed since this page was opened. Nothing was saved or sent now; the picker shows the newest answer.",
+      "losses_changed": "What goes with this item has changed since this page was opened, so nothing was removed. Look again, then answer.",
       "plan_limit": "Your plan's limit of open client requests is reached. Fill in the client's answers on one, or upgrade.",
       "failed": "That could not be saved. Try again.",
       "connection_lost": "Connection lost. Check the list of client requests before saving again.",
@@ -376,7 +391,21 @@
         "partial": "Some items won, some lost."
       },
       "save": "Save",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "ask": {
+        "won": "Mark “{item}” as won?",
+        "lost": "Mark “{item}” as lost?"
+      },
+      "mark": {
+        "won": "Mark as won",
+        "lost": "Mark as lost"
+      },
+      "tells": "An email goes out at once to {people}.",
+      "tellsUnread": "Who gets an email could not be read just now. Nothing is saved or sent before it is.",
+      "you": "you",
+      "group": "The news is also posted in your WeCom group.",
+      "groupOnly": "The news is posted at once in your WeCom group.",
+      "cancel": "Cancel"
     },
     "list": {
       "label": "The client's list",
@@ -683,7 +712,11 @@
       "savedWithout": "The price from {supplier} is saved. These photos did not upload: {names}",
       "savedUnsure": "The price from {supplier} is saved. These photos may be saved with it already: {names}",
       "mayBeTwice": "The connection was lost before Awardley answered. Trying again may save them twice; you can remove the extra ones under Correct price.",
-      "retry": "Try those photos again"
+      "retry": "Try those photos again",
+      "removePrompt": "Remove this photo?",
+      "removeThisOne": "Remove photo {position}?",
+      "removedAtOnce": "It goes at once, not when you save the price.",
+      "removeConfirm": "Remove it"
     },
     "noSupplier": {
       "title": "No supplier found",
@@ -1036,5 +1069,10 @@
   "day": {
     "short": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}}",
     "full": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {year}"
+  },
+  "ask": {
+    "undone": "This cannot be undone.",
+    "keep": "Keep it",
+    "remove": "Remove it"
   }
 }

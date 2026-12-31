@@ -4,7 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import { Ellipsis } from "lucide-react";
 import { useActionState, useRef, useState, type ReactElement, type ReactNode, type Ref } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Question } from "@/components/ui/ask-first";
 import { closeOnceAnswered, whileBusy } from "@/components/ui/keeps-focus";
 import { orNoAnswer, type NoAnswer, type PressAction } from "@/lib/lost-reply";
 import { cn } from "@/lib/utils";
@@ -161,27 +161,21 @@ export function RiskyMenuAction<E extends string>({
       <form
         action={formAction}
         onSubmit={() => setAsking(true)}
-        className="flex max-w-80 flex-col gap-3 p-3 lg:max-w-70 lg:p-2"
+        className="max-w-80 p-3 lg:max-w-70 lg:p-2"
       >
         {hidden}
         <input type="hidden" name="clearingSelection" value="true" />
-        <p role="alert" className="flex flex-col gap-1 break-words">
-          <span className="font-medium">{words.ask}</span>
-          <span className="text-muted-foreground">{words.why}</span>
-        </p>
-        {/* Refused again, and for another reason than the one just asked about. */}
-        {refused || isPending ? null : problem(state.error)}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="destructive" focusableWhenDisabled disabled={isPending}>
-            {isPending ? words.doing : words.confirm}
-          </Button>
-          {isPending ? null : (
-            // The line pressed has gone, and the keyboard goes on from the answer that costs nothing.
-            <Button autoFocus type="button" variant="ghost" onClick={onSaved}>
-              {words.keep}
-            </Button>
-          )}
-        </div>
+        <Question
+          ask={words.ask}
+          says={[words.why]}
+          confirm={words.confirm}
+          pending={words.doing}
+          isPending={isPending}
+          keep={words.keep}
+          onKeep={onSaved}
+          // Refused again, and for another reason than the one just asked about.
+          problem={refused || isPending ? null : problem(state.error)}
+        />
       </form>
     );
   }

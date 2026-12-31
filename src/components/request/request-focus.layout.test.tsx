@@ -273,7 +273,8 @@ describe("a client request, from the keyboard", () => {
     document.querySelector("details")!.open = true;
 
     for (const [name, choice] of [
-      ["Client's answer for Gloves", "won"],
+      // One that nobody is told of: a win and a loss ask first, and are refused beside the question.
+      ["Client's answer for Gloves", "no_bid"],
       ["Picture 1: for which item", "one"],
     ]) {
       const picker = () => screen.getByRole("combobox", { name }) as HTMLSelectElement;

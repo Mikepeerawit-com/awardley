@@ -11,6 +11,7 @@ import {
   type AnnouncedOutcome,
 } from "@/lib/messaging/messages";
 import { createServiceClient } from "@/lib/supabase/service-client";
+import { newsMark, toldOfOutcome } from "@/lib/tenders/outcome";
 import { webhookFor } from "@/lib/wecom/group-robot";
 import { sendGroupMessages, type GroupMessage, type RobotBoundary } from "@/lib/wecom/robot";
 
@@ -80,6 +81,11 @@ export type OutboundBoundary = { robot?: RobotBoundary; email?: EmailBoundary };
  * Tell everybody who quoted — by email always, in the group as well when the org has a
  * robot (ADR-0034) — and leave a bell row for each of them.
  *
+ * **Nobody beyond `audience`**, which is who was looked up before the save and who the Owner was
+ * told of. Everything is read again here, and what has come since is left out: a first price, a
+ * colleague let back in, a group set up while the emails go out. Whoever has gone since is left
+ * out too.
+ *
  * Best effort throughout: it returns nothing, and every branch that cannot proceed simply
  * stops rather than reporting. Nothing it calls raises past it — `supabase-js` answers
  * with an `error` field rather than an exception, both transports turn every wire and
@@ -91,7 +97,11 @@ export type OutboundBoundary = { robot?: RobotBoundary; email?: EmailBoundary };
  * has already succeeded.
  */
 export async function announceOutcome(
-  { itemId, outcome }: { itemId: string; outcome: AnnouncedOutcome },
+  {
+    itemId,
+    outcome,
+    audience,
+  }: { itemId: string; outcome: AnnouncedOutcome; audience: OutcomeAudience },
   boundary: OutboundBoundary = {},
 ): Promise<void> {
   const service = createServiceClient();
@@ -114,13 +124,20 @@ export async function announceOutcome(
     .eq("tender_item_id", itemId)
     .overrideTypes<QuoterRow[], { merge: false }>();
 
-  const quoterIds = [...new Set((quotes ?? []).map((quote) => quote.created_by_user_id))];
+  const quoterIds = [...new Set((quotes ?? []).map((quote) => quote.created_by_user_id))].filter(
+    (id) => audience.quoterIds.includes(id),
+  );
 
   // Nobody sourced this Item, so there is nobody the news is feedback for. The Tender's
   // own outcome is on the worklist, where the Owner will read it.
   if (quoterIds.length === 0) return;
 
   const people = await peopleById(quoterIds, item.org_id);
+
+  // Not told when it was looked up, so not told now: by email, nor by name in the group.
+  for (const [id, person] of people) {
+    if (!audience.toldIds.includes(id)) people.set(id, { ...person, disabled: true, wecomUserid: null });
+  }
 
   // Who we actually bid. Null when the Item was decided with no Quote ever selected —
   // ordinary on a `lost` Item nobody got round to picking a Quote for.
@@ -193,7 +210,8 @@ export async function announceOutcome(
   // An org that has not set up a Group Robot has not failed a send. There is nowhere
   // to post and nothing to retry; the emails and bell rows above are what it gets —
   // which since ADR-0034 is the whole story rather than a downgrade.
-  if (webhook === null) return;
+  // Another group than the one that was looked up is one nobody was asked about.
+  if (webhook === null || webhook !== audience.webhook) return;
 
   // One call rather than two, so the ~3s pacing sits between the winner's message and the
   // rest — a two-message burst is inside the cap either way, but pacing lives in the
@@ -209,6 +227,49 @@ export async function announceOutcome(
       `Outcome news for tender_item ${item.id} was refused: ${result.detail}`,
     );
   }
+}
+
+/**
+ * **Who a win or a loss is told to**, as it was looked up before the Outcome was saved. It goes on
+ * to the sending as the most that may be told, so that nobody hears of it who came after.
+ */
+export type OutcomeAudience = {
+  /** Everybody who gave a price: the bell, and the group message. */
+  quoterIds: string[];
+  /** Those of them who get an email. */
+  toldIds: string[];
+  /** Where the group is posted to. Never leaves the server. */
+  webhook: string | null;
+};
+
+/** Who would be told if this Item were won or lost now. Null when it could not be read. */
+export async function outcomeAudience(
+  itemId: string,
+  orgId: string,
+): Promise<OutcomeAudience | null> {
+  const { data: quotes, error } = await createServiceClient()
+    .from("quotes")
+    .select("created_by_user_id")
+    .eq("tender_item_id", itemId)
+    .eq("org_id", orgId);
+
+  if (error !== null) return null;
+  if (quotes.length === 0) return { quoterIds: [], toldIds: [], webhook: null };
+
+  const quoterIds = [...new Set(quotes.map((quote) => quote.created_by_user_id as string))];
+  const [people, webhook] = await Promise.all([peopleById(quoterIds, orgId), webhookFor(orgId)]);
+
+  // Whoever gave a price has a row here, disabled or not: none at all is a read that failed.
+  if (people.size === 0) return null;
+
+  const told = toldOfOutcome(quoterIds, people, ({ disabled }) => disabled);
+
+  return { quoterIds, toldIds: told.map(([id]) => id), webhook };
+}
+
+/** The same as {@link newsMark} writes it, to hold against what the question said. */
+export function markOf({ toldIds, webhook }: OutcomeAudience): string {
+  return newsMark(toldIds, webhook !== null);
 }
 
 /**
@@ -237,11 +298,7 @@ function outcomeEmails({
   people: Map<string, Recipient>;
   link: string | null;
 }): EmailMessage[] {
-  return quoterIds.flatMap((userId) => {
-    const person = people.get(userId);
-
-    if (person === undefined || person.disabled) return [];
-
+  return toldOfOutcome(quoterIds, people, ({ disabled }) => disabled).map(([userId, person]) => {
     const content =
       userId === selectedBy
         ? selectedQuoteOutcomeEmail({
@@ -266,7 +323,7 @@ function outcomeEmails({
             link,
           });
 
-    return [{ to: person.email, ...content }];
+    return { to: person.email, ...content };
   });
 }
 

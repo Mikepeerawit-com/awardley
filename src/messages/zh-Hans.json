@@ -287,7 +287,16 @@
       "materialCode": "物料编码",
       "clientRequestNumber": "客户申请编号",
       "materialCodeLine": "物料编码：{code}",
-      "clientRequestNumberLine": "客户申请编号：{number}"
+      "clientRequestNumberLine": "客户申请编号：{number}",
+      "removePrompt": "确定移除“{item}”吗？",
+      "yourPricesGo": "{count, plural, =1 {你填写的价格} other {你填写的 # 个价格}}会一并移除。",
+      "pricesOfOneGo": "{name} 填写的{count, plural, =1 {价格} other { # 个价格}}会一并移除。",
+      "pricesGo": "{count} 个价格会一并移除：{list}。",
+      "pricesFrom": "{name} {count} 个",
+      "pricesFromYou": "你 {count} 个",
+      "pricesUnread": "如果它有价格，价格和供应商照片也会一并移除。",
+      "photosGo": "供应商照片也会一并移除。",
+      "picturesStay": "{count, plural, =1 {这个产品项的客户参考图} other {这个产品项的 # 张客户参考图}}会留在客户询价中，但不再对应任何产品项。"
     },
     "form": {
       "create": "保存客户询价",
@@ -321,7 +330,10 @@
       "assignTo": "此图对应的产品项",
       "remove": "移除",
       "removing": "移除中…",
-      "altOf": "客户参考图：{label}"
+      "altOf": "客户参考图：{label}",
+      "removePrompt": "确定移除“{name}”吗？",
+      "removeThis": "确定移除这张图片吗？",
+      "numbered": "图片 {number}（{label}）"
     },
     "error": {
       "forbidden": "您尚未登录，或此项只有负责人可以更改。",
@@ -340,6 +352,9 @@
       "invalid_quantity": "每个产品项的数量必须大于零，最多三位小数。",
       "last_item": "这是唯一的产品项，无法移除。",
       "invalid_outcome": "这不是可以记录在产品项上的答复。",
+      "news_changed": "打开此页面后，会收到通知的人有变化，因此没有保存。请重新查看后再确认。",
+      "outcome_changed": "打开此页面后，该产品项的客户答复已有变化。这次没有保存，也没有发送通知；选择框中显示的是最新答复。",
+      "losses_changed": "打开此页面后，会随该产品项一并移除的内容有变化，因此没有移除。请重新查看后再确认。",
       "plan_limit": "当前套餐可同时进行的客户询价数量已满。请先为其中一份填写客户的答复，或升级套餐。",
       "failed": "保存失败，请重试。",
       "connection_lost": "连接中断。请先查看客户询价列表，再重新保存。",
@@ -376,7 +391,21 @@
         "partial": "有些产品项中标，有些未中标。"
       },
       "save": "保存",
-      "saving": "保存中…"
+      "saving": "保存中…",
+      "ask": {
+        "won": "确定将“{item}”标记为中标吗？",
+        "lost": "确定将“{item}”标记为未中标吗？"
+      },
+      "mark": {
+        "won": "标记为中标",
+        "lost": "标记为未中标"
+      },
+      "tells": "系统会立即发邮件通知{people}。",
+      "tellsUnread": "暂时无法读取会收到邮件的人员。读取到之前，不会保存，也不会发送。",
+      "you": "你",
+      "group": "消息也会发到企业微信群。",
+      "groupOnly": "消息会立即发到企业微信群。",
+      "cancel": "取消"
     },
     "list": {
       "label": "客户的清单",
@@ -683,7 +712,11 @@
       "savedWithout": "{supplier} 的价格已保存。以下照片未能上传：{names}",
       "savedUnsure": "{supplier} 的价格已保存。以下照片可能也已经保存：{names}",
       "mayBeTwice": "Awardley 还没有回应，网络连接就中断了。重新上传可能会让照片重复保存；多余的照片可以在“更正价格”中删除。",
-      "retry": "重新上传这些照片"
+      "retry": "重新上传这些照片",
+      "removePrompt": "确定删除这张照片吗？",
+      "removeThisOne": "确定删除第 {position} 张照片吗？",
+      "removedAtOnce": "照片会立即删除，不会等到保存价格时。",
+      "removeConfirm": "确认删除"
     },
     "noSupplier": {
       "title": "找不到供应商",
@@ -1036,5 +1069,10 @@
   "day": {
     "short": "{month}月{day}日",
     "full": "{year}年{month}月{day}日"
+  },
+  "ask": {
+    "undone": "此操作无法撤销。",
+    "keep": "保留",
+    "remove": "确认移除"
   }
 }

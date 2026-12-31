@@ -40,6 +40,39 @@ export function isItemOutcome(value: string): value is ItemOutcome {
   return (itemOutcomes as readonly string[]).includes(value);
 }
 
+/** Whether recording it is news: only a win and a loss are told to anybody. */
+export function isAnnounced(outcome: string | null): outcome is "won" | "lost" {
+  return outcome === "won" || outcome === "lost";
+}
+
+/**
+ * **Who a win or a loss is told to**, of the people who gave a price for the Item: each once,
+ * and nobody who has been disabled.
+ *
+ * The one rule for it. The emails are sent by it (`outcome-news`), and the question asked before
+ * the Outcome is recorded names people by it, so that the two cannot differ. `people` are the
+ * organisation's, by id.
+ */
+export function toldOfOutcome<P>(
+  quoterIds: Iterable<string>,
+  people: ReadonlyMap<string, P>,
+  isDisabled: (person: P) => boolean = () => false,
+): [id: string, person: P][] {
+  return [...new Set(quoterIds)].flatMap((id) => {
+    const person = people.get(id);
+
+    return person === undefined || isDisabled(person) ? [] : [[id, person] as [string, P]];
+  });
+}
+
+/**
+ * Who a win or a loss is told to, in short: the page sends it back with the answer, and the
+ * server saves only if it still holds. Empty where nobody is told and nothing was asked.
+ */
+export function newsMark(toldIds: string[], toGroup: boolean): string {
+  return [...toldIds.toSorted(), ...(toGroup ? ["group"] : [])].join(",");
+}
+
 /**
  * Whether the client is offered this Item: not one we declined, nor one they took back.
  *

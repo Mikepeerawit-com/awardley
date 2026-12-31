@@ -294,6 +294,8 @@ describe.each<Locale>(["en", "zh-Hans"])(
         const outcomePicker = page.getByRole("combobox", { name: data.outcomeLabel });
 
         await outcomePicker.selectOption({ label: t.tenders.outcome.value.won });
+        // Asked first, because the people who gave a price are told at once.
+        await page.getByRole("button", { name: t.tenders.outcome.mark.won, exact: true }).click();
         await waitVisible(page.getByText(data.won, { exact: true }));
 
         // Return to the worklist: a fully won Tender leaves the open list.

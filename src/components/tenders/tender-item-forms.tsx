@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
 import {
   addTenderItemsAction,
@@ -16,9 +16,13 @@ import { TenderItemInputs } from "@/components/tenders/tender-item-fields";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
 import { useItemList } from "@/components/tenders/use-item-list";
 import { useListSave } from "@/components/tenders/use-list-save";
+import { Question, useAsking } from "@/components/ui/ask-first";
 import { Button } from "@/components/ui/button";
 import { Fold } from "@/components/ui/fold";
 import type { Member } from "@/lib/org/members";
+import { orNoAnswer } from "@/lib/lost-reply";
+import type { PricesFrom } from "@/lib/tenders/goes-with-item";
+import { lossesMark } from "@/lib/tenders/losses";
 import { itemAsSubmitted } from "@/lib/tenders/tender-form";
 import type { TenderItem } from "@/lib/tenders/tenders";
 
@@ -31,7 +35,7 @@ const initialState: TenderFormState = {};
  * carry the typing back so the inputs can be restored from it. Written once because both
  * forms below ask the question and an Item's own form asks it of two actions.
  */
-function wasRefused(state: TenderFormState): boolean {
+function wasRefused(state: { error?: unknown; submitted?: unknown }): boolean {
   return state.error !== undefined || state.submitted !== undefined;
 }
 
@@ -72,9 +76,12 @@ function wasRefused(state: TenderFormState): boolean {
  * between the two targets rather than a finger's width.
  *
  * `form={...}` is what makes that possible: a submit button may sit outside the form it
- * posts, addressed by id. Both forms therefore render their hidden fields and their
- * refusal notice and nothing else, and the buttons live below them in a row of their own.
+ * posts, addressed by id. The save's button lives below its form in a row of its own.
  * The ids are built from the Item's, because this screen draws one of these per Item.
+ *
+ * **Removing asks first** (ADR-0045), under that row and over the width of the card, and says
+ * what goes with the Item. The form that removes it is the question's, and sends along what the
+ * question said: where something else would go by now nothing is removed, and it is asked anew.
  */
 export function EditTenderItemForm({
   tenderId,
@@ -82,6 +89,8 @@ export function EditTenderItemForm({
   members,
   callerId,
   isOwner,
+  prices = [],
+  pictureCount = 0,
   removable,
   defaultOpen = false,
 }: {
@@ -91,6 +100,13 @@ export function EditTenderItemForm({
   members: Member[];
   callerId: string;
   isOwner: boolean;
+  /**
+   * The prices on it that this reader may know of: every one for the Owner, their own for
+   * anybody else. Null when they could not be read.
+   */
+  prices?: PricesFrom[] | null;
+  /** How many of the client's pictures are of it. They stay. */
+  pictureCount?: number;
   removable: boolean;
   /**
    * **The one Item of a one-Item Tender**, which is the case the page can see and this
@@ -111,12 +127,22 @@ export function EditTenderItemForm({
     initialState,
   );
   const [removeState, removeAction, isRemoving] = useActionState(
-    removeTenderItemAction,
-    initialState,
+    orNoAnswer(removeTenderItemAction),
+    {},
+  );
+  const words = useTranslations("ask");
+  const losses = [
+    ...usePricesGoing(prices, { callerId, isOwner }),
+    ...(pictureCount > 0 ? [t("item.picturesStay", { count: pictureCount })] : []),
+    words("undone"),
+  ];
+  const { isAsking, isLate, ask, keep, opener, back } = useAsking(
+    [item.productName, ...losses].join("\n"),
+    false,
+    removeState.error === "losses_changed" ? removeState : null,
   );
 
   const saveId = `save-item-${item.id}`;
-  const removeId = `remove-item-${item.id}`;
 
   // Either action having been refused. Both say so inside the panel, so both have to
   // open it — the sentence explaining that the last Item on a Tender cannot go is no use
@@ -147,17 +173,6 @@ export function EditTenderItemForm({
           />
         </form>
 
-        {removable ? (
-          <form id={removeId} action={removeAction}>
-            <input type="hidden" name="tenderId" value={tenderId} />
-            <input type="hidden" name="itemId" value={item.id} />
-
-            {/* Above the buttons, which is where the refusal it explains was pressed. An
-                empty notice draws nothing, so this form is 0px on the ordinary pass. */}
-            <TenderProblemNotice error={removeState.error} />
-          </form>
-        ) : null}
-
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button
             type="submit"
@@ -168,17 +183,46 @@ export function EditTenderItemForm({
             {isPending ? t("form.saving") : t("form.save")}
           </Button>
 
-          {removable ? (
+          {removable && !isAsking ? (
             <Button
-              type="submit"
-              form={removeId}
+              ref={opener}
+              data-remove
+              type="button"
               variant="destructive"
+              focusableWhenDisabled
               disabled={isRemoving}
+              onClick={ask}
             >
               {isRemoving ? t("item.removing") : t("item.remove")}
             </Button>
           ) : null}
         </div>
+
+        {!removable ? null : isAsking ? (
+          <form action={removeAction}>
+            <input type="hidden" name="tenderId" value={tenderId} />
+            <input type="hidden" name="itemId" value={item.id} />
+            <input
+              type="hidden"
+              name="named"
+              value={lossesMark(item.productName, prices, pictureCount)}
+            />
+            <Question
+              ask={t("item.removePrompt", { item: item.productName })}
+              says={losses}
+              confirm={words("remove")}
+              pending={t("item.removing")}
+              isPending={isRemoving}
+              keep={words("keep")}
+              onKeep={keep}
+              back={back}
+              isLate={isLate}
+              problem={<TenderProblemNotice error={removeState.error} />}
+            />
+          </form>
+        ) : (
+          <TenderProblemNotice error={removeState.error} />
+        )}
 
         {/* This Item's Assignees, inside its own panel (ADR-0033, ADR-0031): the
             per-Item control lands where the reader already is when editing the Item.
@@ -199,6 +243,39 @@ export function EditTenderItemForm({
       </div>
     </Fold>
   );
+}
+
+/** What is said of the prices that go with an Item, a sentence each. */
+function usePricesGoing(
+  prices: PricesFrom[] | null,
+  { callerId, isOwner }: { callerId: string; isOwner: boolean },
+): string[] {
+  const t = useTranslations("tenders.item");
+  const format = useFormatter();
+
+  // Only the Owner is told that there may be some: from anybody else it would be a hint.
+  if (prices === null) return isOwner ? [t("pricesUnread")] : [];
+
+  const [first] = prices;
+
+  if (first === undefined) return [];
+
+  const yours = prices.filter(({ userId }) => userId === callerId);
+  const others = prices.filter(({ userId }) => userId !== callerId);
+  const going =
+    prices.length > 1
+      ? t("pricesGo", {
+          count: prices.reduce((sum, { count }) => sum + count, 0),
+          list: format.list([
+            ...others.map(({ name, count }) => t("pricesFrom", { name, count })),
+            ...yours.map(({ count }) => t("pricesFromYou", { count })),
+          ]),
+        })
+      : yours.length > 0
+        ? t("yourPricesGo", { count: first.count })
+        : t("pricesOfOneGo", { name: first.name, count: first.count });
+
+  return prices.some(({ hasPhotos }) => hasPhotos) ? [going, t("photosGo")] : [going];
 }
 
 /**

@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { manageBillingAction, type PortalState } from "@/app/actions/billing";
+import { useSettingsAction } from "@/components/admin/use-settings-action";
 import { Way } from "@/components/settings/settings-parts";
 import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
@@ -33,7 +33,10 @@ export function BillingPortalForm({
   main: boolean;
 }) {
   const t = useTranslations("billing");
-  const [state, formAction, isPending] = useActionState(manageBillingAction, initialState);
+  const { state, formAction, problem, isPending } = useSettingsAction(
+    manageBillingAction,
+    initialState,
+  );
 
   return (
     <Way title={t("portalForm.title")}>
@@ -43,7 +46,9 @@ export function BillingPortalForm({
         <Button type="submit" variant={main ? "default" : "outline"} disabled={isPending}>
           {isPending ? t("portalForm.submitting") : t("portalForm.submit")}
         </Button>
-        {state.status ? (
+        {problem ? (
+          <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
+        ) : state.status ? (
           <p role="status" className="text-destructive mt-1">
             {t(`status.${state.status}`)}
           </p>

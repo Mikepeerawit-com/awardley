@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { inviteAction, type InviteState } from "@/app/actions/admin";
+import { useSettingsAction } from "@/components/admin/use-settings-action";
 import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,11 +13,21 @@ const initialState: InviteState = {};
 
 export function InviteForm() {
   const t = useTranslations("people.invite");
-  const [state, formAction, isPending] = useActionState(inviteAction, initialState);
+  const { state, formAction, problem, isPending, form } = useSettingsAction(
+    inviteAction,
+    initialState,
+  );
   const { keep, typed } = useTyped(state.status);
 
   return (
-    <form action={formAction} onSubmit={keep} className="flex flex-col gap-field">
+    <form
+      action={formAction}
+      onSubmit={keep}
+      ref={form}
+      aria-labelledby="invite-title"
+      className="border-hairline-soft flex flex-col gap-3 border-t px-4 pt-4 lg:mt-2 lg:px-12"
+    >
+      <h2 id="invite-title" className="type-subhead">{t("title")}</h2>
       <ShownOrgField />
 
       <div className="flex flex-col gap-field lg:flex-row lg:items-end lg:gap-3">
@@ -44,7 +54,9 @@ export function InviteForm() {
           {isPending ? t("submitting") : t("submit")}
         </Button>
       </div>
-      {state.status ? (
+      {problem ? (
+        <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
+      ) : state.status ? (
         <p
           role="status"
           className={

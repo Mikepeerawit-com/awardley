@@ -908,7 +908,8 @@
           "send_failed": "WeCom would not take the message. Nobody was notified — try again.",
           "no_robot": "No WeCom group is set up yet, so nothing can be sent."
         }
-      }
+      },
+      "forPerson": "WeCom ID of {name}"
     },
     "membership": {
       "disable": "Disable",
@@ -925,35 +926,39 @@
         "plan_limit": "Your plan's limit of people is reached, so they cannot be restored. Disable somebody else, or upgrade.",
         "failed": "That did not save. Try again."
       }
-    }
+    },
+    "you": "you",
+    "more": "More for {name}"
   },
   "groupRobot": {
     "title": "WeCom group",
     "description": "Awardley posts reminders, the clients' answers and a daily summary to one WeCom group: in Chinese, without prices or suppliers' names.",
-    "configured": "Saved. Last changed {when}.",
+    "configured": "Saved on {when}",
     "notConfigured": "None yet. Nothing is posted to a group.",
     "label": "Group address",
-    "placeholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
+    "placeholder": "https://qyapi.weixin.qq.com/…?key=…",
     "help": "Copy it from the robot's settings in the WeCom group. It is not shown again once saved: anyone who has it can post to the group.",
     "save": "Save",
     "saving": "Saving…",
     "remove": "Remove",
     "removing": "Removing…",
     "status": {
-      "saved": "Saved. Send a test @mention from People to check that it reaches someone.",
+      "saved": "Saved.",
       "cleared": "Removed. Nothing is posted to the group until a new address is saved.",
       "not_admin": "Only an Administrator can change this.",
       "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
-      "not_a_wecom_webhook": "That is not a WeCom group address. It should start https://qyapi.weixin.qq.com/ and carry a key.",
+      "not_a_wecom_webhook": "Not saved: this is not a WeCom group address. It starts with https://qyapi.weixin.qq.com/ and ends with a key.",
       "save_failed": "That could not be saved. The address is unchanged — try again."
     },
     "replace": "New group address",
     "replaceHelp": "Replaces the one that is saved. It is not shown again once saved: anyone who has it can post to the group.",
-    "removeHelp": "Awardley posts nothing to the group until a new address is saved."
+    "removeHelp": "Awardley posts nothing to the group until a new address is saved.",
+    "saved": "Saved",
+    "check": "To check that it reaches someone, send a test @mention from <people>People</people>."
   },
   "currencyConversion": {
     "title": "Foreign prices",
-    "description": "A supplier's price in another currency is turned into {currency} at the market rate plus this much, because a bank charges more than the market rate.",
+    "description": "A supplier's price in another currency is turned into {currency} at the market rate for the date of the price plus this much, because a bank charges more than the market rate.",
     "label": "Added to the market rate",
     "field": "Added to the market rate, in percent",
     "help": "From 0 to 10 percent. It counts for prices added from now on. A price already added keeps its rate, unless its date is corrected.",
@@ -965,7 +970,7 @@
       "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
       "not_on_plan": "Prices and profit are not part of your plan.",
       "not_a_percentage": "That is not a number. Enter a percentage, such as 2 or 2.5.",
-      "out_of_range": "Enter a percentage between 0 and 10. A 2 typed as 200 would treble every foreign price.",
+      "out_of_range": "Not saved: type a percentage from 0 to 10, like 2 or 2.5.",
       "too_precise": "Two decimal places at most — 2.25, not 2.255.",
       "save_failed": "That could not be saved. The figure is unchanged — try again."
     },
@@ -1014,7 +1019,12 @@
       "no_customer": "Nothing has been paid for this company yet, so there is nothing to manage.",
       "stripe_failed": "Stripe could not be reached. Nothing has been charged — try again."
     },
-    "peopleLabel": "People"
+    "peopleLabel": "People",
+    "requests": "Open client requests",
+    "pictures": "Pictures for one item",
+    "limit": "{count} at most",
+    "unlimited": "No limit",
+    "excluded": "This plan does not include cost to us, selling price, profit or the price sheet."
   },
   "email": {
     "reminder": {
@@ -1074,5 +1084,9 @@
     "undone": "This cannot be undone.",
     "keep": "Keep it",
     "remove": "Remove it"
+  },
+  "settingsReply": {
+    "failed": "Something went wrong. Check the page before trying again.",
+    "unanswered": "The connection was lost before Awardley answered. Check whether the change went through before trying again."
   }
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { setFxBufferAction, type FxBufferState } from "@/app/actions/admin";
+import { useSettingsAction } from "@/components/admin/use-settings-action";
 import { Way, Ways } from "@/components/settings/settings-parts";
 import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
@@ -32,17 +32,17 @@ const initialState: FxBufferState = {};
  */
 export function CurrencyConversionForm({ percent }: { percent: number }) {
   const t = useTranslations("currencyConversion");
-  const [state, formAction, isPending] = useActionState(
+  const { state, formAction, problem, isPending, form } = useSettingsAction(
     setFxBufferAction,
     initialState,
   );
   const { keep, typed } = useTyped(state.status);
 
   return (
-    <Ways>
+    <Ways wide>
       <Way title={t("label")}>
         <p id="percent-help">{t("help")}</p>
-        <form action={formAction} onSubmit={keep} className="mt-2">
+        <form action={formAction} onSubmit={keep} ref={form} className="mt-2">
           <ShownOrgField />
           <div className="flex items-center gap-2">
             <Label htmlFor="percent" className="sr-only">
@@ -58,7 +58,7 @@ export function CurrencyConversionForm({ percent }: { percent: number }) {
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              className="w-20 text-right"
+              className="w-16 text-right tabular-nums lg:h-7"
             />
             <span aria-hidden className="text-muted-foreground">
               {t("percentSign")}
@@ -67,7 +67,9 @@ export function CurrencyConversionForm({ percent }: { percent: number }) {
               {isPending ? t("saving") : t("save")}
             </Button>
           </div>
-          {state.status ? (
+          {problem ? (
+            <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
+          ) : state.status ? (
             <p
               role="status"
               className={

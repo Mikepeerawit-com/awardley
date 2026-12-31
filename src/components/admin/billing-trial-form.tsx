@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { beginTrialAction, type TrialState } from "@/app/actions/billing";
+import { useSettingsAction } from "@/components/admin/use-settings-action";
 import { Way } from "@/components/settings/settings-parts";
 import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,10 @@ const initialState: TrialState = {};
  */
 export function BillingTrialForm() {
   const t = useTranslations("billing");
-  const [state, formAction, isPending] = useActionState(beginTrialAction, initialState);
+  const { state, formAction, problem, isPending } = useSettingsAction(
+    beginTrialAction,
+    initialState,
+  );
 
   return (
     <Way title={t("trialForm.title")}>
@@ -39,7 +42,9 @@ export function BillingTrialForm() {
         <Button type="submit" disabled={isPending}>
           {isPending ? t("trialForm.starting") : t("trialForm.start")}
         </Button>
-        {state.status ? (
+        {problem ? (
+          <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
+        ) : state.status ? (
           <p role="status" className="text-destructive mt-1">
             {t(`status.${state.status}`)}
           </p>

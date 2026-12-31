@@ -42,11 +42,8 @@ export default async function PeoplePage() {
     <SettingsScreen at="people" moneyLayer={settings.plan.moneyLayer} orgId={user.orgId}>
       {/* The top line says where this is; the heading is for whoever is told rather than shown. */}
       <h1 className="sr-only">{t("title")}</h1>
-      <MembershipList members={members} />
-      <section className="border-hairline-soft flex flex-col gap-field border-t px-4 pt-4 lg:mt-4 lg:px-12">
-        <h2 className="type-subhead">{t("invite.title")}</h2>
-        <InviteForm />
-      </section>
+      <MembershipList members={members} readerId={user.id} />
+      <InviteForm />
     </SettingsScreen>
   );
 }

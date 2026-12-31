@@ -340,3 +340,27 @@ they are on it, as before.
   the one after it.
 - **No name is cut short in My work**, and its links and buttons are read out with the reference,
   because two clients ask for the same product.
+
+## Asking before something is lost or sent
+
+_Added 31 December 2026._
+
+**What cannot be taken back is asked first, in one way everywhere** (`Question`): where the press
+was made, with what goes and who is told, and the keyboard on the answer that costs nothing. That
+is removing an Item, a photo of a price or a client's picture, and recording a win or a loss.
+
+- **A win and a loss name who gets the email**, by the rule the emails are sent by. Where nobody
+  would be told nothing is asked, and the other Outcomes save at once. The answer carries whom
+  the question named, and where that is not so any more nothing is saved and it is asked anew.
+  Whoever was looked up for that is also the most that is told: who comes after hears nothing.
+- **An Outcome is written only over the one the page showed.** Of two answers at once one is saved
+  and told of, and the other one reads what is saved now.
+- **An Item goes only with what the question named**, looked up again by what that reader may know.
+- **Going through a picker with the arrow keys saves nothing.** What it stops at has the question
+  or a Save button beside it.
+- **Whose prices go with an Item is said to the Owner alone.** Anybody else reads of their own.
+- **A question is shut when what it says has changed**, and the second half of a double-click is
+  not an answer. It names its photo or picture where there are several, and takes the keyboard
+  from nobody who has gone on to another field.
+- **The picker waits for its scripts**, because it could not ask before. A browser that runs none
+  has a plain form instead, which asks nothing.

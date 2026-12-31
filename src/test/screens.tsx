@@ -221,6 +221,8 @@ export function screens(m: Messages) {
               members={members}
               callerId={tender.ownerUserId}
               isOwner
+              prices={unbrokenMembers.map(({ id, name }, at) => ({ userId: id, name, count: at + 1, hasPhotos: true }))}
+              pictureCount={referenceImages.filter(({ tenderItemId }) => tenderItemId === item.id).length}
               removable
               defaultOpen={openingItems}
             />
@@ -475,6 +477,27 @@ export function screens(m: Messages) {
       at: "requests",
       body: <Pressed all={foldedAway}>{requestScreen(unbrokenSentView)}</Pressed>,
     },
+    // What is said before a win or a loss is told to people, with nowhere to break in any name.
+    "a tender, asked before an item is lost": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Pressed all={foldedAway} pick={["select[name=outcome]", "lost"]}>
+          {requestScreen(unbrokenSentView)}
+        </Pressed>
+      ),
+    },
+    "a tender, asked before a client picture goes": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Pressed all="details > summary" first="[data-remove]">
+          {requestScreen(ownersView)}
+        </Pressed>
+      ),
+    },
     "a tender, prices found by an unbroken name, in an unbroken unit": {
       measure: null,
       flush: true,
@@ -572,6 +595,17 @@ export function screens(m: Messages) {
     // ADR-0026 gives: a shut `<details>` fails `checkVisibility()`, so with the fold down
     // the contrast walk, the tap floor and the 390px measure all stop at its summary bar
     // and four inputs and a submit go unwalked.
+    // What goes with an Item is said before it goes, and so is that a picture does.
+    "editing a tender, asked before an item goes": {
+      measure: 768,
+      at: "requests",
+      body: <Pressed first="[id^=edit-item] [data-remove]">{editingATender({ openingItems: true })}</Pressed>,
+    },
+    "editing a tender, asked before a picture goes": {
+      measure: 768,
+      at: "requests",
+      body: <Pressed first="li [data-remove]">{editingATender()}</Pressed>,
+    },
     "editing a tender, adding an item": {
       measure: 768,
       at: "requests",
@@ -1195,12 +1229,15 @@ const foldedAway = "details > summary, .item-row button[aria-expanded=false]";
 function Pressed({
   all,
   first,
+  pick,
   children,
 }: {
   /** Everything this matches, at once. */
   all?: string;
   /** Then the first thing this matches. */
   first?: string;
+  /** And then the choice made in the first `<select>` this matches. */
+  pick?: [select: string, value: string];
   children: React.ReactNode;
 }) {
   const ground = useRef<HTMLDivElement>(null);
@@ -1219,6 +1256,18 @@ function Pressed({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the second press waits for what the first one drew
     setOpened(true);
   }, [all, first, opened]);
+
+  const [select, value] = pick ?? [];
+
+  useEffect(() => {
+    if (!opened || select === undefined || value === undefined) return;
+
+    const picked = ground.current!.querySelector<HTMLSelectElement>(select);
+
+    if (picked === null) throw new Error(`nothing to pick in matches ${select}`);
+    picked.value = value;
+    picked.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [opened, select, value]);
 
   return (
     <div ref={ground} className="contents">
@@ -2669,6 +2718,7 @@ const ownersView: Extract<RequestView, { screen: "comparison" }> = {
   moneyLayer: true,
   sheet: { reportingCurrency: "THB", items: sheetItems, photos: quotePhotos },
   priceSheet,
+  postsToGroup: true,
 };
 
 /** The same Items before any price, with one colleague on the first of them alone. */

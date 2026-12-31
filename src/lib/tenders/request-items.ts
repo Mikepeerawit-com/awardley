@@ -12,6 +12,7 @@ import {
   type PriceSheetRead,
   type RequestState,
 } from "@/lib/tenders/next-step";
+import { newsMark, toldOfOutcome } from "@/lib/tenders/outcome";
 import type { SourcingItem, TenderScreenData } from "@/lib/tenders/tender-screen";
 import type { Tender, TenderItem } from "@/lib/tenders/tenders";
 
@@ -100,6 +101,72 @@ export function requestItems(view: RequestView, readerId: string): RequestItem[]
 
     return ["sourcing" in row ? owners(common, row) : colleagues(common, row)];
   });
+}
+
+/** Who is told of a win or a loss of an Item, for the question asked before it is recorded. */
+export type OutcomeNews = {
+  /** The colleagues who get an email, without the reader. Null when they could not be read. */
+  people: string[] | null;
+  /** Whether the reader gets one too. */
+  you: boolean;
+  /** Whether it is posted in the WeCom group. */
+  group: boolean;
+  /** Whether anybody gave a price for the Item: without one there is no news. */
+  any: boolean;
+  /**
+   * All of that in short, sent back with the answer. {@link unreadMark} when there are prices and
+   * the people could not be read.
+   */
+  mark: string;
+};
+
+/**
+ * What a page says that does not know who is told. It is never who the server finds, so nothing
+ * is saved on it: the page is read again and asks with the names.
+ */
+const unreadMark = "unread";
+
+/**
+ * By the rule the emails are sent by, out of what the Owner was handed. Anybody else was handed
+ * no comparison, and there is nothing to say to them. `names` are the organisation's people
+ * without the disabled ones, whom nothing is sent to.
+ */
+export function outcomeNews(
+  { sheet }: Pick<RequestItem, "sheet">,
+  {
+    names,
+    readerId,
+    postsToGroup,
+  }: { names: ReadonlyMap<string, string>; readerId: string; postsToGroup: boolean },
+): OutcomeNews {
+  const quotes = sheet?.quotes ?? [];
+  const told = toldOfOutcome(
+    quotes.map((quote) => quote.sourcedByUserId),
+    names,
+  );
+
+  // The reader is one of these people. Not among them, they were not read.
+  const isRead = names.has(readerId);
+  const group = postsToGroup && quotes.length > 0;
+
+  return {
+    people: isRead
+      ? told
+          .flatMap(([id, name]) => (id === readerId ? [] : [name]))
+          .sort((a, b) => a.localeCompare(b))
+      : null,
+    you: told.some(([id]) => id === readerId),
+    group,
+    any: quotes.length > 0,
+    // Without a price nobody is told, whoever the people are.
+    mark:
+      isRead || quotes.length === 0
+        ? newsMark(
+            told.map(([id]) => id),
+            group,
+          )
+        : unreadMark,
+  };
 }
 
 /** Whether this reader has given a price or said that nobody has it. */

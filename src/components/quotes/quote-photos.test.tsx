@@ -1,11 +1,13 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PanelClose } from "@/components/panel/panel";
 import { blankQuote } from "@/lib/quotes/quote-form";
 import messages from "@/messages/en.json";
+import zhHans from "@/messages/zh-Hans.json";
 
 import { CorrectQuote } from "./correct-quote";
 
@@ -39,8 +41,18 @@ beforeEach(() => {
     .mockResolvedValue({ ok: true, uploads: [{ storagePath: "a.jpg", token: "a-token" }] });
   server.record.mockReset().mockResolvedValue({});
   server.remove.mockReset().mockResolvedValue({});
-  render(
-    <NextIntlClientProvider locale="en" messages={messages} timeZone="Asia/Bangkok">
+  view = render(drawn("en"));
+});
+
+let view: ReturnType<typeof render>;
+
+function drawn(locale: "en" | "zh-Hans", photos = ["one", "two", "three"]) {
+  return (
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "en" ? messages : zhHans}
+      timeZone="Asia/Bangkok"
+    >
       <PanelClose value={closed}>
         <CorrectQuote
           item={{
@@ -69,7 +81,7 @@ beforeEach(() => {
           conversion={null}
           finder={null}
           isSelected={false}
-          photos={["one", "two", "three"].map((id) => ({
+          photos={photos.map((id) => ({
             id,
             url: `/${id}.jpg`,
             uploadedAt: "2026-08-12T07:00:00Z",
@@ -80,15 +92,17 @@ beforeEach(() => {
           openMore={false}
         />
       </PanelClose>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
-});
+}
 
 const more = () => document.querySelector("details")!;
 
 /** The panel is still there with what was typed, More is open, and the reason can be read. */
 async function expectSaid(reason: string) {
-  expect((await screen.findByRole("alert")).textContent).toBe(reason);
+  await waitFor(() =>
+    expect(screen.getAllByRole("alert").map((said) => said.textContent)).toContain(reason),
+  );
   expect(more().open).toBe(true);
   expect(screen.getByLabelText("Supplier")).toHaveProperty("value", "Siam Surgical");
   expect(screen.getByLabelText("Note")).toHaveProperty("value", "Ask for Khun Nid");
@@ -123,6 +137,7 @@ describe("a photo of a price, when the connection drops", () => {
     server.remove.mockReturnValue(answer.promise);
     await correct(user);
     await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+    await user.click(screen.getByRole("button", { name: "Remove it" }));
     // Folded away meanwhile, it opens for the answer.
     more().open = false;
     answer.reject(lost);
@@ -157,6 +172,7 @@ describe("a photo of a price, when the connection drops", () => {
     server.remove.mockRejectedValue(Object.assign(new Error("fault"), { digest: "123" }));
     await correct(user);
     await user.click(screen.getByRole("button", { name: "Remove photo 1" }));
+    await user.click(screen.getByRole("button", { name: "Remove it" }));
 
     await expectSaid(messages.images.error.failed);
   });
@@ -182,13 +198,82 @@ describe("the photos of a price, opened", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: / of 3$/ })).toBeNull();
   });
+});
 
-  it("are each removed by the button beside it", async () => {
+describe.each([
+  ["en", messages, ["Remove photo 2?", "Remove photo 3?", "Remove this photo?"]],
+  ["zh-Hans", zhHans, ["确定删除第 2 张照片吗？", "确定删除第 3 张照片吗？", "确定删除这张照片吗？"]],
+] as const)("removing a photo of a price, read in %s", (locale, language, [asks, asksOther, asksOnly]) => {
+  const w = language.quotes.photos;
+  const key = (name: string) => screen.getByRole("button", { name });
+  const remove = (position: number) =>
+    key(w.removeNumbered.replace("{position}", String(position)));
+
+  beforeEach(async () => {
+    view.unmount();
+    view = render(drawn(locale));
+    await userEvent.click(document.querySelector("details > summary")!);
+  });
+
+  it("asks about that one, and removes it by the button beside it", async () => {
     const user = userEvent.setup();
 
-    await user.click(screen.getByText("More"));
-    await user.click(screen.getByRole("button", { name: "Remove photo 2" }));
+    await user.click(remove(2));
+    expect(screen.getByRole("alert").textContent).toBe(
+      asks + w.removedAtOnce + language.ask.undone,
+    );
+    expect(document.activeElement).toBe(key(language.ask.keep));
+    expect(server.remove).not.toHaveBeenCalled();
+    await user.click(key(w.removeConfirm));
 
     await waitFor(() => expect(server.remove).toHaveBeenCalledExactlyOnceWith("two"));
+  });
+
+  it("tells two questions apart that stand open at once, and their answers", async () => {
+    await userEvent.click(remove(2));
+    await userEvent.click(remove(3));
+    for (const question of [asks, asksOther]) {
+      expect(screen.getByRole("group", { name: question })).toBeDefined();
+      for (const name of [w.removeConfirm, language.ask.keep]) {
+        expect(screen.getAllByRole("button", { name, description: question })).toHaveLength(1);
+      }
+    }
+  });
+
+  it("gives no number to the only one", async () => {
+    view.rerender(drawn(locale, ["one"]));
+    await userEvent.click(remove(1));
+    expect(screen.getByRole("alert").textContent).toContain(asksOnly);
+  });
+
+  it("leaves the keyboard in the field somebody types in when a refusal comes", async () => {
+    const user = userEvent.setup();
+    const answer = Promise.withResolvers<object>();
+    const note = document.querySelector<HTMLTextAreaElement>("[name=detailNotes]")!;
+
+    server.remove.mockReturnValue(answer.promise);
+    await user.click(remove(2));
+    await user.click(key(w.removeConfirm));
+    await user.type(note, "Ask for ");
+    await act(async () => answer.resolve({ error: "failed" }));
+    await screen.findByText(language.images.error.failed);
+    await user.keyboard("Nid");
+    expect(note.value).toBe("Ask for Nid");
+  });
+
+  it("stays when the question is left, with Escape too, and the panel stays open", async () => {
+    const user = userEvent.setup();
+
+    for (const leave of [
+      () => user.click(key(language.ask.keep)),
+      () => user.keyboard("{Escape}"),
+    ]) {
+      await user.click(remove(2));
+      await leave();
+      expect(screen.queryByRole("alert")).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(remove(2)));
+    }
+    expect(server.remove).not.toHaveBeenCalled();
+    expect(closed).not.toHaveBeenCalled();
   });
 });

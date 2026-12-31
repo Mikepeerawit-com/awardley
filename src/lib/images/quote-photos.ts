@@ -231,6 +231,19 @@ export async function removeQuotePhoto(
   return { ok: true };
 }
 
+/** Which of these Quotes have a photo, as far as the reader may see them (ADR-0044). */
+export async function quotesWithPhotos(
+  quoteIds: string[],
+  store: SessionCookieStore,
+): Promise<Set<string>> {
+  const supabase = createSessionClient(store);
+  const rows = await everyRowAbout<{ quote_id: string }>(quoteIds, (ids, from, to) =>
+    supabase.from("quote_photos").select("quote_id").in("quote_id", ids).order("id").range(from, to),
+  );
+
+  return new Set(rows.map((row) => row.quote_id));
+}
+
 /** The one read both listings are, differing only in whether they ask for one Quote or many. */
 async function photosOf(
   quoteIds: string[],

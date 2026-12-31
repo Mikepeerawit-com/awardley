@@ -16,7 +16,7 @@ import type { SessionCookieStore } from "@/lib/supabase/session-client";
  *   cannot reach it at all (ADR-0013, proven in `src/lib/supabase/rls.test.ts`).
  * - It is **never returned to a page**. {@link groupRobotStatus} is what screens ask
  *   for, and it deliberately cannot carry the URL. Only {@link webhookFor} yields the
- *   value, and only the send path calls it.
+ *   value, and only the send path and {@link postsToGroup} call it.
  * - It is never put in an error message or a log line.
  */
 
@@ -178,7 +178,7 @@ export async function groupRobotStatus(
  * The org's webhook, or null if it has no usable Group Robot.
  *
  * Takes an org id rather than a session because the daily cron has no session — it runs
- * for every org, unattended. The only callers are send paths.
+ * for every org, unattended. The only callers are send paths and {@link postsToGroup}.
  *
  * **A blank row is reported as no robot rather than passed on.** `normaliseWebhook`
  * stops one being written through the app, but this is the read every send path stands
@@ -196,4 +196,12 @@ export async function webhookFor(orgId: string): Promise<string | null> {
     .maybeSingle();
 
   return (data?.webhook_url ?? "").trim() || null;
+}
+
+/**
+ * Whether news is posted to the org's WeCom group, for a screen that says so before it is.
+ * Asked of what the send path itself asks, and answered with a yes or a no: the address stays here.
+ */
+export async function postsToGroup(orgId: string): Promise<boolean> {
+  return (await webhookFor(orgId)) !== null;
 }

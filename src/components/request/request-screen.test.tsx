@@ -469,10 +469,13 @@ describe("an item folded while something in it is being saved", () => {
     const answer = hold({ error: "failed" });
 
     await userEvent.selectOptions(screen.getByLabelText("Client's answer for Gloves"), "lost");
+    await userEvent.click(button("Mark as lost"));
     await userEvent.click(opener());
     await answer();
     expect(isOpen()).toBe(true);
-    expect(row("one").getByRole("alert")).toBeDefined();
+    expect(row("one").getAllByRole("alert").at(-1)?.textContent).toBe(
+      messages.tenders.error.failed,
+    );
   });
 
   it.each([
@@ -855,8 +858,10 @@ describe("the next step's button leads to where the step is done", () => {
       await userEvent.click(button("Fill in answer"));
     }
     await userEvent.selectOptions(screen.getByLabelText("Client's answer for Product a"), "lost");
+    expect(posted.calls).toEqual([]);
+    await userEvent.click(button("Mark as lost"));
     expect(posted.calls).toEqual([
-      ["answer", { tenderId: "a-tender", itemId: "a", outcome: "lost" }],
+      ["answer", { tenderId: "a-tender", itemId: "a", outcome: "lost", shown: "", told: expect.any(String) }],
     ]);
   });
 });
@@ -1181,7 +1186,7 @@ describe("the owner's keys", () => {
 
     await userEvent.selectOptions(screen.getByLabelText("Client's answer for Product one"), "no_bid");
     expect(posted.calls).toEqual([
-      ["answer", { tenderId: "a-tender", itemId: "one", outcome: "no_bid" }],
+      ["answer", { tenderId: "a-tender", itemId: "one", outcome: "no_bid", shown: "" }],
     ]);
   });
 });

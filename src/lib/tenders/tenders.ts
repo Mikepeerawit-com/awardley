@@ -24,9 +24,11 @@ import {
   type SessionCookieStore,
 } from "@/lib/supabase/session-client";
 import { capReached } from "@/lib/plan/plan";
-import { isItemOutcome, tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
+import { isAnnounced, isItemOutcome, tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
+import { pricesThatGo } from "./goes-with-item";
+import { lossesMark } from "./losses";
 import { needsPrice } from "./next-step";
-import { announceOutcome, type OutboundBoundary } from "./outcome-news";
+import { announceOutcome, markOf, outcomeAudience, type OutboundBoundary } from "./outcome-news";
 import { itemAsSubmitted } from "./tender-form";
 import { ownsTender } from "./viewer";
 
@@ -91,6 +93,12 @@ export const tenderProblems = [
   "repeated_item",
   "last_item",
   "invalid_outcome",
+  // The question asked before a win or a loss named other people than would be told now.
+  "news_changed",
+  // Decided otherwise since the page was read, there or in another tab.
+  "outcome_changed",
+  // The question asked before an Item is removed named other things than would go now.
+  "losses_changed",
   "plan_limit",
   "failed",
   // No answer came, from the server or from the database behind it, so the save may have
@@ -575,10 +583,15 @@ export async function updateTenderItem(
 /**
  * Remove an Item, unless it is the only one left. A Tender asks for at least one
  * product by definition, so emptying it is a delete of the Tender wearing a disguise.
+ *
+ * `named` is what the question said would go, as `lossesMark` writes it. It is looked up again
+ * for the same reader first, and where it differs nothing is removed. Null from a page that
+ * sends none, which is then not held to it.
  */
 export async function removeTenderItem(
   itemId: string,
   store: SessionCookieStore,
+  named: string | null = null,
 ): Promise<TenderResult> {
   const caller = await currentUser(store);
 
@@ -601,11 +614,59 @@ export async function removeTenderItem(
 
   if ((siblings ?? []).length <= 1) return { ok: false, reason: "last_item" };
 
+  if (named !== null) {
+    const now = await lossesNow(itemId, caller.id, store);
+
+    if (now === null) return { ok: false, reason: "failed" };
+    if (now !== named) return { ok: false, reason: "losses_changed" };
+  }
+
   const { error } = await supabase.from("tender_items").delete().eq("id", itemId);
 
   // `plan_limit` only when somebody else removed the siblings since they were read, and
   // this delete would have emptied a decided Tender.
   return error === null ? { ok: true } : { ok: false, reason: writeProblem(error) };
+}
+
+/**
+ * What this reader would be told goes with an Item, were they asked now. By what they may know:
+ * a colleague's answer is about their own prices, whatever else is on the Item. Null when it
+ * could not be read.
+ */
+async function lossesNow(
+  itemId: string,
+  callerId: string,
+  store: SessionCookieStore,
+): Promise<string | null> {
+  const supabase = createSessionClient(store);
+  const [{ data: item }, { count, error }] = await Promise.all([
+    supabase
+      .from("tender_items")
+      .select("product_name, tender_id, tender:tenders(owner_user_id)")
+      .eq("id", itemId)
+      .maybeSingle()
+      .overrideTypes<
+        { product_name: string; tender_id: string; tender: { owner_user_id: string } | null },
+        { merge: false }
+      >(),
+    supabase
+      .from("reference_images")
+      .select("id", { count: "exact", head: true })
+      .eq("tender_item_id", itemId),
+  ]);
+
+  if (!item?.tender || error !== null || count === null) return null;
+
+  const prices = await pricesThatGo(
+    { id: item.tender_id, ownerUserId: item.tender.owner_user_id, items: [{ id: itemId }] },
+    [],
+    callerId,
+    store,
+  );
+
+  return prices === null
+    ? null
+    : lossesMark(item.product_name, prices.get(itemId) ?? [], count);
 }
 
 /**
@@ -691,6 +752,8 @@ export async function setItemOutcome(
     itemId,
     outcome,
     decidedAt,
+    told = null,
+    shown,
   }: {
     itemId: string;
     /**
@@ -702,6 +765,17 @@ export async function setItemOutcome(
     outcome: string | null;
     /** Ignored when the Outcome is being taken back off: there is no decision to date. */
     decidedAt: Date;
+    /**
+     * Who the question named, as `newsMark` writes it. Null from a page that sends none, which
+     * is then not held to it. It decides nothing about who may save.
+     */
+    told?: string | null;
+    /**
+     * The Outcome the page showed when this one was picked, as posted. Where another one is
+     * saved by now nothing is written, and nobody is told twice. Undefined from a page that
+     * sends none.
+     */
+    shown?: string | null;
   },
   store: SessionCookieStore,
   /** Both outbound transports, injected so a test can stand at them (ADR-0012, ADR-0034). */
@@ -742,6 +816,10 @@ export async function setItemOutcome(
     return { ok: false, reason: "not_owner_outcome" };
   }
 
+  if (shown !== undefined && shown !== item.outcome) {
+    return { ok: false, reason: "outcome_changed" };
+  }
+
   // Recording the Outcome an Item already has is not a decision, and must not re-date the
   // one that was really taken. `outcome_at` is what "won this month" is counted on, so a
   // save that changed nothing would quietly move a January win into August.
@@ -758,27 +836,49 @@ export async function setItemOutcome(
     return { ok: false, reason: "plan_limit" };
   }
 
-  const { data, error } = await supabase
+  // Asked last before the write: a price, a colleague or a group that came since the page was
+  // read makes it another question, and what is sent cannot be taken back.
+  const audience = isAnnounced(outcome) ? await outcomeAudience(itemId, item.org_id) : null;
+
+  if (isAnnounced(outcome)) {
+    if (audience === null) return { ok: false, reason: "failed" };
+    if (told !== null && markOf(audience) !== told) return { ok: false, reason: "news_changed" };
+  }
+
+  const write = supabase
     .from("tender_items")
     .update({
       outcome,
       outcome_at: outcome === null ? null : decidedAt.toISOString(),
     })
-    .eq("id", itemId)
-    .select("id");
+    .eq("id", itemId);
+  // Only over the Outcome that was read: of two saves at once one writes, and one finds nothing.
+  const { data, error } = await (
+    item.outcome === null ? write.is("outcome", null) : write.eq("outcome", item.outcome)
+  ).select("id");
 
   if (error !== null) return { ok: false, reason: outcomeWriteProblem(error) };
 
-  // Still checked after the write: the read above and this update are two statements, and
-  // the Item can go between them.
-  if (data.length !== 1) return { ok: false, reason: "not_found" };
+  // The read above and this update are two statements, and the Item can be decided or go
+  // between them.
+  if (data.length !== 1) {
+    const { data: still, error: unknown } = await supabase
+      .from("tender_items")
+      .select("id")
+      .eq("id", itemId)
+      .maybeSingle();
+
+    if (unknown !== null) return { ok: false, reason: "failed" };
+
+    return { ok: false, reason: still === null ? "not_found" : "outcome_changed" };
+  }
 
   // Only `won` and `lost` are news, and only once: the equality check above has already
-  // turned re-recording the same Outcome into a no-op, so this cannot post twice for one
-  // decision. The announcement is best effort and never fails the write — see
+  // turned re-recording the same Outcome into a no-op, and the write went over the Outcome
+  // read there, so this cannot post twice for one decision. The announcement is best effort and never fails the write — see
   // `./outcome-news.ts` for why that is the opposite call from the reminder schedule.
-  if (outcome === "won" || outcome === "lost") {
-    await announceOutcome({ itemId, outcome }, outbound);
+  if (isAnnounced(outcome) && audience !== null) {
+    await announceOutcome({ itemId, outcome, audience }, outbound);
   }
 
   return { ok: true };

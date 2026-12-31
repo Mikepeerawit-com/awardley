@@ -23,7 +23,7 @@ import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { Member } from "@/lib/org/members";
 import { itemOutcomes } from "@/lib/tenders/outcome";
 import type { RequestState } from "@/lib/tenders/next-step";
-import { otherUnit, type RequestItem } from "@/lib/tenders/request-items";
+import { otherUnit, outcomeNews, type RequestItem } from "@/lib/tenders/request-items";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,6 +40,7 @@ export function RequestItems({
   isOwner,
   isSent,
   moneyLayer,
+  postsToGroup,
   readerId,
   members,
   names,
@@ -56,6 +57,8 @@ export function RequestItems({
   isSent: boolean;
   /** Whether the plan has costs and selling prices, and the reader may see them. */
   moneyLayer: boolean;
+  /** Whether a win or a loss is also posted in the WeCom group. False for a colleague. */
+  postsToGroup: boolean;
   readerId: string;
   members: Member[];
   names: Names;
@@ -265,7 +268,7 @@ export function RequestItems({
 
   function opened(item: RequestItem) {
     const answer = isOwner ? (
-      <div className="item-block flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="item-block flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <span aria-hidden className="field-label">
           {t("outcome.title")}
         </span>
@@ -274,6 +277,7 @@ export function RequestItems({
           itemId={item.id}
           productName={item.productName}
           outcome={item.outcome}
+          news={outcomeNews(item, { names, readerId, postsToGroup })}
         />
         {item.outcomeAt === null ? null : (
           <span className="field-label">

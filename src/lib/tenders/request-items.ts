@@ -6,7 +6,12 @@ import {
   type PriceSheetSummary,
 } from "@/lib/price-sheet/price-sheet";
 import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
-import { requestState, type PriceSheetRead, type RequestState } from "@/lib/tenders/next-step";
+import {
+  needsPrice,
+  requestState,
+  type PriceSheetRead,
+  type RequestState,
+} from "@/lib/tenders/next-step";
 import type { SourcingItem, TenderScreenData } from "@/lib/tenders/tender-screen";
 import type { Tender, TenderItem } from "@/lib/tenders/tenders";
 
@@ -184,8 +189,7 @@ export function requestPageState(
         id: item.id,
         outcome: item.outcome,
         finders: item.assignees.map((person) => person.id),
-        priced: item.prices.length > 0,
-        noSupplier: item.noSupplier.length > 0,
+        ...answers(item),
         ...(item.sheet === null
           ? {}
           : {
@@ -206,6 +210,18 @@ export function requestPageState(
       members: new Set(view.members.map(({ id }) => id)),
     },
     today,
+  );
+}
+
+/** What the Items this reader sees have by way of an answer. */
+function answers({ prices, noSupplier }: RequestItem) {
+  return { priced: prices.length > 0, noSupplier: noSupplier.length > 0 };
+}
+
+/** The Items with no price yet, by the next step's own rule. The Owner's question. */
+export function withoutPrice(tender: Tender, items: RequestItem[]): RequestItem[] {
+  return items.filter((item) =>
+    needsPrice(tender.submittedAt, { outcome: item.outcome, ...answers(item) }),
   );
 }
 

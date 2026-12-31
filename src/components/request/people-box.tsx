@@ -154,19 +154,28 @@ function Person({
         className={cn(menuRow, "whitespace-normal aria-disabled:text-foreground")}
         {...whileBusy(isPending)}
       >
-        <span
-          aria-hidden
-          className={cn(
-            "flex size-5 shrink-0 items-center justify-center rounded-[5px] border lg:size-4 lg:rounded-[4px]",
-            ticked ? "bg-primary border-primary text-primary-foreground" : "border-input",
-          )}
-        >
-          {ticked ? <Check className="size-3.5 lg:size-3" /> : null}
-        </span>
+        <Tick ticked={ticked} />
         <span className="min-w-0 break-words">{person.name}</span>
         {you === null ? null : <span className="text-ink-faint shrink-0 text-xs">{you}</span>}
       </button>
       <TenderProblemNotice error={state.error} />
     </form>
+  );
+}
+
+/** The box of a tick, beside a name. The button it stands in says what it is and how it stands. */
+export function Tick({ ticked }: { ticked: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded-[5px] border lg:size-4 lg:rounded-[4px]",
+        ticked
+          ? "bg-primary border-primary text-primary-foreground group-aria-readonly/tick:bg-field group-aria-readonly/tick:border-key-line group-aria-readonly/tick:text-ink-faint"
+          : "border-input",
+      )}
+    >
+      {ticked ? <Check className="size-3.5 lg:size-3" /> : null}
+    </span>
   );
 }

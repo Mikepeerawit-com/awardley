@@ -72,6 +72,7 @@ vi.mock("@/app/actions/tenders", () => ({
   updateTenderItemAction: async () => ({}),
   removeTenderItemAction: async () => ({}),
   addAssigneeAction: async () => ({}),
+  addAssigneesToUnpricedAction: async () => ({}),
   removeAssigneeAction: async () => ({}),
   recordSubmissionAction: async () => ({}),
   clearSubmissionAction: async () => ({}),

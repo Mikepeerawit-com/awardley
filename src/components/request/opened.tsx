@@ -13,11 +13,13 @@ import {
   type ReactNode,
 } from "react";
 
+import { everyItem } from "@/components/tenders/request-step";
 import { Button } from "@/components/ui/button";
 
 /**
  * **Which Items stand open, and whose people are being picked**, in one place for the whole
- * page, because the next step's button is in the head and what it opens is further down.
+ * page, because the next step's button is in the head and what it opens is further down, or in the
+ * top line.
  *
  * The address says where to start (`?item=`, `?people=`), so a link from the work list
  * arrives at the open Item with nothing to press. From there on it is the reader's: nothing
@@ -27,7 +29,7 @@ type Opened = {
   isOpen: (itemId: string) => boolean;
   toggle: (itemId: string) => void;
   open: (itemId: string) => void;
-  /** The Item whose people are being picked. */
+  /** The Item whose people are being picked, or {@link everyItem} for all with no price yet. */
   people: string | null;
   setPeople: (itemId: string | null) => void;
 };
@@ -130,6 +132,34 @@ export function GoToItem({
       nativeButton={false}
       render={<Link href={itemHref(tenderId, itemId, what)} prefetch={false} onClick={go} />}
       {...button}
+    >
+      {children}
+    </Button>
+  );
+}
+
+/**
+ * The next step's button where several Items have no price: it opens the one box for all of
+ * them, which stands under the next step and belongs to the page's "···". A link for the same
+ * reasons as {@link GoToItem}, and it steps back while the box has the filled button.
+ */
+export function AskForEveryItem({ tenderId, children }: { tenderId: string; children: ReactNode }) {
+  const { people, setPeople } = useOpened();
+
+  function open(event: MouseEvent) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+
+    event.preventDefault();
+    setPeople(everyItem);
+  }
+
+  return (
+    <Button
+      nativeButton={false}
+      variant={people === everyItem ? "outline" : "default"}
+      render={
+        <Link href={`/tenders/${tenderId}?people=${everyItem}`} prefetch={false} onClick={open} />
+      }
     >
       {children}
     </Button>

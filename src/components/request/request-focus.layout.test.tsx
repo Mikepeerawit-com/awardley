@@ -26,7 +26,7 @@ import { locales, Screen } from "@/test/screens";
  * until the test lets it go, and the page then changes the way the server's answer changes it.
  */
 const { saves, save } = vi.hoisted(() => {
-  const saves: ((answer?: { error?: string }) => void)[] = [];
+  const saves: ((answer?: object) => void)[] = [];
 
   return {
     saves,
@@ -46,6 +46,7 @@ vi.mock("@/app/actions/quotes", () => ({
 }));
 vi.mock("@/app/actions/tenders", () => ({
   addAssigneeAction: save,
+  addAssigneesToUnpricedAction: save,
   addTenderItemsAction: save,
   clearSubmissionAction: save,
   createTenderAction: save,
@@ -320,6 +321,67 @@ describe("a client request, from the keyboard", () => {
     // Closed, it gives the keyboard back to the names it was opened from.
     await userEvent.keyboard("{Escape}");
     await vi.waitFor(() => expect(focused()).toBe(names()));
+  });
+
+  it.each([360, desk.width])("stays in the box for every item while people are asked, at %ipx", async (width) => {
+    await page.viewport(width, 740);
+    const crowd = Array.from({ length: 14 }, (_, index) => ({
+      id: `p${index}`,
+      name: `Colleague number ${index + 10}`,
+    }));
+    const view = (assignees: typeof crowd): RequestView => ({
+      ...ownersView([
+        one({ quotes: [], assignees }),
+        one({ id: "two", quotes: [], assignees }),
+      ]),
+      members: [mali, ...crowd],
+    });
+    const { rerender } = render(drawn(view([]), mali.id));
+
+    await press(key(words.tenders.step.ask));
+
+    const box = within(await screen.findByRole("group", { name: "Ask for the 2 items with no price yet" }));
+    const inSight = (element: HTMLElement) => {
+      const { top, bottom } = element.getBoundingClientRect();
+
+      return top >= 0 && bottom <= 740 && element.contains(document.elementFromPoint(
+        element.getBoundingClientRect().left + 4,
+        (top + bottom) / 2,
+      ));
+    };
+
+    await expect.poll(() => focused().getAttribute("role")).toBe("checkbox");
+    // The list scrolls under the button, and the page above it is there to press and close it.
+    const quiet = box.getByRole("button", { name: "Ask for 2 items" });
+    const popup = quiet.closest<HTMLElement>("[role=dialog]")!;
+
+    expect(inSight(quiet)).toBe(true);
+    expect(popup.getBoundingClientRect().top).toBeGreaterThan(44);
+    if (width === 360) expect(popup.scrollHeight).toBeGreaterThan(popup.clientHeight);
+    for (const name of box.getAllByRole("checkbox")) await userEvent.click(name);
+
+    const save = box.getByRole("button", { name: "Ask 15 people for 2 items" });
+
+    if (width === 360) expect(undersized(save)).toBeNull();
+    await press(save);
+    await expect.poll(() => saves.length).toBe(1);
+    expect(focused()).toBe(save);
+    saves[0]({ error: "someone_unassignable" });
+    await expect.poll(() => box.queryByRole("alert") !== null && inSight(box.getByRole("alert"))).toBe(true);
+    expect(focused()).toBe(save);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+
+    // Saved, and everybody is on both: the button goes, and the keyboard is on what was saved.
+    await press(save);
+    await expect.poll(() => saves.length).toBe(2);
+    saves[1]({ added: { people: 15, items: 2 } });
+    rerender(drawn(view([mali, ...crowd]), mali.id));
+    await expect.poll(() => box.getByRole("status").textContent).toContain("Saved. 15 people were added");
+    await expect.poll(() => focused() === box.getByRole("status")).toBe(true);
+    expect(inSight(focused())).toBe(true);
+    // Nobody in it can be changed any more, and it closes all the same.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => screen.queryByRole("group", { name: /^Ask for/ })).toBeNull();
   });
 
   it("asks before the chosen price is ruled out, on the answer that costs nothing", async () => {

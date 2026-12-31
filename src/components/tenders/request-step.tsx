@@ -9,6 +9,9 @@ import { cn } from "@/lib/utils";
 /** What a screen calls people: a short name by id, and nothing for somebody who has left. */
 export type Names = ReadonlyMap<string, string>;
 
+/** Where an address names the Item whose people to pick: every Item with no price yet instead. */
+export const everyItem = "all";
+
 /**
  * The next step in a row of the list: a button where the reader can take it, and the words
  * alone where they cannot (ADR-0045).
@@ -49,7 +52,9 @@ export function RequestStep({
   switch (step.kind) {
     case "ask":
       return key(
-        `${page}?people=${step.items[0]}#item-${step.items[0]}`,
+        step.several
+          ? `${page}?people=${everyItem}`
+          : `${page}?people=${step.items[0]}#item-${step.items[0]}`,
         t(names.size > 1 ? "step.ask" : "step.askSelf"),
       );
     case "add":

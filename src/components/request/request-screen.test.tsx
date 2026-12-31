@@ -676,7 +676,12 @@ describe("the next step's button leads to where the step is done", () => {
     anItem({ id, quotes: [aPrice({ id: `${id}-price`, tenderItemId: id })], ...over });
 
   it("opens the box of people where nobody was asked yet", async () => {
-    draw(ownersView([anItem({ id: "one" }), anItem({ id: "two", assignees: [] })]));
+    draw(
+      ownersView([
+        anItem({ id: "one", noSupplierFound: [gaveUp(anan)] }),
+        anItem({ id: "two", assignees: [] }),
+      ]),
+    );
 
     expect(nextStep()).toContain("Nobody is finding a price for item 2 yet.");
     await userEvent.click(button("Ask colleagues"));
@@ -1149,7 +1154,9 @@ describe("the owner's keys", () => {
     );
 
     expect(nextStep()).toContain("Nobody is finding a price for item 1 yet.");
-    await userEvent.click(button("Ask colleagues"));
+    // The box for both Items only adds people. Taking off is in the Item's own.
+    const more = await menu("More for item 1");
+    await userEvent.click(more.getByRole("button", { name: "People finding prices" }));
     await userEvent.click(await screen.findByRole("checkbox", { name: "Somchai Dee" }));
     expect(posted.calls).toEqual([
       ["remove person", { tenderId: "a-tender", itemId: "one", userId: "somchai" }],

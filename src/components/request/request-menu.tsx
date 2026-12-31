@@ -9,14 +9,19 @@ import {
   recordSubmissionAction,
 } from "@/app/actions/tenders";
 import { PriceSheetPanel } from "@/components/price-sheet/price-sheet-step";
+import { useOpened } from "@/components/request/opened";
+import { PeopleForAll } from "@/components/request/people-for-all";
 import { MoreTrigger, Pop, menuRow, useMenuAction } from "@/components/request/pop";
+import { everyItem } from "@/components/tenders/request-step";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
 import { whileBusy } from "@/components/ui/keeps-focus";
+import type { Member } from "@/lib/org/members";
 import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 
 /**
  * **What can be done with the whole client request**, behind the "···" at the top: the price
- * sheet, marking it as sent and taking that back, and its form.
+ * sheet, the people for every Item with no price yet, marking it as sent and taking that back,
+ * and its form. The next step opens the same box of people, and it then stands under that.
  *
  * `owner` is null for a colleague, who may correct the client request and nothing else here:
  * only the Owner records what was sent and has a price sheet (ADR-0044).
@@ -30,22 +35,48 @@ export function RequestMenu({
     /** Null on a plan without one, or on a plan that could not be read. */
     priceSheet: PriceSheetSummary | "unreadable" | null;
     isSent: boolean;
+    /** Who is on each Item with no price yet, and who there is to ask. */
+    asking: { finders: string[][]; members: Member[]; readerId: string };
   } | null;
 }) {
   const t = useTranslations("tenders");
   const sheet = useTranslations("priceSheet");
-  const [view, setView] = useState<"menu" | "sheet" | null>(null);
-  const close = () => setView(null);
+  const { people, setPeople } = useOpened();
+  const [view, setView] = useState<"menu" | "sheet" | "people" | null>(null);
+  // Every Item priced, there is nobody to ask, and the box is not offered.
+  const asking = owner !== null && owner.asking.finders.length > 0 ? owner.asking : null;
+  const isAlone = asking?.members.length === 1;
+  const fromNextStep = asking !== null && people === everyItem;
+  const isAsking = asking !== null && (fromNextStep || view === "people");
+  const close = () => {
+    setView(null);
+    if (people === everyItem) setPeople(null);
+  };
 
   return (
     <Pop
-      open={view !== null}
-      onOpenChange={(open) => setView(open ? "menu" : null)}
-      label={view === "sheet" ? sheet("open") : t("request.more")}
+      open={isAsking || (view !== null && view !== "people")}
+      onOpenChange={(open) => (open ? setView("menu") : close())}
+      label={
+        isAsking
+          ? t(isAlone ? "request.askAll.titleSelf" : "request.askAll.title", { count: asking.finders.length })
+          : view === "sheet"
+            ? sheet("open")
+            : t("request.more")
+      }
       trigger={<MoreTrigger label={t("request.more")} />}
-      sheet={view === "sheet"}
+      anchor={
+        fromNextStep
+          ? () => document.getElementById("next-step")?.closest("section") ?? null
+          : undefined
+      }
+      align={fromNextStep ? "start" : "end"}
+      sheet={isAsking || view === "sheet"}
+      className={isAsking ? "lg:w-90" : undefined}
     >
-      {view === "sheet" && owner?.priceSheet ? (
+      {isAsking ? (
+        <PeopleForAll tenderId={tenderId} {...asking} />
+      ) : view === "sheet" && owner?.priceSheet ? (
         <PriceSheetPanel tenderId={tenderId} summary={owner.priceSheet} onClose={close} />
       ) : (
         <>
@@ -54,6 +85,13 @@ export function RequestMenu({
               {sheet("open")}
             </button>
           ) : null}
+          {asking === null ? null : (
+            <button type="button" className={menuRow} onClick={() => setView("people")}>
+              {t(isAlone ? "request.askAll.openSelf" : "request.askAll.open", {
+                count: asking.finders.length,
+              })}
+            </button>
+          )}
           {owner === null ? null : (
             <Sent tenderId={tenderId} isSent={owner.isSent} onSaved={close} />
           )}

@@ -395,7 +395,7 @@ describe("the answers one person gets in WeChat", () => {
 describe("the rules themselves", () => {
   const leaky: GroupMessage = {
     content: `**${fixture.client}** ${fixture.item} 中标 ${fixture.supplier} ฿1200 毛利 ${fixture.margin} 25%`,
-    mentions: ["0933555055"],
+    mentions: ["0800000000"],
   };
 
   it.each([

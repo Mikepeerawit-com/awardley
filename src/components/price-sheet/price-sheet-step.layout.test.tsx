@@ -15,7 +15,7 @@ import {
   groundUnder,
   luminance,
 } from "@/test/colour";
-import { describeElement, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
+import { describeElement, desk, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
 import { Body, locales, Screen, screens, tenderTop, type Theme, themes } from "@/test/screens";
 
 /**
@@ -378,4 +378,45 @@ it.each(locales)("fits the full price and cost at 360px in %s", async (locale, m
   } finally {
     await page.viewport(phone.width, phone.height);
   }
+});
+
+/** The row is tinted under a pointer and around the focus, and a box must still be seen on it. */
+describe.each(themes)("the edge of a box in a tinted row, in the %s theme", (theme) => {
+  it.each([
+    ["under a pointer", phone],
+    ["under a pointer", desk],
+    ["around the focus", phone],
+    ["around the focus", desk],
+  ] as const)("is visible %s, at %o", async (tinted, { width, height }) => {
+    await page.viewport(width, height);
+    try {
+      const [[locale, messages]] = locales;
+      const { container } = render(
+        <Screen theme={theme} locale={locale} messages={messages} at="requests">
+          {screens(messages)["price sheet, large and provisional"].body}
+        </Screen>,
+      );
+      const box = container.querySelector<HTMLInputElement>("[role=row] input")!;
+      const row = box.closest<HTMLElement>("[role=row]")!;
+      const byPointer = tinted === "under a pointer";
+
+      await userEvent.hover(byPointer ? row : container.querySelector("h1")!);
+      if (!byPointer) box.focus();
+      expect(row.matches(":hover")).toBe(byPointer);
+
+      // The focused box has the focus ring. The one beside it has only its edge.
+      const edges = [...row.querySelectorAll("input")].filter((one) => one !== document.activeElement);
+
+      expect(edges).toHaveLength(byPointer ? 2 : 1);
+      for (const edge of edges) {
+        const colour = inkOver(edge.parentElement, getComputedStyle(edge).borderBottomColor);
+
+        expect(contrast(colour, groundUnder(edge.parentElement))).toBeGreaterThanOrEqual(
+          indicatorContrast,
+        );
+      }
+    } finally {
+      await page.viewport(phone.width, phone.height);
+    }
+  });
 });

@@ -26,6 +26,9 @@ type Head = Pick<PriceSheet, "reference" | "clientName" | "date" | "currency">;
 const line =
   "grid grid-cols-[minmax(0,1fr)] items-center gap-x-3 gap-y-1 border-t border-hairline-soft px-4 py-3 " +
   "@min-[62rem]:grid-cols-[2fr_0.8fr_8rem_8.75rem_1.2fr_1.2fr_1.3fr_1.4fr] @min-[62rem]:py-1.5";
+// On the tint the usual edge of a box is too faint, so the row draws its boxes with a darker one.
+const tint =
+  "focus-within:bg-hover hover:bg-hover focus-within:[--input:var(--ink-faint)] hover:[--input:var(--ink-faint)]";
 const privateSide = "@min-[62rem]:border-l @min-[62rem]:border-hairline @min-[62rem]:pl-3";
 const narrow = "@min-[62rem]:hidden field-label";
 const figure = "flex min-w-0 items-center justify-between gap-2 text-right @min-[62rem]:justify-end";
@@ -141,7 +144,7 @@ const Item = memo(function Item({ row, figures, head }: { row: Row; figures: Fig
   const quantity = `${row.quantity} ${row.unit}`;
 
   return (
-    <div role="row" className={`${line} focus-within:bg-hover hover:bg-hover`}>
+    <div role="row" className={`${line} ${tint}`}>
       <div role="rowheader" className="font-medium">
         {item}
         <div className={narrow}>{quantity}

@@ -81,11 +81,16 @@ export async function signUploads(
   const folder = entityFolder(orgId, owner, entityId);
   const uploads: StoredImageUpload[] = [];
 
-  for (const image of images) {
-    const { data, error } = await supabase.storage
-      .from(imagesBucket)
-      .createSignedUploadUrl(objectPath(folder, image.contentType));
+  // All asked for at once: none depends on another, and the answers keep the order given.
+  const signed = await Promise.all(
+    images.map((image) =>
+      supabase.storage
+        .from(imagesBucket)
+        .createSignedUploadUrl(objectPath(folder, image.contentType)),
+    ),
+  );
 
+  for (const { data, error } of signed) {
     if (error !== null || !data) return { ok: false, reason: "failed" };
 
     uploads.push({ storagePath: data.path, token: data.token });

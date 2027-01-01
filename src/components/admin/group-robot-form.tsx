@@ -11,6 +11,7 @@ import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { instantDayFormat } from "@/lib/calendar-date";
 
 const initialState: GroupRobotState = {};
 
@@ -89,9 +90,12 @@ export function GroupRobotForm({ configured }: { configured: boolean }) {
 export function GroupRobotStatus({
   configured,
   updatedAt,
+  timezone,
 }: {
   configured: boolean;
   updatedAt: string | null;
+  /** The organisation's, which is what decides the day it was saved on. */
+  timezone: string;
 }) {
   const t = useTranslations("groupRobot");
   const format = useFormatter();
@@ -101,7 +105,11 @@ export function GroupRobotStatus({
       {configured ? (
         <dl>
           <Fact label={t("label")}>
-            {updatedAt ? t("configured", { when: format.dateTime(new Date(updatedAt)) }) : t("saved")}
+            {updatedAt
+              ? t("configured", {
+                  when: format.dateTime(new Date(updatedAt), instantDayFormat(timezone)),
+                })
+              : t("saved")}
           </Fact>
         </dl>
       ) : (

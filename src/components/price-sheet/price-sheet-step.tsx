@@ -38,7 +38,11 @@ export function PriceSheetFoot({
   const t = useTranslations("priceSheet");
   const [vat, setVat] = useState(defaultVat);
   const back = (
-    <Link href={`/tenders/${tenderId}`} className={buttonVariants({ variant: "outline" })}>
+    <Link
+      href={`/tenders/${tenderId}`}
+      prefetch={false}
+      className={buttonVariants({ variant: "outline" })}
+    >
       {t("back")}
     </Link>
   );

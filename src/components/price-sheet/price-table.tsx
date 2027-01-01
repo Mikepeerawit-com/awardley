@@ -104,7 +104,7 @@ export function PriceTable({
               </dl>
             </div>
             {rows.some((row) => isOffered(row) && row.landedCostPerUnit !== null && row.sellingPricePerUnit === null)
-              ? <p className="type-quiet">{t("costIncludesUnpriced")}</p> : null}
+              ? <p className="type-quiet">{t("costLeavesOutUnpriced")}</p> : null}
             {rows.some((row) => isOffered(row) && row.chosen && row.chosen.currency !== currency)
               ? <p className="type-quiet">{c("derivedNote", { currency })}</p> : null}
           </>

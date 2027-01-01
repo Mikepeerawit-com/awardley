@@ -1,4 +1,6 @@
 import { sameUnit } from "@/lib/comparison/ranking";
+import { asMoney, netCents, type Money } from "@/lib/price-sheet/price-sheet";
+import { storedPrice } from "@/lib/quotes/stored-price";
 import { isOffered, type DecidedItem } from "@/lib/tenders/outcome";
 
 /**
@@ -52,8 +54,11 @@ export function pricedItem(row: StoredPricing): PricedItem {
 /** A Margin, and whether it is allowed to be shown as a number. */
 export type Margin = {
   perUnit: number;
-  /** Always `perUnit × quantity`. Never a figure entered or stored in its own right. */
-  onLine: number;
+  /**
+   * The line at the selling price less the line at the cost, each in whole cents, so that the
+   * lines add up to the total. Never a figure entered or stored in its own right.
+   */
+  onLine: Money;
   /**
    * Derived from an Unconfirmed Landed Cost, so understated in cost and overstated in
    * profit. Renders as provisional rather than as a number — nothing is blocked and
@@ -68,15 +73,19 @@ export type Margin = {
  * The confirmation is what makes it a number. Inferring "untouched" by comparing the cost
  * against the frozen Quote price breaks the moment shipping is genuinely zero, so it is
  * not done that way.
+ *
+ * It is asked while a price is being typed as well, so it is worked out from what would be
+ * saved, and one that could not be saved has none.
  */
 export function marginOf(item: PricedItem): Margin | null {
-  if (item.landedCostPerUnit === null || item.sellingPricePerUnit === null) return null;
+  const cost = asStored(item.landedCostPerUnit);
+  const selling = asStored(item.sellingPricePerUnit);
 
-  const perUnit = item.sellingPricePerUnit - item.landedCostPerUnit;
+  if (cost === null || selling === null) return null;
 
   return {
-    perUnit,
-    onLine: perUnit * item.quantity,
+    perUnit: selling - cost,
+    onLine: asMoney(netCents(selling, item.quantity) - netCents(cost, item.quantity)),
     provisional: !item.landedCostConfirmed,
   };
 }
@@ -137,14 +146,14 @@ export type SheetTotals = {
   pricedCount: number;
   /**
    * Σ `selling_price_per_unit × quantity`, in the Tender's Reporting Currency. What the Bid
-   * comes to. Never summed across Tenders without breaking out per currency (ADR-0036).
+   * comes to, and the total before VAT of the client's file to the cent ({@link netCents}). Never summed across Tenders without breaking out per currency (ADR-0036).
    */
-  bidTotal: number;
+  bidTotal: Money;
   /** What the Items in the Bid total cost us. One with no selling price yet is not in it. */
-  landedCostTotal: number;
+  landedCostTotal: Money;
   /** True when an Item with a selling price has no cost, so the cost is not all there. */
   landedCostProvisional: boolean;
-  marginTotal: number;
+  marginTotal: Money;
   /** True when any Item with a selling price has an Unconfirmed Landed Cost, or none. */
   marginProvisional: boolean;
 };
@@ -175,30 +184,37 @@ export type SheetTotals = {
  */
 export function sheetTotals(rows: (StoredPricing & DecidedItem)[]): SheetTotals {
   const items = rows.filter(isOffered).map(pricedItem);
-  const margins = items.map(marginOf);
+  const priced = items.filter((item) => item.sellingPricePerUnit !== null);
+  const costed = priced.filter((item) => item.landedCostPerUnit !== null);
   const uncosted = items.some(isUncosted);
+  const cost = sum(costed, "landedCostPerUnit");
 
   return {
     itemCount: items.length,
-    pricedCount: items.filter((item) => item.sellingPricePerUnit !== null).length,
-    bidTotal: sum(items.map((item) => onLine(item, item.sellingPricePerUnit))),
-    landedCostTotal: sum(
-      items.map((item) =>
-        item.sellingPricePerUnit === null ? null : onLine(item, item.landedCostPerUnit),
-      ),
-    ),
+    pricedCount: priced.length,
+    bidTotal: asMoney(sum(priced, "sellingPricePerUnit")),
+    landedCostTotal: asMoney(cost),
     landedCostProvisional: uncosted,
-    marginTotal: sum(margins.map((margin) => margin?.onLine ?? null)),
+    marginTotal: asMoney(sum(costed, "sellingPricePerUnit") - cost),
     // One understated cost understates the whole bar: the total is no more final than the
     // least final figure in it.
-    marginProvisional: uncosted || margins.some((margin) => margin?.provisional ?? false),
+    marginProvisional: uncosted || costed.some((item) => !item.landedCostConfirmed),
   };
 }
 
-function onLine(item: { quantity: number }, perUnit: number | null): number | null {
-  return perUnit === null ? null : perUnit * item.quantity;
+/** In whole cents, by the file's own rounding, so that a total here is the one the client is sent. */
+function sum(items: PricedItem[], figure: "sellingPricePerUnit" | "landedCostPerUnit"): bigint {
+  return items.reduce(
+    (total, { quantity, [figure]: perUnit }) =>
+      perUnit === null ? total : total + netCents(perUnit, quantity),
+    BigInt(0),
+  );
 }
 
-function sum(amounts: (number | null)[]): number {
-  return amounts.reduce((total: number, amount) => total + (amount ?? 0), 0);
+/** A typed amount as `numeric(14,4)` will keep it, or null for one it has no room for. */
+function asStored(perUnit: number | null): number | null {
+  if (perUnit === null || perUnit < 0 || perUnit >= 1e10) return null;
+
+  // Nothing above zero is left of it, and zero is a price here.
+  return storedPrice(String(perUnit)) ?? 0;
 }

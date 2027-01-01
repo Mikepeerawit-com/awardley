@@ -831,7 +831,7 @@
     "saveMine": "Save my figure",
     "confirmCost": "Confirm",
     "confirmFor": "Confirm cost for {item}",
-    "costIncludesUnpriced": "The cost total also includes items without a selling price.",
+    "costLeavesOutUnpriced": "The cost total leaves out items without a selling price.",
     "supplierOnly": "Supplier price only",
     "loss": "The selling price is below cost.",
     "missing": "It goes on the price sheet without a selling price.",

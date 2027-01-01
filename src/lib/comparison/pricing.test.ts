@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { priceSheet } from "@/lib/price-sheet/price-sheet";
+
 import { marginOf, prefillLandedCost, sheetTotals } from "./pricing";
 
 /** A priced Item, as the arithmetic wants one. */
@@ -29,7 +31,7 @@ describe("margin", () => {
   it("is the selling price less the landed cost, per unit and on the line", () => {
     expect(marginOf(anItem())).toEqual({
       perUnit: 80,
-      onLine: 40_000,
+      onLine: "40000.00",
       provisional: false,
     });
   });
@@ -39,7 +41,7 @@ describe("margin", () => {
     // or handling, so the figure is understated in cost and overstated in profit.
     expect(marginOf(anItem({ landedCostConfirmed: false }))).toEqual({
       perUnit: 80,
-      onLine: 40_000,
+      onLine: "40000.00",
       provisional: true,
     });
   });
@@ -51,6 +53,18 @@ describe("margin", () => {
   it("is nothing at all until both figures are there", () => {
     expect(marginOf(anItem({ sellingPricePerUnit: null }))).toBeNull();
     expect(marginOf(anItem({ landedCostPerUnit: null }))).toBeNull();
+  });
+
+  it("is worked out from what would be saved of a price still being typed", () => {
+    // 1.00105 is kept as 1.0011, and toFixed(4) makes 1.0010 of it.
+    const typed = { quantity: 1_000_000, sellingPricePerUnit: 1.001, landedCostPerUnit: 1.00105 };
+
+    expect(marginOf(anItem(typed))?.onLine).toBe("-100.00");
+    expect(marginOf(anItem({ ...typed, landedCostPerUnit: 1.0011 }))?.onLine).toBe("-100.00");
+    expect(marginOf(anItem({ ...typed, landedCostPerUnit: 0 }))?.onLine).toBe("1001000.00");
+    for (const unsaved of [-1, 1e10, 1e30]) {
+      expect(marginOf(anItem({ ...typed, landedCostPerUnit: unsaved }))).toBeNull();
+    }
   });
 });
 
@@ -119,9 +133,35 @@ describe("the totals bar under the Item rows", () => {
       aStoredItem({ quantity: 200, landedCostPerUnit: 310, sellingPricePerUnit: 400 }),
     ]);
 
-    expect(totals.bidTotal).toBe(500 * 700 + 200 * 400);
-    expect(totals.landedCostTotal).toBe(500 * 620 + 200 * 310);
-    expect(totals.marginTotal).toBe(500 * 80 + 200 * 90);
+    expect(totals.bidTotal).toBe(`${500 * 700 + 200 * 400}.00`);
+    expect(totals.landedCostTotal).toBe(`${500 * 620 + 200 * 310}.00`);
+    expect(totals.marginTotal).toBe(`${500 * 80 + 200 * 90}.00`);
+  });
+
+  it.each([
+    // Unrounded, the two lines are 2.008 and the cost 1.992.
+    ["prices below a cent", { quantity: 1, sellingPricePerUnit: 1.004, landedCostPerUnit: 0.996 }, "2.00", "2.00", "0.00"],
+    ["everyday prices", { quantity: 40, sellingPricePerUnit: 12.5, landedCostPerUnit: 10.25 }, "1000.00", "820.00", "180.00"],
+  ])("is the client's file to the cent, and the cost and the Margin with it: %s", (_what, prices, net, cost, margin) => {
+    const rows = [aStoredItem(prices), aStoredItem(prices)];
+    const file = priceSheet(
+      { clientName: "Lotus Example Clinic", reference: "T-1", date: "2026-12-27", currency: "THB", vatRate: 700 },
+      rows.map((row) => ({
+        ...row,
+        productName: "Shoe cover",
+        specification: null,
+        offeredInstead: null,
+        materialCode: null,
+        clientRequestNumber: null,
+        unit: "pair",
+      })),
+    );
+    const totals = sheetTotals(rows);
+
+    expect(file.totals.net).toBe(net);
+    expect(totals.bidTotal).toBe(net);
+    expect(totals.landedCostTotal).toBe(cost);
+    expect(totals.marginTotal).toBe(margin);
   });
 
   it("counts how many Items carry a selling price at all", () => {
@@ -140,9 +180,9 @@ describe("the totals bar under the Item rows", () => {
       aStoredItem({ quantity: 200, sellingPricePerUnit: null }),
     ]);
 
-    expect(totals.bidTotal).toBe(350_000);
-    expect(totals.landedCostTotal).toBe(310_000);
-    expect(totals.marginTotal).toBe(40_000);
+    expect(totals.bidTotal).toBe("350000.00");
+    expect(totals.landedCostTotal).toBe("310000.00");
+    expect(totals.marginTotal).toBe("40000.00");
   });
 
   it("shows the total margin as provisional when any Item's landed cost is unconfirmed", () => {
@@ -167,9 +207,9 @@ describe("the totals bar under the Item rows", () => {
 
     expect(totals).toMatchObject({
       pricedCount: 1,
-      bidTotal: 80_000,
-      landedCostTotal: 0,
-      marginTotal: 0,
+      bidTotal: "80000.00",
+      landedCostTotal: "0.00",
+      marginTotal: "0.00",
     });
   });
 
@@ -198,9 +238,9 @@ describe("the totals bar under the Item rows", () => {
 
   it("takes a Confirmed cost of nothing for what it is", () => {
     expect(sheetTotals([aStoredItem({ landedCostPerUnit: 0 })])).toMatchObject({
-      landedCostTotal: 0,
+      landedCostTotal: "0.00",
       landedCostProvisional: false,
-      marginTotal: 350_000,
+      marginTotal: "350000.00",
       marginProvisional: false,
     });
   });
@@ -220,7 +260,7 @@ describe("the totals bar under the Item rows", () => {
     for (const outcome of ["won", "lost"] as const) {
       expect(sheetTotals([offered, { ...out, outcome }])).toMatchObject({
         itemCount: 2,
-        bidTotal: 1_000,
+        bidTotal: "1000.00",
       });
     }
   });
@@ -229,10 +269,10 @@ describe("the totals bar under the Item rows", () => {
     expect(sheetTotals([])).toEqual({
       itemCount: 0,
       pricedCount: 0,
-      bidTotal: 0,
-      landedCostTotal: 0,
+      bidTotal: "0.00",
+      landedCostTotal: "0.00",
       landedCostProvisional: false,
-      marginTotal: 0,
+      marginTotal: "0.00",
       marginProvisional: false,
     });
   });

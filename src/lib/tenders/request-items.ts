@@ -273,7 +273,7 @@ export function requestPageState(
       priceSheet: !isOwner
         ? "no"
         : readsAgree(view, items)
-          ? sheetRead(view.priceSheet, items)
+          ? sheetRead(view.priceSheet, tender, items)
           : "unread",
       members: new Set(view.members.map(({ id }) => id)),
     },
@@ -318,10 +318,16 @@ function readsAgree({ tender, ...view }: RequestView, items: RequestItem[]): boo
  * What the price sheet would say by this page's own figures: what the reader has in front of
  * them when they press Download, and so what the download carries the mark of.
  */
-export function shownPriceSheet(items: RequestItem[]): PriceSheetSummary {
+export function shownPriceSheet(tender: Tender, items: RequestItem[]): PriceSheetSummary {
+  const asked = new Map(tender.items.map((item) => [item.id, item]));
+
   return priceSheetSummary(
-    items.map(({ productName, quantity, unit, outcome, chosen, sheet }) => ({
+    tender.clientName,
+    items.map(({ id, productName, quantity, unit, outcome, chosen, sheet }) => ({
       productName,
+      specification: asked.get(id)?.description ?? null,
+      materialCode: asked.get(id)?.materialCode ?? null,
+      clientRequestNumber: asked.get(id)?.clientRequestNumber ?? null,
       quantity,
       unit,
       outcome,
@@ -338,12 +344,13 @@ export function shownPriceSheet(items: RequestItem[]): PriceSheetSummary {
  */
 function sheetRead(
   sheet: Extract<RequestView, { screen: "comparison" }>["priceSheet"],
+  tender: Tender,
   items: RequestItem[],
 ): PriceSheetRead {
   if (sheet === null) return "no";
   if (sheet === "unreadable" || sheet === "unknown") return "unread";
 
-  const shown = shownPriceSheet(items);
+  const shown = shownPriceSheet(tender, items);
 
   return (["mark", "total", "priced", "leftOut"] as const).every(
     (fact) => sheet[fact] === shown[fact],

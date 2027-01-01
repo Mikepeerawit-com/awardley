@@ -2,6 +2,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { defaultLocale, isLocale } from "@/i18n/config";
 import { directionOf, type DirectionTone } from "@/lib/money/direction";
+import type { Money } from "@/lib/price-sheet/price-sheet";
 import { cn } from "@/lib/utils";
 
 /**
@@ -32,7 +33,8 @@ export function ChangeFigure({
   currency,
   maximumFractionDigits,
 }: {
-  amount: number;
+  /** A line or a total comes as its exact digits, which `Intl` writes as they are. */
+  amount: number | Money;
   /**
    * The Reporting Currency the amount is denominated in — the Tender's, stamped when it
    * opened (ADR-0036), handed down from whatever holds the Tender.
@@ -61,7 +63,8 @@ export function ChangeFigure({
   // read in", and nothing should start relying on it for one.
   const locale = isLocale(rendered) ? rendered : defaultLocale;
 
-  const change = directionOf(amount, locale);
+  const change = directionOf(Number(amount), locale);
+  const magnitude = typeof amount === "number" ? Math.abs(amount) : amount.replace("-", "");
 
   return (
     <span className={cn("money text-base font-medium", toneClass[change.tone])}>
@@ -80,7 +83,7 @@ export function ChangeFigure({
       {/* One text run, so the sign and the digits cannot be separated by a line break. */}
       <span className="whitespace-nowrap">
         {change.sign}
-        {format.number(Math.abs(amount), {
+        {format.number(magnitude as number, {
           style: "currency",
           currency,
           maximumFractionDigits,

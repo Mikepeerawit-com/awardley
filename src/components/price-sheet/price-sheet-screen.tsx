@@ -21,7 +21,7 @@ export function PriceSheetScreen({
   const { tender, priceSheet } = view;
   const { id, reference, clientName, title, clientSubmissionDeadline, reportingCurrency } = tender;
   const items = requestItems(view, tender.ownerUserId);
-  const shown = shownPriceSheet(items);
+  const shown = shownPriceSheet(tender, items);
   const details = new Map(tender.items.map((item) => [item.id, item]));
   const readable = typeof priceSheet === "object" && priceSheet !== null &&
     shown.mark === priceSheet.mark && shown.leftOut === priceSheet.leftOut &&

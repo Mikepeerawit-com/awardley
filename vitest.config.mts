@@ -70,6 +70,10 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  */
 const supabaseEnv = localSupabaseEnv();
 
+// Under the `module` condition below, `@opentelemetry/api` answers with files written for a
+// bundler, which Node cannot load by itself. So it, and what imports it, goes through Vite.
+const forBundlers = [/@opentelemetry\/api/, /@modelcontextprotocol\/server/, /mcp-handler/];
+
 // Vitest 4.1.x evaluates multiple `--project=!…` flags with `.some()` and only applies
 // `isExcludedByProjectFilter` to `browser.enabled` projects — so `contact-sheet` and
 // `measure` are dropped by `--project=!contact-sheet --project=!measure --project=!journeys`
@@ -97,6 +101,7 @@ export default defineConfig({
         test: {
           name: "server",
           environment: "node",
+          server: { deps: { inline: forBundlers } },
           include: ["src/**/*.test.ts"],
           exclude: ["src/**/*.exclusive.test.ts"],
           env: supabaseEnv,
@@ -112,6 +117,7 @@ export default defineConfig({
         test: {
           name: "exclusive",
           environment: "node",
+          server: { deps: { inline: forBundlers } },
           include: ["src/**/*.exclusive.test.ts"],
           env: supabaseEnv,
           // Everything else has finished by the time this group starts, which is the

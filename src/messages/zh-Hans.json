@@ -1098,7 +1098,40 @@
     "signup": {
       "subject": "【Awardley】确认您的邮箱",
       "body": "请打开以下链接，设置密码并创建组织。链接 24 小时内有效。如非本人操作，请忽略此邮件。"
+    },
+    "chatList": {
+      "title": "你的 Awardley 清单，{today}",
+      "owed": "等待你报价",
+      "owned": "你负责的招标",
+      "items": "{count} 个产品项",
+      "dueToday": "今天截止",
+      "due": "{date} 截止",
+      "wasDue": "已逾期，原定 {date} 截止",
+      "next": {
+        "internal_quote": "内部报价截止",
+        "client_submission": "客户投标截止",
+        "submission_missed": "没有标记为已发给客户，已过答复客户截止日",
+        "decision_chase": "向客户询问决标结果"
+      },
+      "undated": "等待客户决标",
+      "today": "今天",
+      "more": "另有 {count} 项，请在 Awardley 中查看",
+      "open": "请打开 Awardley 处理以上事项。",
+      "empty": "Awardley 中没有等待你处理的事项。"
     }
+  },
+  "wechat": {
+    "title": "微信",
+    "notConnected": "未连接",
+    "connected": "已于 {date} 连接",
+    "connect": "连接微信",
+    "connecting": "正在获取连接码…",
+    "newCode": "重新获取连接码",
+    "send": "请在微信中把它发给机器人。仅可使用一次，{time} 前有效。",
+    "disconnect": "断开连接",
+    "disconnecting": "正在断开…",
+    "failed": "操作未成功，请刷新页面后重试。",
+    "outOfDate": "此页面已过期，请刷新页面。"
   },
   "day": {
     "short": "{month}月{day}日",

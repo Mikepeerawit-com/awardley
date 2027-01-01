@@ -97,7 +97,13 @@ export function isOpen(items: DecidedItem[]): boolean {
  * no date claimed — and never "we could not work it out".
  */
 export function nextMilestone(
-  tender: DigestTender,
+  tender: Pick<
+    DigestTender,
+    | "submittedAt"
+    | "internalQuoteDeadline"
+    | "clientSubmissionDeadline"
+    | "expectedDecisionDate"
+  >,
   today: string,
 ): { milestone: ReminderMilestone; date: string } | null {
   if (tender.submittedAt !== null) {

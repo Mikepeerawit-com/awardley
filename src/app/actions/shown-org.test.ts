@@ -65,6 +65,7 @@ vi.mock("@/lib/theme/cookie", () => ({ getThemeChoice: async () => "system" }));
 vi.mock("@/components/screen", () => stand("Screen"));
 vi.mock("@/components/ui/screen-body", () => stand("Measure"));
 vi.mock("@/components/settings/settings-screen", () => stand("SettingsScreen", "SettingsIndex"));
+vi.mock("@/components/settings/wechat-section", () => stand("WechatSection"));
 vi.mock("@/components/settings/settings-parts", () => stand("SettingsHead", "Ways"));
 vi.mock("@/components/admin/currency-conversion-form", () => stand("CurrencyConversionForm"));
 vi.mock("@/components/admin/membership-list", () => stand("MembershipList"));

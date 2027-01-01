@@ -35,10 +35,14 @@ import type { SessionCookieStore } from "@/lib/supabase/session-client";
  * {@link exactPublicPaths}, because the five here also open everything beneath them and
  * Stripe calls one address: `/api/stripe/webhook`, and nothing above, beside or under it.
  *
+ * The last two are the private assistant's (ADR-0046): a program that carries a key of its own
+ * and no cookie. They are in the exact list for the same reason as Stripe's.
+ *
  * Being listed here is not the same as being unprotected. `/api/cron/daily` gates itself
  * on `CRON_SECRET` and answers a bare 404 to anyone who fails, `/signup` gates itself on
  * `SIGNUP_CODE` (ADR-0039), `/api/stripe/webhook` gates itself on Stripe's signature over
- * the raw body (ADR-0041), and `/api/health` is a liveness probe by design. What these
+ * the raw body (ADR-0041), the assistant's two on `CHAT_BOT_KEY` with the cron's bare 404, and
+ * `/api/health` is a liveness probe by design. What these
  * lists say is "the session cookie is not the lock on this door", which for the cron, for
  * signup and for the webhook is a statement about *which* lock, not whether there is one.
  */
@@ -51,7 +55,11 @@ const publicPaths = [
 ];
 
 /** Public at exactly this address, and not at anything beneath it. See the note above. */
-const exactPublicPaths = ["/api/stripe/webhook"];
+const exactPublicPaths = [
+  "/api/stripe/webhook",
+  "/api/chat/link",
+  "/api/mcp",
+];
 
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   const response = NextResponse.next({ request });

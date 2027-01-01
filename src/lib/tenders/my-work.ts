@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { currentUser } from "@/lib/auth/session";
 import { answeredBy } from "@/lib/quotes/quotes";
 import {
@@ -81,9 +83,9 @@ export type MyWorkRow = {
  * worklist has to tell apart do not exist on this screen. An empty My work means one
  * thing — this reader owes nobody a price — and it says so in one sentence.
  *
- * Three stages however many Items there are: the Items this reader is assigned,
- * those Items themselves, and then — in one `answeredBy`, which issues its two queries
- * together — which of them they have already answered for. That last question is the
+ * Three stages however many Items there are: the Items this reader is assigned, then — in
+ * one `answeredBy`, which issues its two queries together — which of them they have already
+ * answered for, and then the remaining Items themselves. That second question is the
  * whole of "per reader" and the reason this cannot be assembled from the worklist's
  * counts, which count everybody's answers. Assignment reads directly off
  * `tender_item_assignees` — this list stopped walking through the Tender when
@@ -102,13 +104,44 @@ export async function listMyWork(
   // issued to find that out.
   if (!caller) return [];
 
-  const supabase = createSessionClient(store);
+  const owed = await itemsOwedBy(
+    { userId: caller.id, orgId },
+    createSessionClient(store),
+  );
+
+  return owed.map((item) => ({
+    itemId: item.id,
+    tenderId: item.tender.id,
+    productName: item.product_name,
+    clientName: item.tender.client_name,
+    reference: item.tender.reference,
+    internalQuoteDeadline: item.tender.internal_quote_deadline,
+    status: sourcingDeadlineStatus(item.tender.internal_quote_deadline, today),
+  }));
+}
+
+/**
+ * The rule itself: which Items one person still owes a price on in one organisation, soonest
+ * first. This screen and the list in WeChat (ADR-0046) both ask it here, so they cannot come
+ * to disagree.
+ *
+ * **Every read names the organisation and the person**, the same way whether a session asks or
+ * the list in WeChat does.
+ *
+ * **The Items are read last, and as this person's.** That one read settles whether they still
+ * hold the Item, whether it is decided and whether the Bid has gone out, so the two before it
+ * only say which Items to ask about.
+ */
+export async function itemsOwedBy(
+  who: { userId: string; orgId: string },
+  supabase: SupabaseClient,
+): Promise<OwedItem[]> {
   const assigned = await everyRow<{ tender_item_id: string }>((from, to) =>
     supabase
       .from("tender_item_assignees")
       .select("tender_item_id")
-      .eq("org_id", orgId)
-      .eq("user_id", caller.id)
+      .eq("org_id", who.orgId)
+      .eq("user_id", who.userId)
       .order("tender_item_id")
       .range(from, to),
   );
@@ -117,46 +150,32 @@ export async function listMyWork(
 
   if (itemIds.length === 0) return [];
 
-  const items = await everyRowAbout<MyWorkDbRow>(itemIds, (ids, from, to) =>
+  const answered = await answeredBy(itemIds, who, supabase);
+  const unanswered = itemIds.filter((id) => !answered.has(id));
+
+  const items = await everyRowAbout<OwedItem>(unanswered, (ids, from, to) =>
     supabase
       .from("tender_items")
       .select(
         "id, product_name, ordinal, outcome, " +
-          "tender:tenders!inner(id, reference, client_name, internal_quote_deadline, submitted_at)",
+          "tender:tenders!inner(id, reference, client_name, internal_quote_deadline, submitted_at), " +
+          "held:tender_item_assignees!inner(user_id)",
       )
+      .eq("org_id", who.orgId)
+      .eq("tender.org_id", who.orgId)
+      .eq("held.org_id", who.orgId)
+      .eq("held.user_id", who.userId)
       .in("id", ids)
       .order("id")
       .range(from, to)
-      .overrideTypes<MyWorkDbRow[], { merge: false }>(),
+      .overrideTypes<OwedItem[], { merge: false }>(),
   );
 
   // An Item that is decided, or that sits on a Tender already bid, is not work anybody
-  // can do. Dropped before the reader's own answers are looked up rather than after, so
-  // that the question below is asked about the Items actually in play.
-  const answerable = items.filter(
-    (item) => item.outcome === null && item.tender.submitted_at === null,
-  );
-
-  if (answerable.length === 0) return [];
-
-  const answered = await answeredBy(
-    answerable.map((item) => item.id),
-    caller.id,
-    store,
-  );
-
-  return answerable
-    .filter((item) => !answered.has(item.id))
-    .sort(bySoonestDeadline)
-    .map((item) => ({
-      itemId: item.id,
-      tenderId: item.tender.id,
-      productName: item.product_name,
-      clientName: item.tender.client_name,
-      reference: item.tender.reference,
-      internalQuoteDeadline: item.tender.internal_quote_deadline,
-      status: sourcingDeadlineStatus(item.tender.internal_quote_deadline, today),
-    }));
+  // can do.
+  return items
+    .filter((item) => item.outcome === null && item.tender.submitted_at === null)
+    .sort(bySoonestDeadline);
 }
 
 /**
@@ -168,7 +187,7 @@ export async function listMyWork(
  * interleaved with another client's on the same day, and within one they keep the order
  * they were typed in — `(ordinal, id)`, never `ordinal` alone, which ties.
  */
-function bySoonestDeadline(a: MyWorkDbRow, b: MyWorkDbRow): number {
+function bySoonestDeadline(a: OwedItem, b: OwedItem): number {
   return (
     compare(a.tender.internal_quote_deadline, b.tender.internal_quote_deadline) ||
     compare(a.tender.reference, b.tender.reference) ||
@@ -181,7 +200,8 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-type MyWorkDbRow = {
+/** An Item as the rule above reads it. */
+export type OwedItem = {
   id: string;
   product_name: string;
   ordinal: number;

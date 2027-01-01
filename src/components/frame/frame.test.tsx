@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -99,6 +99,30 @@ describe.each([
     // menu under their name is not there to hold it.
     expect(links(side).at(-1)![0]).toBe("/settings/people");
     expect(links(bottom).at(-1)![0]).toBe("/settings");
+  });
+
+  it("has the way to WeChat under the name of somebody it is on for, and closes behind them", async () => {
+    const user = userEvent.setup();
+
+    draw(locale, messages, { account: { ...administrator, hasWechat: true } });
+    await user.click(screen.getByRole("button", { name: administrator.name }));
+
+    const way = within(await screen.findByRole("dialog")).getByRole("link", {
+      name: messages.wechat.title,
+    });
+
+    expect(way.getAttribute("href")).toBe("/settings");
+    // Where it leads is the browser's: jsdom goes nowhere.
+    way.addEventListener("click", (event) => event.preventDefault());
+    await user.click(way);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("has no way to WeChat under anybody else's name", async () => {
+    draw(locale, messages);
+    await userEvent.setup().click(screen.getByRole("button", { name: administrator.name }));
+
+    expect(within(await screen.findByRole("dialog")).queryByRole("link")).toBeNull();
   });
 
   it("offers a new client request to everybody", () => {

@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { currentUser } from "@/lib/auth/session";
 import { isCalendarDate } from "@/lib/calendar-date";
 import { isConvertibleCurrency } from "@/lib/fx/currencies";
@@ -986,29 +988,32 @@ export async function countItemSourcing(
  * worklist has to tell "nobody could supply this" from "nobody tried", and Sourcing
  * Overdue is exactly the difference. Here the distinction has already been made, by the
  * reader, and either answer ends their row: both are answers and only silence is not.
+ *
+ * It takes the client rather than a session, because the list in WeChat asks the same question
+ * without one (ADR-0046).
  */
 export async function answeredBy(
   itemIds: string[],
-  userId: string,
-  store: SessionCookieStore,
+  who: { userId: string; orgId: string },
+  supabase: SupabaseClient,
 ): Promise<Set<string>> {
-  const { priced, noSupplier } = await answersBy(itemIds, userId, store);
+  const { priced, noSupplier } = await answersBy(itemIds, who, supabase);
 
   return new Set([...priced, ...noSupplier]);
 }
 
 /**
  * The same person's answers with the two kept apart: which of these Items they have Quoted,
- * and which they have marked No Supplier Found. Their own rows, and nobody else's.
+ * and which they have marked No Supplier Found. Their own rows, and nobody else's: each
+ * read names the organisation as well as the person.
  */
 export async function answersBy(
   itemIds: string[],
-  userId: string,
-  store: SessionCookieStore,
+  who: { userId: string; orgId: string },
+  supabase: SupabaseClient,
 ): Promise<{ priced: Set<string>; noSupplier: Set<string> }> {
   if (itemIds.length === 0) return { priced: new Set(), noSupplier: new Set() };
 
-  const supabase = createSessionClient(store);
   // Independent of each other, so they go together rather than one after the other.
   const [quotes, refusals] = await Promise.all([
     everyRowAbout<{ tender_item_id: string }>(itemIds, (ids, from, to) =>
@@ -1016,7 +1021,8 @@ export async function answersBy(
         .from("quotes")
         .select("tender_item_id")
         .in("tender_item_id", ids)
-        .eq("created_by_user_id", userId)
+        .eq("org_id", who.orgId)
+        .eq("created_by_user_id", who.userId)
         .order("id")
         .range(from, to),
     ),
@@ -1025,7 +1031,8 @@ export async function answersBy(
         .from("no_supplier_found")
         .select("tender_item_id")
         .in("tender_item_id", ids)
-        .eq("user_id", userId)
+        .eq("org_id", who.orgId)
+        .eq("user_id", who.userId)
         // One person says it once an Item, so the Item alone settles the order.
         .order("tender_item_id")
         .range(from, to),

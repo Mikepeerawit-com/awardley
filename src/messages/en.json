@@ -1098,7 +1098,40 @@
     "signup": {
       "subject": "[Awardley] Confirm your email address",
       "body": "Please open the link below to choose a password and create your organisation. It works for 24 hours. If you did not ask for this, ignore this email."
+    },
+    "chatList": {
+      "title": "Your Awardley list, {today}",
+      "owed": "Prices you owe",
+      "owned": "Requests you own",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "dueToday": "due today",
+      "due": "due {date}",
+      "wasDue": "was due {date}",
+      "next": {
+        "internal_quote": "prices due from the team",
+        "client_submission": "bid due to the client",
+        "submission_missed": "not marked as sent, past the client's date",
+        "decision_chase": "ask the client for their decision"
+      },
+      "undated": "awaiting the client's decision",
+      "today": "today",
+      "more": "and {count} more in Awardley",
+      "open": "Open Awardley to work on these.",
+      "empty": "Nothing is waiting for you in Awardley."
     }
+  },
+  "wechat": {
+    "title": "WeChat",
+    "notConnected": "Not connected",
+    "connected": "Connected {date}",
+    "connect": "Connect WeChat",
+    "connecting": "Getting a code…",
+    "newCode": "Get a new code",
+    "send": "Send this to the bot in WeChat. It works once, until {time}.",
+    "disconnect": "Disconnect",
+    "disconnecting": "Disconnecting…",
+    "failed": "That did not work. Reload the page and try again.",
+    "outOfDate": "This page is out of date. Reload the page."
   },
   "day": {
     "short": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}}",

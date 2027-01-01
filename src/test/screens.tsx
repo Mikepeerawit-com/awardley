@@ -905,7 +905,7 @@ export function screens(m: Messages) {
       body: (
         <SettingsBody at="group-robot">
           <SettingsHead title={m.groupRobot.title} company={company}>
-            <GroupRobotStatus configured={false} updatedAt={null} />
+            <GroupRobotStatus configured={false} updatedAt={null} timezone="Asia/Bangkok" />
           </SettingsHead>
           <GroupRobotForm configured={false} />
         </SettingsBody>
@@ -920,7 +920,11 @@ export function screens(m: Messages) {
             {/* Set up, which is the fuller of the two shapes: it draws the sentence saying
                 when it was last changed and the control that removes it, neither of which
                 exists on an org that has never saved one. */}
-            <GroupRobotStatus configured updatedAt="2026-08-20T09:15:00Z" />
+            <GroupRobotStatus
+              configured
+              updatedAt="2026-08-20T09:15:00Z"
+              timezone="Asia/Bangkok"
+            />
           </SettingsHead>
           <GroupRobotForm configured />
         </SettingsBody>

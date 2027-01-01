@@ -115,7 +115,7 @@ it("shows the supplied plan limits and the paid count without assuming a new lim
 it("points to People only once a group has an address", () => {
   const draw = (configured: boolean) => (
     <NextIntlClientProvider locale="en" messages={en} timeZone="Asia/Bangkok">
-      <GroupRobotStatus configured={configured} updatedAt={null} />
+      <GroupRobotStatus configured={configured} updatedAt={null} timezone="Asia/Bangkok" />
     </NextIntlClientProvider>
   );
   const { rerender } = render(draw(false));
@@ -124,4 +124,14 @@ it("points to People only once a group has an address", () => {
   rerender(draw(true));
   expect(screen.queryByText(en.groupRobot.notConfigured)).toBeNull();
   expect(screen.getByRole("link").getAttribute("href")).toBe("/settings/people");
+});
+
+it("dates the group's address by the organisation's day, not the server's", () => {
+  // `UTC` is where the server runs, and it is still the 27th there.
+  render(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <GroupRobotStatus configured updatedAt="2026-12-27T18:30:00Z" timezone="Asia/Bangkok" />
+    </NextIntlClientProvider>,
+  );
+  expect(screen.getByText("Saved on Dec 28, 2026")).toBeDefined();
 });

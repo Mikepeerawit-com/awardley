@@ -52,7 +52,7 @@ export function EditTenderForm({
         <Button
           variant="ghost"
           nativeButton={false}
-          render={<Link href={`/tenders/${tenderId}`} />}
+          render={<Link href={`/tenders/${tenderId}`} prefetch={false} />}
         >
           {t("form.cancel")}
         </Button>

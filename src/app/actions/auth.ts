@@ -102,7 +102,7 @@ export async function setPasswordAction(
   const store = await cookies();
   const result = await setPassword(password, store);
 
-  if (!result.ok) return { error: "no_session" };
+  if (!result.ok) return { error: result.reason };
 
   const user = await currentUser(store);
 

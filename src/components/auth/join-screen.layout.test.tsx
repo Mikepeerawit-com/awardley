@@ -16,7 +16,7 @@ import { joinWording } from "./join-wording";
  * **The Join screen on a phone, in each state it has** (#218).
  *
  * It draws both languages whichever one the app is in, because its reader has not chosen
- * one, so it is asked for both in both. The two refusals exist only after a press.
+ * one, so it is asked for both in both. The refusals exist only after a press.
  */
 let answer: JoinState = {};
 
@@ -26,6 +26,8 @@ const states = [
   ["at rest", undefined],
   ["when the link no longer works", "link_invalid"],
   ["when it should be tried again", "try_again"],
+  ["when the password was not saved", "not_saved"],
+  ["when the place has ended", "disabled"],
 ] as const;
 
 const cases = locales.flatMap(([locale, messages]) =>
@@ -56,7 +58,7 @@ describe("the join screen", () => {
   it.each(cases)(
     `fits ${phone.width}×${phone.height} in both languages $state, with the app in $locale`,
     async ({ locale, messages, error }) => {
-      const { container, findByRole, getByRole, getByText } = draw(
+      const { container, findByRole, getByLabelText, getByRole, getByText } = draw(
         locale,
         messages,
         <JoinScreen>
@@ -66,21 +68,26 @@ describe("the join screen", () => {
 
       if (error) {
         answer = { error };
+        await userEvent.type(getByLabelText(/^New password/), "a-made-up-password");
+        await userEvent.type(getByLabelText(/^Repeat password/), "a-made-up-password");
         await userEvent.click(getByRole("button"));
         await findByRole("alert");
       }
 
+      const final = error === "link_invalid" || error === "disabled";
       const sentences = Object.values(joinWording).flatMap((words) => [
         words.title,
         ...(error ? [words.error[error]] : []),
-        error === "link_invalid" ? words.signIn : words.submit,
+        ...(final
+          ? [words.signIn]
+          : [words.password, words.requirement, words.confirmation, words.submit]),
       ]);
 
       for (const sentence of sentences) {
         expect(drawn(getByText(sentence)), sentence).toBe(true);
       }
 
-      const control = getByRole(error === "link_invalid" ? "link" : "button");
+      const control = getByRole(final ? "link" : "button");
 
       expect(control.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
       expect(switcher(container)).toBeUndefined();

@@ -64,7 +64,8 @@
     "error": {
       "too_short": "Use at least 8 characters.",
       "mismatch": "Those two passwords are not the same.",
-      "no_session": "That invitation link has expired or has already been used. Ask your Administrator for a new one."
+      "no_session": "That invitation link has expired or has already been used. Ask your Administrator for a new one.",
+      "not_saved": "Your password was not saved. Try again, or choose another one."
     }
   },
   "signup": {

@@ -1862,6 +1862,65 @@ describe("the daily Digest", () => {
     expect(robot.waited).toHaveLength(pacedGaps(robot));
   });
 
+  it("still lists an open Tender behind more finished ones than one read returns", async () => {
+    const finished = Array.from({ length: 1_001 }, () => crypto.randomUUID());
+    // Entered last, and given no Items below: nothing is decided on it, so it is open.
+    const empty = crypto.randomUUID();
+
+    const { error: tendersError } = await service.from("tenders").insert(
+      [...finished, empty].map((id) => ({
+        id,
+        org_id: digestOrgId,
+        client_name: digestClient,
+        title: "Bed linen",
+        date_received: "2026-08-01",
+        internal_quote_deadline: "2026-08-25",
+        client_submission_deadline: "2026-09-01",
+        owner_user_id: digestOwner.id,
+        reporting_currency: "THB",
+      })),
+    );
+
+    if (tendersError) throw tendersError;
+
+    const { error: itemsError } = await service.from("tender_items").insert(
+      finished.map((id) => ({
+        org_id: digestOrgId,
+        tender_id: id,
+        ordinal: 0,
+        product_name: "Nitrile gloves",
+        quantity: 500,
+        unit: "box",
+        outcome: "cancelled",
+        outcome_at: runInstant.toISOString(),
+      })),
+    );
+
+    if (itemsError) throw itemsError;
+
+    const open = await aQuietTender({ title: "Dialysis chairs" });
+    const partDecided = await aQuietTender({
+      title: "Ward curtains",
+      items: ["Nitrile gloves", "Surgical masks"],
+    });
+
+    await setItemOutcome(
+      { itemId: partDecided.itemIds[0], outcome: "cancelled", decidedAt: runInstant },
+      await signedInAs(digestOwner),
+    );
+
+    const robot = recordingRobot();
+
+    await sendDailyPosts(runInstant, { robot, email: recordingEmail() });
+
+    const digest = digestOf(robot, digestClient);
+
+    expect(digest).toContain(open.reference);
+    expect(digest).toContain(partDecided.reference);
+    expect(digest).toContain(await referenceOf(empty));
+    expect(digest).not.toContain(await referenceOf(finished[0]));
+  }, 30_000);
+
   it("says nothing at all on a morning with nothing open", async () => {
     // A daily message with no work in it is the group's attention spent on a line with
     // no fact in it — and the surest way to teach a team to mute the robot they also

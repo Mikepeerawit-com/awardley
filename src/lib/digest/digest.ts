@@ -198,6 +198,12 @@ export type DailyDigest = {
  * RLS is not the boundary here — that filter is, on the Tenders and on their Items alike,
  * and it is what stops one org's Tenders being listed in another's group.
  *
+ * Only Tenders with an undecided Item or with no Item at all are read, which is what
+ * {@link isOpen} means by open. The finished ones pile up for ever, and one answer of the
+ * database holds 1,000 rows: read along with them, an open Tender could be the one left out.
+ * Still one row per Tender and not one per Item, because a single Tender may hold 1,000 of
+ * those.
+ *
  * @throws when they cannot be read, which is not the same as having nothing open.
  */
 export async function digestFor(
@@ -209,10 +215,13 @@ export async function digestFor(
     .select(
       "reference, client_name, title, internal_quote_deadline, " +
         "client_submission_deadline, expected_decision_date, submitted_at, " +
-        "items:tender_items(outcome)",
+        "items:tender_items(outcome), any_item:tender_items()",
     )
     .eq("org_id", orgId)
     .eq("items.org_id", orgId)
+    .is("items.outcome", null)
+    .eq("any_item.org_id", orgId)
+    .or("items.not.is.null,any_item.is.null")
     .overrideTypes<TenderRow[], { merge: false }>();
 
   if (error !== null) {

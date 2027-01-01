@@ -331,7 +331,7 @@ function MarginFigure({
  * would dress up a figure that is not yet a figure — the one dishonest thing this screen
  * could do while somebody works out what to bid.
  */
-function Margin({
+export function Margin({
   value,
   currency,
   decimals,

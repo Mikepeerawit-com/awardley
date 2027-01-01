@@ -782,6 +782,35 @@ describe("pricing an Item inline", () => {
     });
   });
 
+  it("accepts the confirmed cost and time shown on the comparison sheet", async () => {
+    const store = await signedInAs(owner.email);
+    const cost = { tenderItemId: glovesId, landedCostPerUnit: 32, confirmedAt };
+    await setLandedCost(cost, store);
+    const shown = await pricingOfGloves(store);
+    expect(shown.landedCostConfirmedAt).not.toBeNull();
+    expect(await setLandedCost({
+      ...cost, landedCostPerUnit: 35, confirmedAt: new Date("2026-08-23T09:00:00Z"),
+      shown: shown.landedCostPerUnit, confirmed: shown.landedCostConfirmedAt,
+    }, store)).toEqual({ ok: true });
+    expect((await pricingOfGloves(store)).landedCostPerUnit).toBe(35);
+  });
+
+  it("keeps a price and a confirmation made since the sheet was opened", async () => {
+    const store = await signedInAs(owner.email);
+    const sale = { tenderItemId: glovesId, sellingPricePerUnit: 42 };
+    const cost = { tenderItemId: glovesId, landedCostPerUnit: 32, confirmedAt };
+    await setSellingPrice(sale, store);
+    await setLandedCost(cost, store);
+    expect(await setSellingPrice({ ...sale, sellingPricePerUnit: 50, shown: null }, store))
+      .toEqual({ ok: false, reason: "changed" });
+    expect(await setLandedCost({ ...cost, landedCostPerUnit: 35, shown: 32, confirmed: null }, store))
+      .toEqual({ ok: false, reason: "changed" });
+    expect(await pricingOfGloves(store)).toMatchObject({
+      sellingPricePerUnit: 42,
+      landedCostPerUnit: 32,
+    });
+  });
+
   it("records a selling price without confirming anything", async () => {
     const store = await signedInAs(owner.email);
 

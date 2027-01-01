@@ -8,7 +8,6 @@ import {
   clearSubmissionAction,
   recordSubmissionAction,
 } from "@/app/actions/tenders";
-import { PriceSheetPanel } from "@/components/price-sheet/price-sheet-step";
 import { useOpened } from "@/components/request/opened";
 import { PeopleForAll } from "@/components/request/people-for-all";
 import { MoreTrigger, Pop, menuRow, useMenuAction } from "@/components/request/pop";
@@ -16,7 +15,6 @@ import { everyItem } from "@/components/tenders/request-step";
 import { TenderProblemNotice } from "@/components/tenders/tender-problem";
 import { whileBusy } from "@/components/ui/keeps-focus";
 import type { Member } from "@/lib/org/members";
-import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 
 /**
  * **What can be done with the whole client request**, behind the "···" at the top: the price
@@ -32,8 +30,8 @@ export function RequestMenu({
 }: {
   tenderId: string;
   owner: {
-    /** Null on a plan without one, or on a plan that could not be read. */
-    priceSheet: PriceSheetSummary | "unreadable" | null;
+    /** False on a plan without one, or on a plan that could not be read. */
+    priceSheet: boolean;
     isSent: boolean;
     /** Who is on each Item with no price yet, and who there is to ask. */
     asking: { finders: string[][]; members: Member[]; readerId: string };
@@ -42,7 +40,7 @@ export function RequestMenu({
   const t = useTranslations("tenders");
   const sheet = useTranslations("priceSheet");
   const { people, setPeople } = useOpened();
-  const [view, setView] = useState<"menu" | "sheet" | "people" | null>(null);
+  const [view, setView] = useState<"menu" | "people" | null>(null);
   // Every Item priced, there is nobody to ask, and the box is not offered.
   const asking = owner !== null && owner.asking.finders.length > 0 ? owner.asking : null;
   const isAlone = asking?.members.length === 1;
@@ -60,9 +58,7 @@ export function RequestMenu({
       label={
         isAsking
           ? t(isAlone ? "request.askAll.titleSelf" : "request.askAll.title", { count: asking.finders.length })
-          : view === "sheet"
-            ? sheet("open")
-            : t("request.more")
+          : t("request.more")
       }
       trigger={<MoreTrigger label={t("request.more")} />}
       anchor={
@@ -71,19 +67,17 @@ export function RequestMenu({
           : undefined
       }
       align={fromNextStep ? "start" : "end"}
-      sheet={isAsking || view === "sheet"}
+      sheet={isAsking}
       className={isAsking ? "lg:w-90" : undefined}
     >
       {isAsking ? (
         <PeopleForAll tenderId={tenderId} {...asking} />
-      ) : view === "sheet" && owner?.priceSheet ? (
-        <PriceSheetPanel tenderId={tenderId} summary={owner.priceSheet} onClose={close} />
       ) : (
         <>
           {owner?.priceSheet ? (
-            <button type="button" className={menuRow} onClick={() => setView("sheet")}>
+            <Link href={`/tenders/${tenderId}/price-sheet/edit`} prefetch={false} className={menuRow}>
               {sheet("open")}
-            </button>
+            </Link>
           ) : null}
           {asking === null ? null : (
             <button type="button" className={menuRow} onClick={() => setView("people")}>

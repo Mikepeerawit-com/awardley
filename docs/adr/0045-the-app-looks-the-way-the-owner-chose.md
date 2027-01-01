@@ -382,3 +382,11 @@ keyboard. A refusal or a lost reply leaves the draft and its file in place.
 From the request, adding Items and editing one open in a panel. The edit page keeps
 its folds, people and pictures. Both ways in use the same actions and the same
 reader's view of what goes with an Item when it is removed.
+
+## The price sheet
+
+The Owner opens the same page from the next step and More. The client's columns come
+first, then the Owner's, with each supplier's own saved conversion. Enter saves and moves
+down the column. Leaving an untouched cost confirms nothing. Each box keeps its own draft
+until the reply and the redrawn amount agree, and the file waits for every box. The file
+still has its own read and checks the mark of the lines shown.

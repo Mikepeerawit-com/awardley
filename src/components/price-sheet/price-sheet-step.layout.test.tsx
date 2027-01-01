@@ -1,11 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import "@/app/globals.css";
 
-import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
+import { PriceSheetFoot, PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
 import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 import {
   alphaOf,
@@ -15,8 +15,8 @@ import {
   groundUnder,
   luminance,
 } from "@/test/colour";
-import { describeElement, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
-import { Body, locales, Screen, tenderTop, type Theme, themes } from "@/test/screens";
+import { describeElement, desk, drawn, expectNoSidewaysScroll, phone } from "@/test/layout";
+import { Body, locales, Screen, screens, tenderTop, type Theme, themes } from "@/test/screens";
 
 /**
  * Layout, theme and keyboard checks for the price-sheet step at 390 px, in both
@@ -25,7 +25,7 @@ import { Body, locales, Screen, tenderTop, type Theme, themes } from "@/test/scr
  * - Shut, open, with a long list of alternatives, with very long unbroken product names,
  *   and with a wrong VAT value: no sideways scroll, and every button and box >= 44 px high.
  * - Light and dark theme contrast for text, VAT box border and focus rings.
- * - Exact keyboard Tab order: button, VAT box, Download, Close.
+ * - Exact keyboard Tab order: link, VAT box, Download, Back.
  */
 
 const floor = 44;
@@ -85,7 +85,7 @@ const unbrokenNamesSummary: PriceSheetSummary = {
 
 function expectControlsAtLeast44Px(root: HTMLElement, label: string): void {
   const controls = [
-    ...root.querySelectorAll<HTMLElement>("button, input:not([type='hidden'])"),
+    ...root.querySelectorAll<HTMLElement>("a, button, input:not([type='hidden'])"),
   ].filter((control) => drawn(control) && control.closest(".sr-only") === null);
 
   expect(controls.length, `${label} drew no controls`).toBeGreaterThan(0);
@@ -171,24 +171,24 @@ function expectStepContrast(stepRoot: HTMLElement, theme: Theme, label: string):
 }
 
 describe.each(locales)(`price-sheet step at ${phone.width}×${phone.height} in %s`, (locale, messages) => {
-  function renderStep(summary: PriceSheetSummary | "unreadable", defaultOpen = false) {
+  function renderStep(summary: PriceSheetSummary | "unreadable", showFoot = false) {
     return render(
       <Screen locale={locale} messages={messages}>
         <Body top={tenderTop(messages)}>
-          <PriceSheetStep tenderId="a-tender" summary={summary} defaultOpen={defaultOpen} />
+          {showFoot ? <PriceSheetFoot tenderId="a-tender" summary={summary} /> : <PriceSheetStep tenderId="a-tender" />}
         </Body>
       </Screen>,
     );
   }
 
-  it("holds when shut", () => {
+  it("holds at the link", () => {
     const { container } = renderStep(ordinarySummary, false);
 
     expectNoSidewaysScroll();
     expectControlsAtLeast44Px(container.querySelector("main")!, `shut (${locale})`);
   });
 
-  it("holds when open", () => {
+  it("holds at the foot of the sheet", () => {
     const { container } = renderStep(ordinarySummary, true);
 
     expectNoSidewaysScroll();
@@ -259,7 +259,7 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
     const { container } = render(
       <Screen theme={theme} locale={locale} messages={messages}>
         <Body top={tenderTop(messages)}>
-          <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} defaultOpen />
+          <PriceSheetFoot tenderId="a-tender" summary={ordinarySummary} />
         </Body>
       </Screen>,
     );
@@ -294,7 +294,7 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
     expectStepContrast(main, theme, `starting status (${theme}, ${locale})`);
   });
 
-  it("tabs through button, VAT box, Download, Close in order with visible focus rings", async () => {
+  it("tabs through link, VAT box, Download, Back in order with visible focus rings", async () => {
     const user = userEvent.setup();
     const [[locale, messages]] = locales;
 
@@ -304,38 +304,35 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
         className={`${theme === "dark" ? "dark " : ""}bg-background text-foreground min-h-screen p-4 font-sans`}
       >
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <PriceSheetStep tenderId="a-tender" summary={ordinarySummary} />
+          <PriceSheetStep tenderId="a-tender" />
+          <PriceSheetFoot tenderId="a-tender" summary={ordinarySummary} />
         </NextIntlClientProvider>
       </div>,
     );
 
-    const toggle = screen.getByRole("button", { name: messages.priceSheet.open });
+    const toggle = screen.getByRole("link", { name: messages.priceSheet.open });
 
     // Not ringed before anybody presses Tab, so the ring below is focus's own.
     expect(outlineColour(toggle)).toBeNull();
     await user.tab();
     expectRing(toggle);
 
-    // Opened from the keyboard, the panel takes the focus to its first field.
-    await user.keyboard("{Enter}");
+    await user.tab();
 
     const vatBox = await screen.findByRole("textbox", { name: messages.priceSheet.vat });
     const downloadButton = screen.getByRole("button", { name: messages.priceSheet.download });
-    const closeButton = screen.getByRole("button", { name: messages.priceSheet.close });
+    const backLink = screen.getByRole("link", { name: messages.priceSheet.back });
 
-    expect([downloadButton, closeButton].map(outlineColour)).toEqual([null, null]);
+    expect([downloadButton, backLink].map(outlineColour)).toEqual([null, null]);
     await waitFor(() => expect(document.activeElement).toBe(vatBox));
     expectRing(vatBox);
 
-    for (const expected of [downloadButton, closeButton]) {
+    for (const expected of [downloadButton, backLink]) {
       await user.tab();
       expectRing(expected);
     }
 
-    // Pressing Enter on Close shuts the step and hands focus back to the toggle button.
-    await user.keyboard("{Enter}");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    await waitFor(() => expect(document.activeElement).toBe(toggle));
+    expect(backLink.getAttribute("href")).toBe("/tenders/a-tender");
 
     function expectRing(expected: HTMLElement) {
       expect(document.activeElement).toBe(expected);
@@ -350,6 +347,76 @@ describe.each(themes)("open price-sheet step in the %s theme", (theme) => {
       expect(ratio, `${theme} ring contrast on ${describeElement(expected)}`).toBeGreaterThanOrEqual(
         indicatorContrast,
       );
+    }
+  });
+});
+
+it.each(locales)("fits the full price and cost at 360px in %s", async (locale, messages) => {
+  await page.viewport(360, 800);
+  try {
+    const { container } = render(
+      <Screen locale={locale} messages={messages} at="requests">
+        {screens(messages)["price sheet, large and provisional"].body}
+      </Screen>,
+    );
+    const main = container.querySelector("main")!;
+    expectNoSidewaysScroll();
+    expectControlsAtLeast44Px(main, "price sheet");
+    for (const name of ["sellingPricePerUnit", "landedCostPerUnit"]) {
+      const box = main.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      expect(box.value).toMatch(/^2,075,00[01]\.00$/);
+      expect(parseFloat(getComputedStyle(box).fontSize)).toBeGreaterThanOrEqual(16);
+      expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+    }
+    const user = userEvent.setup();
+    const vat = screen.getByLabelText(messages.priceSheet.vat);
+    await user.clear(vat);
+    await user.type(vat, "170");
+    await user.click(screen.getByRole("button", { name: messages.priceSheet.download }));
+    expect(screen.getByRole("alert").textContent).toBe(messages.priceSheet.wrongVat);
+    expectNoSidewaysScroll();
+  } finally {
+    await page.viewport(phone.width, phone.height);
+  }
+});
+
+/** The row is tinted under a pointer and around the focus, and a box must still be seen on it. */
+describe.each(themes)("the edge of a box in a tinted row, in the %s theme", (theme) => {
+  it.each([
+    ["under a pointer", phone],
+    ["under a pointer", desk],
+    ["around the focus", phone],
+    ["around the focus", desk],
+  ] as const)("is visible %s, at %o", async (tinted, { width, height }) => {
+    await page.viewport(width, height);
+    try {
+      const [[locale, messages]] = locales;
+      const { container } = render(
+        <Screen theme={theme} locale={locale} messages={messages} at="requests">
+          {screens(messages)["price sheet, large and provisional"].body}
+        </Screen>,
+      );
+      const box = container.querySelector<HTMLInputElement>("[role=row] input")!;
+      const row = box.closest<HTMLElement>("[role=row]")!;
+      const byPointer = tinted === "under a pointer";
+
+      await userEvent.hover(byPointer ? row : container.querySelector("h1")!);
+      if (!byPointer) box.focus();
+      expect(row.matches(":hover")).toBe(byPointer);
+
+      // The focused box has the focus ring. The one beside it has only its edge.
+      const edges = [...row.querySelectorAll("input")].filter((one) => one !== document.activeElement);
+
+      expect(edges).toHaveLength(byPointer ? 2 : 1);
+      for (const edge of edges) {
+        const colour = inkOver(edge.parentElement, getComputedStyle(edge).borderBottomColor);
+
+        expect(contrast(colour, groundUnder(edge.parentElement))).toBeGreaterThanOrEqual(
+          indicatorContrast,
+        );
+      }
+    } finally {
+      await page.viewport(phone.width, phone.height);
     }
   });
 });

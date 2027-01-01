@@ -7,7 +7,7 @@ import { GET } from "./route";
 /**
  * The cron route's guard, and nothing else.
  *
- * What the run *does* is asserted in `src/lib/reminders/send.test.ts`, against the two
+ * What the run *does* is asserted in `src/lib/reminders/send.exclusive.test.ts`, against the two
  * outbound boundaries a route handler has nowhere to take as arguments. What is left here
  * is the half that belongs to the handler: this endpoint posts to the company's WeCom
  * group, so it must refuse anybody who is not Vercel Cron — and it must refuse before it

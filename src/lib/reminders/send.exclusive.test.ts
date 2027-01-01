@@ -37,7 +37,8 @@ import { sendDailyPosts } from "./send";
  * sweeps *every* org, the way it does in production, so two test files calling it in
  * parallel would each consume the other\'s pending rows and post the other\'s messages into
  * their own stub. A new caller (#35\'s Digest) belongs here rather than in a file of its
- * own.
+ * own. It is `.exclusive` for the same reason: run beside the other suites, it would
+ * settle the Reminders they are looking at.
  *
  * Every Tender here is placed around one fixed day. The instant is 01:00 in Bangkok on
  * that day, which is when the cron actually fires — and, deliberately, the *previous*
@@ -296,6 +297,55 @@ async function notificationsOn(tenderId: string) {
     .eq("tender_id", tenderId);
 
   return data ?? [];
+}
+
+/** Runs `during` while the reads `refused` picks out are answered with a failure. */
+async function withRefusedReads(
+  refused: (url: URL) => boolean,
+  during: () => Promise<void>,
+): Promise<void> {
+  const realFetch = globalThis.fetch;
+
+  vi.stubGlobal("fetch", ((...args: Parameters<typeof fetch>) => {
+    const [input, init] = args;
+    const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+    const url = new URL(input instanceof Request ? input.url : String(input));
+
+    return method === "GET" && refused(url)
+      ? Promise.resolve(Response.json({ message: "the read was refused" }, { status: 500 }))
+      : realFetch(...args);
+  }) as typeof fetch);
+
+  try {
+    await during();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+/** This table, read for this org. */
+function readOf(table: string, url: URL, ofOrg: string): boolean {
+  return (
+    url.pathname.endsWith(`/rest/v1/${table}`) &&
+    url.searchParams.get("org_id") === `eq.${ofOrg}`
+  );
+}
+
+/** What is due today on one Tender, and whether the run has finished with it. */
+async function dueOn(tenderId: string): Promise<boolean[]> {
+  return (await remindersOn(tenderId))
+    .filter((row) => row.due_date <= today)
+    .map((row) => row.sent);
+}
+
+/** Every channel recorded as delivered on a Tender's reminders. */
+async function deliveriesOn(tenderId: string): Promise<string[]> {
+  const { data } = await service
+    .from("reminder_deliveries")
+    .select("channel, reminders!inner(tender_id)")
+    .eq("reminders.tender_id", tenderId);
+
+  return (data ?? []).map((row) => row.channel);
 }
 
 beforeAll(async () => {
@@ -1236,6 +1286,282 @@ describe("which Org a run reads for", () => {
   });
 });
 
+describe("a deadline moved while the run is sending", () => {
+  it("leaves the reminder owed for the new day", async () => {
+    const tender = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(tender.id);
+    const email = recordingEmail();
+    let moved = 0;
+
+    await sendDailyPosts(runInstant, {
+      robot: recordingRobot(),
+      email: {
+        ...email,
+        fetch: async (input, init) => {
+          if (moved === 0 && String(init?.body).includes(reference)) {
+            const { count } = await service
+              .from("reminders")
+              .update({ due_date: "2026-08-17" }, { count: "exact" })
+              .eq("tender_id", tender.id)
+              .lte("due_date", today);
+
+            moved = count ?? 0;
+          }
+
+          return email.fetch!(input, init);
+        },
+      },
+    });
+
+    expect(moved).toBeGreaterThan(0);
+    expect((await remindersOn(tender.id)).filter((row) => row.sent)).toEqual([]);
+    expect(await deliveriesOn(tender.id)).toEqual([]);
+  });
+
+  it.each([
+    ["the check of what is still due is refused", "GET", "reminders"],
+    ["it moves after that check", "POST", "reminder_deliveries"],
+  ])("reminds on the new day when %s", async (_when, method, table) => {
+    const tender = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(tender.id);
+    const realFetch = globalThis.fetch;
+    let moved = false;
+
+    // The deadline moves at the call named above, by the edit an Owner really makes.
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+      const [input, init] = args;
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const isTheCall =
+        (init?.method ?? "GET") === method &&
+        url.pathname.endsWith(`/rest/v1/${table}`) &&
+        (method === "POST"
+          ? String(init?.body).includes(orgId)
+          : readOf(table, url, orgId) && url.searchParams.has("id"));
+
+      if (moved || !isTheCall) return realFetch(...args);
+
+      moved = true;
+      await reschedule(tender.id, { internalQuoteDeadline: "2026-08-17" }, runInstant);
+
+      return method === "GET"
+        ? Response.json({ message: "the read was refused" }, { status: 500 })
+        : realFetch(...args);
+    }) as typeof fetch);
+
+    try {
+      await sendDailyPosts(runInstant, {
+        robot: recordingRobot(),
+        email: recordingEmail(),
+      }).catch((cause: Error) => expect(cause.message).toContain("still due"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(moved).toBe(true);
+    // The fault being staged: the old day's deliveries stand on the re-dated rows.
+    expect(await deliveriesOn(tender.id)).not.toEqual([]);
+
+    const newDay = new Date("2026-08-16T18:00:00Z");
+    const robot = recordingRobot();
+    const email = recordingEmail();
+
+    await sendDailyPosts(newDay, { robot, email });
+
+    expect(reminderFor(robot, reference)).toContain("2026-08-17");
+    expect(email.sent.some((sent) => sent.payload.subject.includes(reference))).toBe(true);
+
+    // And once only: the new day's own deliveries do count.
+    const again = { robot: recordingRobot(), email: recordingEmail() };
+
+    await service.from("reminders").update({ sent: false }).eq("tender_id", tender.id);
+    await sendDailyPosts(newDay, again);
+
+    expect(reminderFor(again.robot, reference)).toBe("");
+    expect(again.email.sent.some((sent) => sent.payload.subject.includes(reference))).toBe(
+      false,
+    );
+  });
+
+  it("reminds on the new day when the run finishes in the middle of the edit", async () => {
+    const tender = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(tender.id);
+    const realFetch = globalThis.fetch;
+    let sentMeanwhile: boolean[] = [];
+
+    // The edit has read the reminders and cleared their deliveries, and has yet to write
+    // the new dates: the whole run happens there.
+    vi.stubGlobal("fetch", (async (...args: Parameters<typeof fetch>) => {
+      const [input, init] = args;
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const answer = await realFetch(...args);
+
+      if (
+        init?.method === "DELETE" &&
+        url.pathname.endsWith("/rest/v1/reminder_deliveries")
+      ) {
+        await sendDailyPosts(runInstant, {
+          robot: recordingRobot(),
+          email: recordingEmail(),
+        });
+        sentMeanwhile = await dueOn(tender.id);
+      }
+
+      return answer;
+    }) as typeof fetch);
+
+    try {
+      await reschedule(tender.id, { internalQuoteDeadline: "2026-08-17" }, runInstant);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(sentMeanwhile).toContain(true);
+    expect(sentMeanwhile).not.toContain(false);
+
+    const robot = recordingRobot();
+    const email = recordingEmail();
+
+    await sendDailyPosts(new Date("2026-08-16T18:00:00Z"), { robot, email });
+
+    expect(reminderFor(robot, reference)).toContain("2026-08-17");
+    expect(email.sent.some((sent) => sent.payload.subject.includes(reference))).toBe(true);
+  });
+});
+
+describe("a read that failed", () => {
+  it("leaves the reminders owed when their Tenders cannot be read", async () => {
+    const tender = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(tender.id);
+    const refusedRun = recordingRobot();
+
+    await withRefusedReads(
+      (url) => readOf("tenders", url, orgId) && url.searchParams.has("id"),
+      () =>
+        expect(
+          sendDailyPosts(runInstant, { robot: refusedRun, email: recordingEmail() }),
+        ).rejects.toThrow("Could not read the Tenders"),
+    );
+
+    expect(reminderFor(refusedRun, reference)).toBe("");
+    expect(await dueOn(tender.id)).not.toContain(true);
+
+    const robot = recordingRobot();
+
+    await sendDailyPosts(runInstant, { robot, email: recordingEmail() });
+
+    expect(reminderFor(robot, reference)).not.toBe("");
+    expect(await dueOn(tender.id)).not.toContain(false);
+  });
+
+  it.each(["tender_item_assignees", "quotes", "no_supplier_found"])(
+    "chases nobody while %s cannot be read, and the right people once it can",
+    async (table) => {
+      const tender = await aTender({
+        internalQuoteDeadline: today,
+        assignees: [nok, anong],
+      });
+      const reference = await referenceOf(tender.id);
+
+      await quoteOn(tender.itemIds[0], nok);
+
+      const toldBy = (email: EmailStub) =>
+        email.sent
+          .filter((sent) => sent.payload.subject.includes(reference))
+          .map((sent) => sent.payload.to);
+      const refusedRun = recordingEmail();
+
+      await withRefusedReads(
+        (url) => readOf(table, url, orgId),
+        () =>
+          expect(
+            sendDailyPosts(runInstant, { robot: recordingRobot(), email: refusedRun }),
+          ).rejects.toThrow("Could not read who still owes a Quote"),
+      );
+
+      expect(toldBy(refusedRun)).toEqual([]);
+      expect(await dueOn(tender.id)).not.toContain(true);
+
+      const email = recordingEmail();
+
+      await sendDailyPosts(runInstant, { robot: recordingRobot(), email });
+
+      expect(toldBy(email)).toEqual([anong.email]);
+      expect(await dueOn(tender.id)).not.toContain(false);
+    },
+  );
+
+  it("keeps the group post owed when the Group Robot cannot be read", async () => {
+    const tender = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(tender.id);
+    const isMailed = (email: EmailStub) =>
+      email.sent.some((sent) => sent.payload.subject.includes(reference));
+    const refusedRun = { robot: recordingRobot(), email: recordingEmail() };
+
+    await withRefusedReads(
+      (url) => readOf("group_robots", url, orgId),
+      () =>
+        expect(sendDailyPosts(runInstant, refusedRun)).rejects.toThrow(
+          "Could not read the Group Robot",
+        ),
+    );
+
+    expect(isMailed(refusedRun.email)).toBe(true);
+    expect(reminderFor(refusedRun.robot, reference)).toBe("");
+    expect(await dueOn(tender.id)).not.toContain(true);
+    expect(new Set(await deliveriesOn(tender.id))).toEqual(new Set(["email"]));
+
+    const nextRun = { robot: recordingRobot(), email: recordingEmail() };
+
+    await sendDailyPosts(runInstant, nextRun);
+
+    expect(reminderFor(nextRun.robot, reference)).not.toBe("");
+    expect(isMailed(nextRun.email)).toBe(false);
+    expect(await dueOn(tender.id)).not.toContain(false);
+  });
+
+  it("sends nobody a second email when the earlier deliveries cannot be read", async () => {
+    const tender = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(tender.id);
+
+    // The email is delivered and the group post refused, so the reminder is still owed.
+    await sendDailyPosts(runInstant, {
+      robot: refusingRobot((content) => content.includes(reference)),
+      email: recordingEmail(),
+    });
+
+    const email = recordingEmail();
+
+    await withRefusedReads(
+      (url) => readOf("reminder_deliveries", url, orgId),
+      () =>
+        expect(
+          sendDailyPosts(runInstant, { robot: recordingRobot(), email }),
+        ).rejects.toThrow("Could not read what was delivered"),
+    );
+
+    expect(email.sent.some((sent) => sent.payload.subject.includes(reference))).toBe(false);
+    expect(await dueOn(tender.id)).not.toContain(true);
+  });
+
+  it("shows a Digest that could not be read, and still sends the reminders", async () => {
+    const tender = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(tender.id);
+    const robot = recordingRobot();
+
+    await withRefusedReads(
+      (url) => readOf("tenders", url, orgId) && !url.searchParams.has("id"),
+      () =>
+        expect(
+          sendDailyPosts(runInstant, { robot, email: recordingEmail() }),
+        ).rejects.toThrow("Could not read the Digest's Tenders"),
+    );
+
+    expect(digestOf(robot)).toBe("");
+    expect(reminderFor(robot, reference)).not.toBe("");
+    expect(await dueOn(tender.id)).not.toContain(false);
+  });
+});
+
 describe("the daily run as a whole", () => {
   it("fetches rates before it posts anything", async () => {
     // A Quote entered during the day falls back on `fx_rates` when Frankfurter cannot be
@@ -1940,6 +2266,81 @@ describe("email, the floor", () => {
         (row) => row.type === "reminder:internal_quote" && row.user_id === anong.id,
       ),
     ).toHaveLength(1);
+  });
+
+  it("keeps the email owed when the members cannot be read", async () => {
+    const tender = await aMailTender({
+      internalQuoteDeadline: today,
+      assignees: [somchai],
+    });
+    const isAbout = (stub: EmailStub) =>
+      emailsTo(stub, somchai.email).some((payload) =>
+        payload.subject.includes(tender.reference),
+      );
+    const refusedRun = recordingEmail();
+
+    await withRefusedReads(
+      (url) =>
+        url.pathname.endsWith("/rest/v1/users") &&
+        url.searchParams.get("memberships.org_id") === `eq.${mailOrgId}` &&
+        (url.searchParams.get("select") ?? "").includes("locale"),
+      () =>
+        expect(
+          sendDailyPosts(runInstant, { robot: recordingRobot(), email: refusedRun }),
+        ).rejects.toThrow("Could not read who to email"),
+    );
+
+    expect(isAbout(refusedRun)).toBe(false);
+    expect(await dueOn(tender.id)).not.toContain(true);
+    expect(await deliveriesOn(tender.id)).toEqual([]);
+
+    const email = recordingEmail();
+
+    await sendDailyPosts(runInstant, { robot: recordingRobot(), email });
+
+    expect(isAbout(email)).toBe(true);
+    expect(await dueOn(tender.id)).not.toContain(false);
+  });
+
+  it("still emails everybody when the names to mention cannot be read", async () => {
+    const mailOnly = await aMailTender({
+      internalQuoteDeadline: today,
+      assignees: [somchai],
+    });
+    const withGroup = await aTender({ internalQuoteDeadline: today, assignees: [nok] });
+    const reference = await referenceOf(withGroup.id);
+    const refusedRun = { robot: recordingRobot(), email: recordingEmail() };
+
+    await withRefusedReads(
+      (url) =>
+        url.pathname.endsWith("/rest/v1/users") &&
+        [orgId, mailOrgId].includes(
+          (url.searchParams.get("memberships.org_id") ?? "").replace("eq.", ""),
+        ) &&
+        (url.searchParams.get("select") ?? "").includes("wecom_userid"),
+      () =>
+        expect(sendDailyPosts(runInstant, refusedRun)).rejects.toThrow(
+          "Could not read who to mention",
+        ),
+    );
+
+    const subjectsTo = (address: string) =>
+      emailsTo(refusedRun.email, address).map((payload) => payload.subject);
+
+    expect(subjectsTo(somchai.email).join()).toContain(mailOnly.reference);
+    expect(subjectsTo(nok.email).join()).toContain(reference);
+    expect(await dueOn(mailOnly.id)).not.toContain(false);
+
+    // Only the group still waits for its post, and hears it on the next run.
+    expect(reminderFor(refusedRun.robot, reference)).toBe("");
+    expect(await dueOn(withGroup.id)).not.toContain(true);
+
+    const robot = recordingRobot();
+
+    await sendDailyPosts(runInstant, { robot, email: recordingEmail() });
+
+    expect(reminderFor(robot, reference)).not.toBe("");
+    expect(await dueOn(withGroup.id)).not.toContain(false);
   });
 
   it("closes the delivery on a rejected address rather than retrying it for ever", async () => {

@@ -88,7 +88,7 @@ export function isOpen(items: DecidedItem[]): boolean {
  *   that Tender, so a Digest reading it any other way would contradict the message
  *   sitting directly above it in the same batch. The worklist's extra condition puts
  *   that row in "everything else" instead, which decides *which pile it is in* rather
- *   than whether the Bid went out. `send.test.ts` pins the agreement.
+ *   than whether the Bid went out. `send.exclusive.test.ts` pins the agreement.
  * - **Otherwise the nearer of the two deadlines still ahead.** The internal one comes
  *   first by construction (`deadlines_out_of_order` refuses the other order), so it is
  *   next while it is still ahead and the client's deadline is next once it is not.
@@ -197,12 +197,14 @@ export type DailyDigest = {
  * Read through the **service** client, scoped by `org_id`. The cron has no session, so
  * RLS is not the boundary here — that filter is, on the Tenders and on their Items alike,
  * and it is what stops one org's Tenders being listed in another's group.
+ *
+ * @throws when they cannot be read, which is not the same as having nothing open.
  */
 export async function digestFor(
   orgId: string,
   today: string,
 ): Promise<DailyDigest | null> {
-  const { data } = await createServiceClient()
+  const { data, error } = await createServiceClient()
     .from("tenders")
     .select(
       "reference, client_name, title, internal_quote_deadline, " +
@@ -213,7 +215,13 @@ export async function digestFor(
     .eq("items.org_id", orgId)
     .overrideTypes<TenderRow[], { merge: false }>();
 
-  const lines = digestLines((data ?? []).map(fromRow), today);
+  if (error !== null) {
+    throw new Error(`Could not read the Digest's Tenders: ${error.message}`, {
+      cause: error,
+    });
+  }
+
+  const lines = digestLines(data.map(fromRow), today);
 
   // One link, to the list — the Digest is the one message that is not about a single
   // Tender, and the Tenders list is what it is a listing of. Null when the deployment was

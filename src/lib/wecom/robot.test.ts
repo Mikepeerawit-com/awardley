@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { afterAMinute, neverAnswersFirst } from "@/test/never-answers";
+
 import { recordingRobot, unreachableRobot } from "./robot-stub";
 import { paceMs, sendGroupMessages, type GroupMessage } from "./robot";
 
@@ -111,6 +113,16 @@ describe("sendGroupMessages", () => {
 
     expect(outcomes[0]).toMatchObject({ ok: false, retryable: true, errcode: null });
     expect(outcomes[0]).toHaveProperty("detail", expect.stringContaining("ECONNRESET"));
+  });
+
+  it("gives up on a post that never answers, and sends the next", async () => {
+    const outcomes = await afterAMinute(() =>
+      sendGroupMessages(webhook, [message, message], {
+        fetch: neverAnswersFirst({ errcode: 0, errmsg: "ok" }),
+      }),
+    );
+
+    expect(outcomes).toMatchObject([{ ok: false, retryable: true }, { ok: true }]);
   });
 
   it("keeps sending the batch after one message fails", async () => {

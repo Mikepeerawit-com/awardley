@@ -12,7 +12,7 @@ import { digestLines, isOpen, nextMilestone, type DigestTender } from "./digest"
  * no chase date, a client deadline that went by with nothing sent, a Tender the client
  * part-decided — and every one of them is worth stating as a fixture rather than staged
  * as a Tender. What the run actually posts, Digest included, is asserted end-to-end in
- * `@/lib/reminders/send.test.ts`, which is where the cron and the robot stub live.
+ * `@/lib/reminders/send.exclusive.test.ts`, which is where the cron and the robot stub live.
  */
 
 const today = "2026-08-10";

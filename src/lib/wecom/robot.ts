@@ -64,6 +64,13 @@ export type RobotBoundary = {
  */
 export const paceMs = 3_000;
 
+/**
+ * How long one post may take. A connection that opens and never answers does not fail, it
+ * waits, and every message and every org behind it waits with it. Given up on, it is a
+ * failure like any other, and the next run sends it again.
+ */
+const timeoutMs = 10_000;
+
 type TextPayload = {
   msgtype: "text";
   text: { content: string; mentioned_list?: string[] };
@@ -119,6 +126,7 @@ async function send(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload(message)),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
     return retryable(null, reasonFrom(cause));

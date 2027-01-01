@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { PostgrestError } from "@supabase/supabase-js";
+
 import { inBatches } from "@/lib/supabase/in-batches";
 import { defaultLocale, isLocale, type Locale } from "@/i18n/config";
 import { appLinks } from "@/lib/app-links";
@@ -15,7 +17,7 @@ import {
 } from "@/lib/messaging/messages";
 import { tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
 import { createServiceClient } from "@/lib/supabase/service-client";
-import { webhookFor } from "@/lib/wecom/group-robot";
+import { readWebhook } from "@/lib/wecom/group-robot";
 import { sendGroupMessages, type GroupMessage, type RobotBoundary } from "@/lib/wecom/robot";
 
 import {
@@ -118,6 +120,7 @@ type OrgRow = { id: string; timezone: string };
 
 type ReminderRow = {
   id: string;
+  due_date: string;
   tender_id: string;
   milestone: ReminderMilestone;
 };
@@ -172,16 +175,28 @@ type NotificationRow = {
  * Orgs are handled one at a time rather than in one flat batch, because pacing is per
  * batch (ADR-0012) and a batch that mixed two orgs' messages would be posting to two
  * different webhooks from one paced loop.
+ *
+ * **A read that failed is not an empty answer.** The run throws, so that it shows as failed
+ * in the cron log rather than as a morning with nothing to say, and what it could not send
+ * stays owed. What one Org could not read throws only once every other message has gone
+ * out: nothing runs this again before tomorrow, and the other Orgs' morning is not the
+ * price of saying so.
  */
 export async function sendDailyPosts(
   at: Date,
   boundary: PostBoundary = {},
 ): Promise<DailyPostReport> {
   const service = createServiceClient();
-  const { data: orgs } = await service
+  const { data: orgs, error } = await service
     .from("orgs")
     .select("id, timezone")
     .overrideTypes<OrgRow[], { merge: false }>();
+
+  if (error !== null) {
+    throw new Error(`Could not read the Orgs: ${error.message}`, { cause: error });
+  }
+
+  const unread: Error[] = [];
 
   const report: DailyPostReport = {
     orgs: 0,
@@ -192,8 +207,9 @@ export async function sendDailyPosts(
     unconfigured: 0,
   };
 
-  for (const org of orgs ?? []) {
-    const orgReport = await sendOrgPosts(org, todayIn(org.timezone, at), at, boundary);
+  for (const org of orgs) {
+    const today = todayIn(org.timezone, at);
+    const orgReport = await sendOrgPosts(org, today, at, boundary, unread);
 
     if (orgReport === null) continue;
 
@@ -205,6 +221,13 @@ export async function sendDailyPosts(
     report.closed += orgReport.closed;
     report.retrying += orgReport.retrying;
     report.unconfigured += orgReport.unconfigured;
+  }
+
+  if (unread.length > 0) {
+    throw new Error(
+      `Part of this morning could not be done: ${[...new Set(unread.map((cause) => cause.message))].join("; ")}`,
+      { cause: unread[0] },
+    );
   }
 
   return report;
@@ -221,17 +244,28 @@ type OrgReport = Omit<DailyPostReport, "orgs">;
  * success per channel, which is what stops a transport that already succeeded from
  * sending again when the other one is retried; a row settles (rule 5's `sent`) only
  * once every channel the org actually has has succeeded.
+ *
+ * A read that fails is added to `unread`, for {@link sendDailyPosts} to fail the run on.
+ * Whatever depended on it is left exactly as it was, and the rest still goes out.
  */
 async function sendOrgPosts(
   org: OrgRow,
   today: string,
   at: Date,
   boundary: PostBoundary,
+  unread: Error[],
 ): Promise<OrgReport | null> {
-  const due = await dueReminders(org.id, today);
+  const orUnread = <T>(read: Promise<T>): Promise<T | undefined> =>
+    read.catch((cause: Error) => {
+      unread.push(cause);
+
+      return undefined;
+    });
+
+  const due = (await orUnread(dueReminders(org.id, today))) ?? [];
   // Owed whether or not a reminder is. "What is going on right now" is asked every
   // morning, including — especially — the quiet ones no threshold happens to fall on.
-  const digest = await digestFor(org.id, today);
+  const digest = (await orUnread(digestFor(org.id, today))) ?? null;
 
   if (due.length === 0 && digest === null) return null;
 
@@ -247,15 +281,24 @@ async function sendOrgPosts(
     retrying: 0,
     unconfigured: 0,
   };
-  const { batches, settled } = await reminderBatches(org.id, due, today);
+  const {
+    batches: owed,
+    settled,
+    canMention,
+  } = (await orUnread(reminderBatches(org.id, due, today, unread))) ?? {
+    batches: [],
+    settled: [],
+    canMention: false,
+  };
 
-  await settle(org.id, settled, at, report);
+  await settle(org.id, settled, today, at, report);
 
   // Which channels this org has, resolved before the sends rather than after them: an
   // org with no robot is no longer passed over — email is the floor — but which rows
   // count as finished depends on which channels exist. `unconfigured` survives as
-  // information (there is no group to also tell), never as a skip.
-  const webhook = await webhookFor(org.id);
+  // information (there is no group to also tell), never as a skip. A robot that could not
+  // be read still counts as a channel: nothing is posted, and the rows stay owed to it.
+  const webhook = await orUnread(readWebhook(org.id));
   const channels: Channel[] = webhook === null ? ["email"] : ["email", "wecom"];
 
   if (webhook === null) report.unconfigured = 1;
@@ -263,11 +306,16 @@ async function sendOrgPosts(
   // What earlier runs already finished, per row — and, folded over each batch, per
   // channel. A batch is done on a channel when every row it carries is, which after a
   // partial morning (email out, robot refused) is exactly the state that must not be
-  // re-sent when the other transport retries.
-  const delivered = await deliveriesFor(
-    org.id,
-    batches.flatMap((batch) => batch.live.map((row) => row.id)),
+  // re-sent when the other transport retries. When it cannot be read, nobody knows what
+  // went out already, so none of them is sent today.
+  const earlier = await orUnread(
+    deliveriesFor(
+      org,
+      owed.flatMap((batch) => batch.live),
+    ),
   );
+  const batches = earlier === undefined ? [] : owed;
+  const delivered = earlier ?? new Map<string, Set<Channel>>();
   const doneBefore = (batch: TenderBatch, channel: Channel) =>
     batch.live.every((row) => delivered.get(row.id)?.has(channel));
   const completed = new Map<TenderBatch, Set<Channel>>(
@@ -277,21 +325,24 @@ async function sendOrgPosts(
     ]),
   );
 
-  const members = await activeMembers(org.id);
+  const members = await orUnread(activeMembers(org.id));
 
   // ---- Email, the floor. ----
   //
   // One paced batch per org here too, the Digest's emails last, for rule 4's reason
   // restated per reader: the reminders are the messages somebody has to act on, and
   // the summary is the context around them.
-  const emailOwed = batches
-    .filter((batch) => !completed.get(batch)!.has("email"))
-    .map((batch) => ({ batch, emails: reminderEmailsFor(batch, members) }));
+  const emailOwed =
+    members === undefined
+      ? []
+      : batches
+          .filter((batch) => !completed.get(batch)!.has("email"))
+          .map((batch) => ({ batch, emails: reminderEmailsFor(batch, members) }));
   // Rendered once per locale rather than once per member: forty members share at most
   // two renderings, and only the address differs.
   const digestRendered = new Map<Locale, ReturnType<typeof digestEmail>>();
   const digestEmails: EmailMessage[] =
-    digest === null
+    digest === null || members === undefined
       ? []
       : [...members.values()].map((member) => {
           const rendered =
@@ -391,8 +442,12 @@ async function sendOrgPosts(
   // catch-up run has spent the whole minute's budget on them.
   let robotAccepted: TenderBatch[] = [];
 
-  if (webhook !== null) {
-    const robotOwed = batches.filter((batch) => !completed.get(batch)!.has("wecom"));
+  if (webhook !== null && webhook !== undefined) {
+    // Without the names to mention, a reminder would be posted to nobody in particular and
+    // be finished with: it stays owed to the group, and the emails have gone regardless.
+    const robotOwed = canMention
+      ? batches.filter((batch) => !completed.get(batch)!.has("wecom"))
+      : [];
     const messages = [
       ...robotOwed.map((batch) => batch.message),
       ...(digest === null ? [] : [digest.post]),
@@ -418,15 +473,26 @@ async function sendOrgPosts(
   // rows are what stop tomorrow's retry of the *other* channel from re-sending this
   // one. Failing to write one fails in the safe direction — a duplicate nudge, never
   // a missed one — the same trade `settle` documents.
+  //
+  // Only for what is still due. Sending takes minutes, and a deadline moved meanwhile has
+  // re-dated its row: that row is a new promise, and nothing has been delivered on it.
+  // When that cannot be read the deliveries are recorded all the same, because they did
+  // go out. One recorded on a row that had moved does no harm: `deliveriesFor` counts
+  // none from before the day the row is due.
+  const sentRows = batches.flatMap((batch) => batch.live.map((row) => row.id));
+  const current =
+    (await orUnread(stillDue(org.id, sentRows, today))) ?? new Set(sentRows);
+
   await recordDeliveries(
     batches.filter(
       (batch) => completed.get(batch)!.has("email") && !doneBefore(batch, "email"),
     ),
     "email",
     org.id,
+    current,
     at,
   );
-  await recordDeliveries(robotAccepted, "wecom", org.id, at);
+  await recordDeliveries(robotAccepted, "wecom", org.id, current, at);
 
   // The bell rows ride a milestone's **first completion** on any channel: a milestone
   // whose rows already went out somewhere wrote its rows that morning, and one that
@@ -465,6 +531,7 @@ async function sendOrgPosts(
   await settle(
     org.id,
     finished.flatMap((batch) => batch.live.map((row) => row.id)),
+    today,
     at,
     report,
   );
@@ -486,9 +553,12 @@ type Member = { email: string; locale: Locale };
  * locale is null until their first sign-in, and `defaultLocale` is what a null reads
  * as, so an invited colleague who has never signed in is still reached in *some*
  * language rather than silenced by a preference nobody has expressed.
+ *
+ * @throws when they cannot be read. An empty map closes the email channel, as it should
+ * for an org whose every recipient has left; a failed read must leave it open.
  */
 async function activeMembers(orgId: string): Promise<Map<string, Member>> {
-  const { data } = await createServiceClient()
+  const { data, error } = await createServiceClient()
     .from("users")
     // Who is in this org, and still in it, is a question about Memberships now — so the
     // org filter and the disabled filter both move onto the embed, and `!inner` makes the
@@ -499,8 +569,12 @@ async function activeMembers(orgId: string): Promise<Map<string, Member>> {
     .eq("memberships.org_id", orgId)
     .is("memberships.disabled_at", null);
 
+  if (error !== null) {
+    throw new Error(`Could not read who to email: ${error.message}`, { cause: error });
+  }
+
   return new Map(
-    (data ?? []).map((user) => [
+    data.map((user) => [
       user.id,
       {
         email: user.email as string,
@@ -541,23 +615,47 @@ function reminderEmailsFor(
   });
 }
 
-/** Which channels have already succeeded, per still-owed reminder row. */
+/**
+ * Which channels have already succeeded, per still-owed reminder row.
+ *
+ * **A delivery counts only from the day its row is due.** Nothing is sent before that day,
+ * so an earlier one was for a date the row has since moved away from, and the new date is
+ * still owed. Asked here rather than only where deliveries are written, because a deadline
+ * can move between any check made there and the write itself.
+ */
 async function deliveriesFor(
-  orgId: string,
-  reminderIds: string[],
+  org: OrgRow,
+  reminders: ReminderRow[],
 ): Promise<Map<string, Set<Channel>>> {
-  if (reminderIds.length === 0) return new Map();
+  const service = createServiceClient();
+  const dueDates = new Map(reminders.map((row) => [row.id, row.due_date]));
+  const rows = await inBatches([...dueDates.keys()], async (batch) => {
+    const { data, error } = await service
+      .from("reminder_deliveries")
+      .select("reminder_id, channel, delivered_at")
+      .eq("org_id", org.id)
+      .in("reminder_id", batch)
+      .overrideTypes<
+        { reminder_id: string; channel: Channel; delivered_at: string }[],
+        { merge: false }
+      >();
 
-  const { data } = await createServiceClient()
-    .from("reminder_deliveries")
-    .select("reminder_id, channel")
-    .eq("org_id", orgId)
-    .in("reminder_id", reminderIds)
-    .overrideTypes<{ reminder_id: string; channel: Channel }[], { merge: false }>();
+    if (error !== null) {
+      throw new Error(`Could not read what was delivered: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return data;
+  });
 
   const delivered = new Map<string, Set<Channel>>();
 
-  for (const row of data ?? []) {
+  for (const row of rows) {
+    const deliveredOn = todayIn(org.timezone, new Date(row.delivered_at));
+
+    if (deliveredOn < dueDates.get(row.reminder_id)!) continue;
+
     delivered.set(
       row.reminder_id,
       (delivered.get(row.reminder_id) ?? new Set()).add(row.channel),
@@ -567,34 +665,65 @@ async function deliveriesFor(
   return delivered;
 }
 
+/** Which of these rows are still due today, rather than moved to a later day since. */
+async function stillDue(
+  orgId: string,
+  ids: string[],
+  today: string,
+): Promise<Set<string>> {
+  const service = createServiceClient();
+  const rows = await inBatches(ids, async (batch) => {
+    const { data, error } = await service
+      .from("reminders")
+      .select("id")
+      .eq("org_id", orgId)
+      .lte("due_date", today)
+      .in("id", batch)
+      .overrideTypes<{ id: string }[], { merge: false }>();
+
+    if (error !== null) {
+      throw new Error(`Could not read which Reminders are still due: ${error.message}`, {
+        cause: error,
+      });
+    }
+
+    return data;
+  });
+
+  return new Set(rows.map((row) => row.id));
+}
+
 /**
- * Mark every row of these batches delivered on one channel, as at `at`.
+ * Mark every row of these batches that is in `current` delivered on one channel, as at `at`.
  *
- * Upserted with duplicates ignored rather than inserted: a batch's rows can straddle
- * runs — yesterday's rows delivered, today the Tender owes one more and the batch is
- * re-sent whole — and refusing the whole write over the rows that were already there
- * would lose the ones that were not.
+ * Upserted rather than inserted: a batch's rows can straddle runs — yesterday's rows
+ * delivered, today the Tender owes one more and the batch is re-sent whole — and refusing
+ * the whole write over the rows that were already there would lose the ones that were not.
+ * The row that was there takes the new instant, which is what {@link deliveriesFor} reads.
  */
 async function recordDeliveries(
   batches: TenderBatch[],
   channel: Channel,
   orgId: string,
+  current: Set<string>,
   at: Date,
 ): Promise<void> {
   const rows = batches.flatMap((batch) =>
-    batch.live.map((row) => ({
-      reminder_id: row.id,
-      channel,
-      org_id: orgId,
-      delivered_at: at.toISOString(),
-    })),
+    batch.live
+      .filter((row) => current.has(row.id))
+      .map((row) => ({
+        reminder_id: row.id,
+        channel,
+        org_id: orgId,
+        delivered_at: at.toISOString(),
+      })),
   );
 
   if (rows.length === 0) return;
 
   await createServiceClient()
     .from("reminder_deliveries")
-    .upsert(rows, { onConflict: "reminder_id,channel", ignoreDuplicates: true });
+    .upsert(rows, { onConflict: "reminder_id,channel" });
 }
 
 /**
@@ -604,18 +733,26 @@ async function recordDeliveries(
  * Separated from the send so that the Digest can share the batch: an org can owe no
  * reminders at all and still have a Digest to post, and the reads below (`.in()` over an
  * empty list is rejected outright by PostgREST) have nothing to ask on that morning.
+ *
+ * `canMention` is false when the names to mention could not be read. That is the group
+ * post's business alone, so it is added to `unread` rather than costing anybody an email.
  */
 async function reminderBatches(
   orgId: string,
   due: ReminderRow[],
   today: string,
-): Promise<{ batches: TenderBatch[]; settled: string[] }> {
-  if (due.length === 0) return { batches: [], settled: [] };
+  unread: Error[],
+): Promise<{ batches: TenderBatch[]; settled: string[]; canMention: boolean }> {
+  if (due.length === 0) return { batches: [], settled: [], canMention: true };
 
   const tenderIds = [...new Set(due.map((row) => row.tender_id))];
   const tenders = await tendersById(orgId, tenderIds);
   const sourcing = await loadSourcing(orgId, tenders);
-  const userids = await wecomUserids(orgId, tenders, sourcing);
+  const userids = await wecomUserids(orgId, tenders, sourcing).catch((cause: Error) => {
+    unread.push(cause);
+
+    return null;
+  });
 
   const settled: string[] = [];
   const batches: TenderBatch[] = [];
@@ -625,7 +762,8 @@ async function reminderBatches(
     const rows = due.filter((row) => row.tender_id === tenderId);
 
     // A Tender that vanished between the two queries settles its rows rather than
-    // keeping them: there is nothing left to remind anybody about.
+    // keeping them: there is nothing left to remind anybody about. A Tender that could
+    // not be *read* never gets here — `tendersById` throws.
     if (!tender) {
       settled.push(...rows.map((row) => row.id));
       continue;
@@ -644,7 +782,14 @@ async function reminderBatches(
 
     if (live.length === 0) continue;
 
-    const batch = tenderMessage(orgId, tender, live, today, sourcing, userids);
+    const batch = tenderMessage(
+      orgId,
+      tender,
+      live,
+      today,
+      sourcing,
+      userids ?? new Map(),
+    );
 
     // Every milestone the rows were owed for turned out to have nothing to say — the
     // only case being an internal deadline whose Assignees have all answered. There is
@@ -657,7 +802,7 @@ async function reminderBatches(
     batches.push(batch);
   }
 
-  return { batches, settled };
+  return { batches, settled, canMention: userids !== null };
 }
 
 /**
@@ -668,9 +813,9 @@ async function reminderBatches(
  * anywhere recording that they were ever due. Late beats never.
  */
 async function dueReminders(orgId: string, today: string): Promise<ReminderRow[]> {
-  const { data } = await createServiceClient()
+  const { data, error } = await createServiceClient()
     .from("reminders")
-    .select("id, tender_id, milestone")
+    .select("id, due_date, tender_id, milestone")
     .eq("org_id", orgId)
     .eq("sent", false)
     .lte("due_date", today)
@@ -684,7 +829,11 @@ async function dueReminders(orgId: string, today: string): Promise<ReminderRow[]
     .order("id")
     .overrideTypes<ReminderRow[], { merge: false }>();
 
-  return data ?? [];
+  if (error !== null) {
+    throw new Error(`Could not read the due Reminders: ${error.message}`, { cause: error });
+  }
+
+  return data;
 }
 
 /**
@@ -1047,26 +1196,36 @@ function deadlines(tender: TenderRow): Deadlines {
  * the worst defect available, and a duplicate nudge is a nuisance rather than a missed
  * deadline — but it is a real outcome, so it is counted as `retrying` rather than
  * quietly dropped from both totals.
+ *
+ * **Only a row that is still due is finished.** One whose deadline moved to a later day
+ * while the run was sending owes the nudge for that day, so it is neither closed nor
+ * counted.
  */
 async function settle(
   orgId: string,
   ids: string[],
+  today: string,
   at: Date,
   report: OrgReport,
 ): Promise<void> {
-  if (ids.length === 0) return;
+  const service = createServiceClient();
 
-  const { error } = await createServiceClient()
-    .from("reminders")
-    .update({ sent: true, sent_at: at.toISOString() })
-    .eq("org_id", orgId)
-    .in("id", ids);
+  await inBatches(ids, async (batch) => {
+    const { count, error } = await service
+      .from("reminders")
+      .update({ sent: true, sent_at: at.toISOString() }, { count: "exact" })
+      .eq("org_id", orgId)
+      .lte("due_date", today)
+      .in("id", batch);
 
-  if (error === null) {
-    report.closed += ids.length;
-  } else {
-    report.retrying += ids.length;
-  }
+    if (error === null) {
+      report.closed += count ?? 0;
+    } else {
+      report.retrying += batch.length;
+    }
+
+    return [];
+  });
 }
 
 async function writeNotifications(rows: NotificationRow[]): Promise<void> {
@@ -1088,19 +1247,28 @@ async function tendersById(
   orgId: string,
   ids: string[],
 ): Promise<Map<string, TenderRow>> {
-  const { data } = await createServiceClient()
-    .from("tenders")
-    .select(
-      "id, reference, client_name, title, internal_quote_deadline, " +
-        "client_submission_deadline, expected_decision_date, submitted_at, " +
-        "owner_user_id, items:tender_items(id, outcome, product_name)",
-    )
-    .in("id", ids)
-    .eq("org_id", orgId)
-    .eq("items.org_id", orgId)
-    .overrideTypes<TenderRow[], { merge: false }>();
+  const service = createServiceClient();
+  const tenders = await inBatches(ids, async (batch) => {
+    const { data, error } = await service
+      .from("tenders")
+      .select(
+        "id, reference, client_name, title, internal_quote_deadline, " +
+          "client_submission_deadline, expected_decision_date, submitted_at, " +
+          "owner_user_id, items:tender_items(id, outcome, product_name)",
+      )
+      .in("id", batch)
+      .eq("org_id", orgId)
+      .eq("items.org_id", orgId)
+      .overrideTypes<TenderRow[], { merge: false }>();
 
-  return new Map((data ?? []).map((tender) => [tender.id, tender]));
+    if (error !== null) {
+      throw new Error(`Could not read the Tenders: ${error.message}`, { cause: error });
+    }
+
+    return data;
+  });
+
+  return new Map(tenders.map((tender) => [tender.id, tender]));
 }
 
 /** Who holds each Item, who has quoted on it, and who has said it could not be sourced. */
@@ -1128,12 +1296,24 @@ async function loadSourcing(
   );
 
   // In batches, so no Items is no query: PostgREST rejects an empty `.in()` outright, and
-  // refuses one naming a whole organisation's Items — which would read as nobody to remind.
-  const overItems = async <T>(
-    query: (batch: string[]) => PromiseLike<{ data: T[] | null }>,
-  ) => ({
-    data: await inBatches(itemIds, async (batch) => (await query(batch)).data ?? []),
-  });
+  // refuses one naming a whole organisation's Items. A batch that fails throws: read as
+  // empty, it would say that nobody is assigned, or that nobody has answered yet.
+  const overItems = <T>(
+    query: (
+      batch: string[],
+    ) => PromiseLike<{ data: T[] | null; error: PostgrestError | null }>,
+  ) =>
+    inBatches(itemIds, async (batch) => {
+      const { data, error } = await query(batch);
+
+      if (error !== null) {
+        throw new Error(`Could not read who still owes a Quote: ${error.message}`, {
+          cause: error,
+        });
+      }
+
+      return data ?? [];
+    });
 
   const [assigneeRows, quoteRows, refusalRows] = await Promise.all([
     overItems<{ tender_item_id: string; user_id: string }>((batch) =>
@@ -1163,21 +1343,21 @@ async function loadSourcing(
   const quotedBy = new Map<string, Set<string>>();
   const noSupplierFound = new Map<string, Set<string>>();
 
-  for (const row of assigneeRows.data ?? []) {
+  for (const row of assigneeRows) {
     assignees.set(row.tender_item_id, [
       ...(assignees.get(row.tender_item_id) ?? []),
       row.user_id,
     ]);
   }
 
-  for (const row of quoteRows.data ?? []) {
+  for (const row of quoteRows) {
     quotedBy.set(
       row.tender_item_id,
       (quotedBy.get(row.tender_item_id) ?? new Set()).add(row.created_by_user_id),
     );
   }
 
-  for (const row of refusalRows.data ?? []) {
+  for (const row of refusalRows) {
     noSupplierFound.set(
       row.tender_item_id,
       (noSupplierFound.get(row.tender_item_id) ?? new Set()).add(row.user_id),
@@ -1208,26 +1388,35 @@ async function wecomUserids(
 
   if (ids.size === 0) return new Map();
 
-  const { data } = await createServiceClient()
-    .from("users")
-    // A Disabled colleague reads nothing and can act on none of it, so @-ing them puts a
-    // name in the group chat that answers to nobody.
-    //
-    // **Being Disabled is a fact about one Membership**, so it can only be read against
-    // the org whose group this message is going to. Until now the ids were trusted to be
-    // this org's already — they come from this org's Tenders and this org's Assignees —
-    // and a bare `disabled_at` on the row was enough. It is not enough once a person can
-    // be an active member here and a departed one elsewhere: read without an org, the
-    // question has two answers and the query picks whichever row it lands on. So the org
-    // is now stated, which also makes this read say out loud what the service role had
-    // been letting it leave implicit.
-    .select("id, wecom_userid, memberships!inner(org_id, disabled_at)")
-    .in("id", [...ids])
-    .eq("memberships.org_id", orgId)
-    .is("memberships.disabled_at", null);
+  const service = createServiceClient();
+  const users = await inBatches([...ids], async (batch) => {
+    const { data, error } = await service
+      .from("users")
+      // A Disabled colleague reads nothing and can act on none of it, so @-ing them puts a
+      // name in the group chat that answers to nobody.
+      //
+      // **Being Disabled is a fact about one Membership**, so it can only be read against
+      // the org whose group this message is going to. Until now the ids were trusted to be
+      // this org's already — they come from this org's Tenders and this org's Assignees —
+      // and a bare `disabled_at` on the row was enough. It is not enough once a person can
+      // be an active member here and a departed one elsewhere: read without an org, the
+      // question has two answers and the query picks whichever row it lands on. So the org
+      // is now stated, which also makes this read say out loud what the service role had
+      // been letting it leave implicit.
+      .select("id, wecom_userid, memberships!inner(org_id, disabled_at)")
+      .in("id", batch)
+      .eq("memberships.org_id", orgId)
+      .is("memberships.disabled_at", null);
+
+    if (error !== null) {
+      throw new Error(`Could not read who to mention: ${error.message}`, { cause: error });
+    }
+
+    return data;
+  });
 
   return new Map(
-    (data ?? [])
+    users
       .filter((user) => (user.wecom_userid ?? "").trim() !== "")
       .map((user) => [user.id, user.wecom_userid!.trim()]),
   );

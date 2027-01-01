@@ -112,7 +112,7 @@ export function RequestScreen({
           isOwner={isOwner}
           isSent={tender.submittedAt !== null}
           moneyLayer={isOwner && view.moneyLayer}
-          postsToGroup={isOwner && view.postsToGroup}
+          groupMark={isOwner ? view.groupMark : null}
           readerId={readerId}
           members={members}
           names={names}

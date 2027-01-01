@@ -492,6 +492,27 @@ describe("selecting the winning Quote", () => {
       expect(await decided()).toEqual([a, 620]);
     });
 
+    it("tells the last Owner whose the cost and the selling price are", async () => {
+      const store = await signedInAs(owner.email);
+      const confirmedAt = new Date("2026-08-10T02:00:00Z");
+
+      for (const save of [
+        () =>
+          setLandedCost(
+            { tenderItemId: glovesId, landedCostPerUnit: 10, confirmedAt },
+            store,
+          ),
+        () => setSellingPrice({ tenderItemId: glovesId, sellingPricePerUnit: 10 }, store),
+      ]) {
+        const wasHandedOver = before(() => ownedBy(rival.id));
+
+        expect(await save()).toEqual({ ok: false, reason: "not_owner" });
+        expect(wasHandedOver()).toBe(true);
+        vi.unstubAllGlobals();
+        await ownedBy(owner.id);
+      }
+    });
+
     it("takes nothing back for somebody who is no longer a member", async () => {
       const { a, ask, decided } = await twoPrices();
 

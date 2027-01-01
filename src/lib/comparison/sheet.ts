@@ -406,6 +406,15 @@ async function writePricing(
     .select("id")
     .maybeSingle();
 
+  // The Owner on a plan with the money a moment ago, and no longer when it was written. Asked
+  // again, because the database has one answer for both.
+  if (error?.code === "42501") {
+    const now = await itemToDecide(tenderItemId, caller, supabase);
+    const isOffPlan = !("reason" in now) && !now.moneyLayer;
+
+    return { ok: false, reason: isOffPlan ? "not_on_plan" : "not_owner" };
+  }
+
   // A CHECK the app did not catch first, which is the schema being the last word on what
   // a price may be rather than this function being the only word.
   if (error !== null) return { ok: false, reason: "invalid_amount" };

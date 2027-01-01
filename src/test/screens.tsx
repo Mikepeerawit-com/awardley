@@ -2812,7 +2812,7 @@ const ownersView: Extract<RequestView, { screen: "comparison" }> = {
   moneyLayer: true,
   sheet: { reportingCurrency: "THB", items: sheetItems, photos: quotePhotos },
   priceSheet,
-  postsToGroup: true,
+  groupMark: "a-group",
 };
 
 /** The same Items before any price, with one colleague on the first of them alone. */

@@ -12,7 +12,7 @@ import {
 } from "@/lib/messaging/messages";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import { newsMark, toldOfOutcome } from "@/lib/tenders/outcome";
-import { webhookFor } from "@/lib/wecom/group-robot";
+import { markOfGroup, webhookFor } from "@/lib/wecom/group-robot";
 import { sendGroupMessages, type GroupMessage, type RobotBoundary } from "@/lib/wecom/robot";
 
 /**
@@ -59,7 +59,6 @@ type ItemRow = {
   id: string;
   org_id: string;
   tender_id: string;
-  product_name: string;
   selected_quote_id: string | null;
   tender: { reference: string; client_name: string } | null;
 };
@@ -109,7 +108,7 @@ export async function announceOutcome(
   const { data: item } = await service
     .from("tender_items")
     .select(
-      "id, org_id, tender_id, product_name, selected_quote_id, " +
+      "id, org_id, tender_id, selected_quote_id, " +
         "tender:tenders(reference, client_name)",
     )
     .eq("id", itemId)
@@ -148,7 +147,7 @@ export async function announceOutcome(
   const messages = outcomeMessages({
     reference: item.tender.reference,
     client: item.tender.client_name,
-    item: item.product_name,
+    item: audience.productName,
     outcome,
     selectedBy,
     quoterIds,
@@ -172,7 +171,7 @@ export async function announceOutcome(
   const emails = outcomeEmails({
     reference: item.tender.reference,
     client: item.tender.client_name,
-    item: item.product_name,
+    item: audience.productName,
     outcome,
     selectedBy,
     quoterIds,
@@ -234,17 +233,21 @@ export async function announceOutcome(
  * to the sending as the most that may be told, so that nobody hears of it who came after.
  */
 export type OutcomeAudience = {
+  /** The Item as it was called then, which is what they are told. */
+  productName: string;
   /** Everybody who gave a price: the bell, and the group message. */
   quoterIds: string[];
   /** Those of them who get an email. */
   toldIds: string[];
   /** Where the group is posted to. Never leaves the server. */
   webhook: string | null;
+  /** The same group as a page may know it. */
+  groupMark: string | null;
 };
 
 /** Who would be told if this Item were won or lost now. Null when it could not be read. */
 export async function outcomeAudience(
-  itemId: string,
+  { itemId, productName }: { itemId: string; productName: string },
   orgId: string,
 ): Promise<OutcomeAudience | null> {
   const { data: quotes, error } = await createServiceClient()
@@ -254,7 +257,9 @@ export async function outcomeAudience(
     .eq("org_id", orgId);
 
   if (error !== null) return null;
-  if (quotes.length === 0) return { quoterIds: [], toldIds: [], webhook: null };
+  if (quotes.length === 0) {
+    return { productName, quoterIds: [], toldIds: [], webhook: null, groupMark: null };
+  }
 
   const quoterIds = [...new Set(quotes.map((quote) => quote.created_by_user_id as string))];
   const [people, webhook] = await Promise.all([peopleById(quoterIds, orgId), webhookFor(orgId)]);
@@ -264,12 +269,18 @@ export async function outcomeAudience(
 
   const told = toldOfOutcome(quoterIds, people, ({ disabled }) => disabled);
 
-  return { quoterIds, toldIds: told.map(([id]) => id), webhook };
+  return {
+    productName,
+    quoterIds,
+    toldIds: told.map(([id]) => id),
+    webhook,
+    groupMark: webhook === null ? null : markOfGroup(orgId, webhook),
+  };
 }
 
 /** The same as {@link newsMark} writes it, to hold against what the question said. */
-export function markOf({ toldIds, webhook }: OutcomeAudience): string {
-  return newsMark(toldIds, webhook !== null);
+export function markOf({ toldIds, groupMark, productName }: OutcomeAudience): string {
+  return newsMark(toldIds, groupMark, productName);
 }
 
 /**

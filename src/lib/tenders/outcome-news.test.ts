@@ -1,3 +1,4 @@
+import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
@@ -639,7 +640,7 @@ describe("the question asked before it", () => {
       news: outcomeNews(item, {
         names: shortNames(view.members),
         readerId: who.id,
-        postsToGroup: isOwner && view.postsToGroup,
+        groupMark: isOwner ? view.groupMark : null,
       }),
     };
   }
@@ -745,6 +746,37 @@ describe("the question asked before it", () => {
       await service.from("group_robots").insert({ org_id: orgId, webhook_url: webhook, updated_by: owner.id });
       expect(await answer(tender.itemId, page.news.mark)).toEqual(refused);
       expect((await saysOf(tender)).news.mark).not.toContain("qyapi");
+    });
+
+    it("saves and sends nothing where another group has taken the place of the one shown", async () => {
+      const tender = await aTender([nok]);
+      const postTo = (webhook_url: string) =>
+        service.from("group_robots").update({ webhook_url }).eq("org_id", orgId);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      const page = await saysOf(tender);
+
+      await postTo(`${webhook}-two`);
+      try {
+        expect(await answer(tender.itemId, page.news.mark)).toEqual(refused);
+      } finally {
+        await postTo(webhook);
+      }
+    });
+
+    it("saves and sends nothing where the Item has another name than the question had", async () => {
+      const tender = await aTender([nok]);
+
+      await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      const page = await saysOf(tender);
+
+      await service.from("tender_items").update({ product_name: "Masks" }).eq("id", tender.itemId);
+      expect(await answer(tender.itemId, page.news.mark)).toEqual(refused);
+      expect(await answer(tender.itemId, (await saysOf(tender)).news.mark)).toMatchObject({
+        saved: "won",
+      });
     });
 
     it("saves where the same colleague gave another price, which is no other news", async () => {
@@ -941,7 +973,7 @@ describe("the question asked before it", () => {
       const { view } = await saysOf(tender);
       const [row] = requestItems(view as never, owner.id);
 
-      return outcomeNews(row, { names: new Map(), readerId: owner.id, postsToGroup: false });
+      return outcomeNews(row, { names: new Map(), readerId: owner.id, groupMark: null });
     };
 
     expect((await unread()).mark).toBe("");
@@ -977,17 +1009,24 @@ describe("the question asked before it", () => {
       return tender;
     };
     /** What the edit page of this reader sends along. */
-    const namedFor = async (tender: { id: string; itemId: string }, who: typeof owner) => {
+    const namedFor = async (
+      tender: { id: string; itemId: string },
+      who: typeof owner,
+      pictures = 0,
+    ) => {
       const { view } = await saysOf(tender, who);
       const prices = await pricesThatGo(view.tender!, view.members, who.id, await signedInAs(who));
 
-      return lossesMark("PICC catheter 4Fr", prices!.get(tender.itemId) ?? [], 0);
+      return lossesMark("PICC catheter 4Fr", prices!.get(tender.itemId) ?? [], pictures);
     };
     const remove = async (itemId: string, who: typeof owner, named: string) =>
       removeTenderItem(itemId, await signedInAs(who), named);
     const isThere = async (itemId: string) =>
       (await service.from("tender_items").select("id").eq("id", itemId)).data?.length === 1;
     const changed = { ok: false, reason: "losses_changed" };
+    /** The one call that removes it, after everything was looked up. */
+    const isRemoval = ([url]: Parameters<typeof fetch>) =>
+      String(url).endsWith("/rpc/remove_item_as_seen");
 
     it("stays when a price came, and goes with the answer to what is so now", async () => {
       const tender = await twoItems();
@@ -999,6 +1038,262 @@ describe("the question asked before it", () => {
       expect(await remove(tender.itemId, owner, await namedFor(tender, owner))).toEqual({ ok: true });
       expect(await isThere(tender.itemId)).toBe(false);
     });
+
+    /** The same price, saved as often as asked. */
+    const sameAgain = async (quoteId: string, length: number, over: { created_at?: string } = {}) => {
+      const { data: first } = await service
+        .from("quotes")
+        .select(
+          "org_id, tender_item_id, supplier_id, created_by_user_id, unit_price, currency, " +
+            "quoted_unit, fx_rate_mid, fx_rate_applied, fx_rate_as_of, match_type, quoted_at",
+        )
+        .eq("id", quoteId)
+        .single()
+        .overrideTypes<Record<string, unknown>, { merge: false }>();
+      const { data, error } = await service
+        .from("quotes")
+        .insert(Array.from({ length }, () => ({ ...first, ...over }) as never))
+        .select("id");
+
+      if (error) throw error;
+
+      return data as { id: string }[];
+    };
+
+    it("stays when the first price came after the last look, with the delete on its way", async () => {
+      const tender = await twoItems();
+      const before = await namedFor(tender, owner);
+      const real = globalThis.fetch;
+      let isQuoted = false;
+
+      vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+        if (!isQuoted && isRemoval(asked)) {
+          isQuoted = true;
+          await quoteOn(tender.itemId, nok, "Ace Medical");
+        }
+
+        return real(...asked);
+      });
+
+      try {
+        expect(await remove(tender.itemId, owner, before)).toEqual(changed);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+
+      expect(isQuoted).toBe(true);
+      expect(await isThere(tender.itemId)).toBe(true);
+    });
+
+    it.each([
+      ["price", "before one that was seen", 50],
+      ["price", "together with one that was seen", 0],
+      ["photo", "before one that was seen", 50],
+      ["photo", "together with one that was seen", 0],
+    ])("stays when a %s came last whose saving began %s", async (late, _when, by) => {
+      const tender = await twoItems();
+      const quoteId = await quoteOn(tender.itemId, nok, "Ace Medical");
+      const photo = (name: string, over: { uploaded_at?: string } = {}) =>
+        service
+          .from("quote_photos")
+          .insert({
+            org_id: orgId,
+            quote_id: quoteId,
+            storage_path: `${orgId}/quotes/${quoteId}/${name}.jpg`,
+            uploaded_by_user_id: nok.id,
+            ...over,
+          })
+          .select("uploaded_at")
+          .single()
+          .throwOnError();
+      const { data: seen } = await photo("one");
+      const { data: price } = await service
+        .from("quotes")
+        .select("created_at")
+        .eq("id", quoteId)
+        .single()
+        .throwOnError();
+      // The database dates a row by when its saving began.
+      const began = (instant: string) =>
+        by === 0 ? instant : new Date(Date.parse(instant) - by).toISOString();
+
+      // Many more were saved in the same moment, each by itself.
+      for (let nth = 1; nth <= 35; nth += 1) {
+        await photo(`more-${nth}`, {
+          uploaded_at: new Date(Date.parse(seen.uploaded_at) + nth).toISOString(),
+        });
+      }
+
+      const before = await namedFor(tender, owner);
+      const real = globalThis.fetch;
+      let isSaved = false;
+
+      vi.stubGlobal("fetch", async (...asked: Parameters<typeof fetch>) => {
+        if (!isSaved && isRemoval(asked)) {
+          isSaved = true;
+          if (late === "price") await sameAgain(quoteId, 1, { created_at: began(price.created_at) });
+          else await photo("two", { uploaded_at: began(seen.uploaded_at) });
+        }
+
+        return real(...asked);
+      });
+
+      try {
+        expect(await remove(tender.itemId, owner, before)).toEqual(changed);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+
+      expect(isSaved).toBe(true);
+      expect(await isThere(tender.itemId)).toBe(true);
+    });
+
+    it("goes with every price and photo that was named, however many", async () => {
+      const tender = await twoItems();
+      const quoteId = await quoteOn(tender.itemId, nok, "Ace Medical");
+      const quotes = await sameAgain(quoteId, 20);
+      const { error } = await service.from("quote_photos").insert(
+        quotes.flatMap(({ id }, nth) =>
+          Array.from({ length: 10 }, (_, index) => ({
+            org_id: orgId,
+            quote_id: id,
+            storage_path: `${orgId}/quotes/${id}/${index}.jpg`,
+            uploaded_by_user_id: nok.id,
+            // Each saved by itself, and all within two seconds.
+            uploaded_at: new Date(decidedAt.getTime() + (nth * 10 + index) * 10).toISOString(),
+          })),
+        ),
+      );
+
+      expect(error).toBeNull();
+      expect(await remove(tender.itemId, owner, await namedFor(tender, owner))).toEqual({ ok: true });
+      expect(await isThere(tender.itemId)).toBe(false);
+    });
+
+    it("goes at once when all of it was just saved, however much", async () => {
+      const tender = await twoItems();
+      const quoteId = await quoteOn(tender.itemId, nok, "Ace Medical");
+
+      await sameAgain(quoteId, 60);
+
+      expect(await remove(tender.itemId, owner, await namedFor(tender, owner))).toEqual({ ok: true });
+      expect(await isThere(tender.itemId)).toBe(false);
+    });
+
+    it("goes with more prices, photos and pictures than one read answers", async () => {
+      const tender = await twoItems();
+      const quoteId = await quoteOn(tender.itemId, nok, "Ace Medical");
+      const more = Array.from({ length: 1_001 }, (_, nth) => nth);
+
+      await sameAgain(quoteId, 1_000);
+      await service
+        .from("quote_photos")
+        .insert(
+          more.map((nth) => ({
+            org_id: orgId,
+            quote_id: quoteId,
+            storage_path: `${orgId}/quotes/${quoteId}/${nth}.jpg`,
+            uploaded_by_user_id: nok.id,
+          })),
+        )
+        .throwOnError();
+      await service
+        .from("reference_images")
+        .insert(
+          more.map((nth) => ({
+            org_id: orgId,
+            tender_id: tender.id,
+            tender_item_id: tender.itemId,
+            storage_path: `${orgId}/tenders/${tender.id}/${nth}.jpg`,
+            uploaded_by_user_id: nok.id,
+          })),
+        )
+        .throwOnError();
+
+      const named = await namedFor(tender, owner, more.length);
+
+      expect(await remove(tender.itemId, owner, named)).toEqual({ ok: true });
+      expect(await isThere(tender.itemId)).toBe(false);
+    });
+
+    it.each(["price", "photo", "picture"])(
+      "stays when a %s was still being saved as the removal began",
+      async (late) => {
+        const tender = await twoItems();
+        const quoteId = await quoteOn(tender.itemId, nok, "Ace Medical");
+        const photoOf = (name: string) => ({
+          org_id: orgId,
+          quote_id: quoteId,
+          storage_path: `${orgId}/quotes/${quoteId}/${name}.jpg`,
+          uploaded_by_user_id: nok.id,
+        });
+
+        // So that one more changes nothing in what the question says.
+        await service.from("quote_photos").insert(photoOf("one")).throwOnError();
+
+        const before = await namedFor(tender, owner);
+        const connect = () => postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
+        const [saver, watcher] = [connect(), connect()];
+        const save = (tx: postgres.TransactionSql) => {
+          if (late === "photo") {
+            return tx`insert into quote_photos ${tx(photoOf("two"))} returning id`;
+          }
+
+          return late === "picture"
+            ? tx`
+                insert into reference_images
+                  (org_id, tender_id, tender_item_id, storage_path, uploaded_by_user_id)
+                values (${orgId}, ${tender.id}, ${tender.itemId},
+                  ${`${orgId}/tenders/${tender.id}/one.jpg`}, ${nok.id})
+                returning id`
+            : tx`
+                insert into quotes
+                  (org_id, tender_item_id, supplier_id, created_by_user_id, unit_price, currency,
+                   quoted_unit, fx_rate_mid, fx_rate_applied, fx_rate_as_of, match_type, quoted_at)
+                select org_id, tender_item_id, supplier_id, created_by_user_id, unit_price, currency,
+                  quoted_unit, fx_rate_mid, fx_rate_applied, fx_rate_as_of, match_type, quoted_at
+                from quotes where id = ${quoteId}
+                returning id`;
+        };
+
+        try {
+          const [removal, saved] = await saver.begin(async (tx) => {
+            const [{ pid }] = await tx`select pg_backend_pid() as pid`;
+            const [row] = await save(tx);
+            const removing = remove(tender.itemId, owner, before);
+
+            // Heard here as well, or a failure before the commit would be nobody's.
+            removing.catch(() => {});
+            await vi.waitFor(
+              async () => {
+                const waiting = await watcher`
+                  select pid from pg_stat_activity where ${pid}::int = any (pg_blocking_pids(pid))`;
+
+                expect(waiting.length, "the removal waits for the save").toBeGreaterThan(0);
+              },
+              { timeout: 4_000, interval: 20 },
+            );
+
+            // In a function, because `begin` would wait for it before it commits.
+            return [() => removing, row.id as string] as const;
+          });
+
+          expect(await removal()).toEqual(changed);
+          expect(await isThere(tender.itemId)).toBe(true);
+
+          const { data } = await {
+            price: () => service.from("quotes").select("id").eq("tender_item_id", tender.itemId),
+            photo: () => service.from("quote_photos").select("id").eq("quote_id", quoteId),
+            picture: () =>
+              service.from("reference_images").select("id").eq("tender_item_id", tender.itemId),
+          }[late]!();
+
+          expect(data).toContainEqual({ id: saved });
+        } finally {
+          await Promise.all([saver.end(), watcher.end()]);
+        }
+      },
+    );
 
     it("stays when a photo, a picture or another name came", async () => {
       const tender = await twoItems();
@@ -1060,9 +1355,9 @@ describe("the question asked before it", () => {
 
     const [owners, colleagues] = [await saysOf(tender), await saysOf(tender, nok)];
 
-    expect(owners.view).toMatchObject({ postsToGroup: true });
+    expect(owners.view).toMatchObject({ groupMark: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(JSON.stringify(owners.view)).not.toContain("qyapi");
-    expect(colleagues.view).not.toHaveProperty("postsToGroup");
+    expect(colleagues.view).not.toHaveProperty("groupMark");
     expect(colleagues.news).toEqual({ people: [], you: false, group: false, any: false, mark: "" });
   });
 

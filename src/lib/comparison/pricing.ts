@@ -140,6 +140,7 @@ export type SheetTotals = {
    * comes to. Never summed across Tenders without breaking out per currency (ADR-0036).
    */
   bidTotal: number;
+  /** What the Items in the Bid total cost us. One with no selling price yet is not in it. */
   landedCostTotal: number;
   /** True when an Item with a selling price has no cost, so the cost is not all there. */
   landedCostProvisional: boolean;
@@ -162,7 +163,8 @@ export type SheetTotals = {
  * **An Item missing a figure is left out of that total rather than counted as zero**: a
  * Tender half-priced is not a Tender with a free Item in it, and a landed cost read
  * as zero would report the whole selling price as Margin. `pricedCount` beside the figures
- * is what says how much of the Tender they cover.
+ * is what says how much of the Tender they cover, and all three cover the same Items: a cost
+ * whose Item has no selling price yet waits for it.
  *
  * The three money figures are three sums, not one subtraction: an Item with a selling
  * price and no landed cost is counted as covered and joins the Bid total, but adds
@@ -180,7 +182,11 @@ export function sheetTotals(rows: (StoredPricing & DecidedItem)[]): SheetTotals 
     itemCount: items.length,
     pricedCount: items.filter((item) => item.sellingPricePerUnit !== null).length,
     bidTotal: sum(items.map((item) => onLine(item, item.sellingPricePerUnit))),
-    landedCostTotal: sum(items.map((item) => onLine(item, item.landedCostPerUnit))),
+    landedCostTotal: sum(
+      items.map((item) =>
+        item.sellingPricePerUnit === null ? null : onLine(item, item.landedCostPerUnit),
+      ),
+    ),
     landedCostProvisional: uncosted,
     marginTotal: sum(margins.map((margin) => margin?.onLine ?? null)),
     // One understated cost understates the whole bar: the total is no more final than the

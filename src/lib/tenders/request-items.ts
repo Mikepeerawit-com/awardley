@@ -132,12 +132,12 @@ const unreadMark = "unread";
  * without the disabled ones, whom nothing is sent to.
  */
 export function outcomeNews(
-  { sheet }: Pick<RequestItem, "sheet">,
+  { sheet, productName }: Pick<RequestItem, "sheet" | "productName">,
   {
     names,
     readerId,
-    postsToGroup,
-  }: { names: ReadonlyMap<string, string>; readerId: string; postsToGroup: boolean },
+    groupMark,
+  }: { names: ReadonlyMap<string, string>; readerId: string; groupMark: string | null },
 ): OutcomeNews {
   const quotes = sheet?.quotes ?? [];
   const told = toldOfOutcome(
@@ -147,7 +147,7 @@ export function outcomeNews(
 
   // The reader is one of these people. Not among them, they were not read.
   const isRead = names.has(readerId);
-  const group = postsToGroup && quotes.length > 0;
+  const group = quotes.length > 0 ? groupMark : null;
 
   return {
     people: isRead
@@ -156,7 +156,7 @@ export function outcomeNews(
           .sort((a, b) => a.localeCompare(b))
       : null,
     you: told.some(([id]) => id === readerId),
-    group,
+    group: group !== null,
     any: quotes.length > 0,
     // Without a price nobody is told, whoever the people are.
     mark:
@@ -164,6 +164,7 @@ export function outcomeNews(
         ? newsMark(
             told.map(([id]) => id),
             group,
+            productName,
           )
         : unreadMark,
   };

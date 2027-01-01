@@ -17,7 +17,7 @@ import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 import { getTender, type Tender } from "@/lib/tenders/tenders";
 import { ownsTender, yourQuotes } from "@/lib/tenders/viewer";
-import { postsToGroup } from "@/lib/wecom/group-robot";
+import { groupMark } from "@/lib/wecom/group-robot";
 
 /** Everything screen 5 draws whoever is reading it. */
 type TenderScreenFacts = {
@@ -98,8 +98,11 @@ export type TenderScreenData =
        * without it, but nobody may be told that there are no prices to wait for.
        */
       priceSheet: PriceSheetSummary | "unreadable" | "unknown" | null;
-      /** Whether a win or a loss is also posted in the company's WeCom group. */
-      postsToGroup: boolean;
+      /**
+       * Which WeCom group of the company's a win or a loss is also posted in, as
+       * {@link groupMark} has it. Null where there is none.
+       */
+      groupMark: string | null;
     })
   | (TenderScreenFacts & {
       screen: "sourcing";
@@ -220,7 +223,7 @@ export async function loadTenderScreen(
         : null,
     ),
     tenderRead.then((read) =>
-      ownsTender({ ownerUserId: read?.ownerUserId ?? null, callerId }) ? postsToGroup(orgId) : false,
+      ownsTender({ ownerUserId: read?.ownerUserId ?? null, callerId }) ? groupMark(orgId) : null,
     ),
   ]);
 
@@ -272,7 +275,7 @@ export async function loadTenderScreen(
           : sheetItems === null
             ? "unreadable"
             : priceSheetSummary(sheetItems),
-    postsToGroup: toGroup,
+    groupMark: toGroup,
   };
 }
 

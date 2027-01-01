@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { signToken, tokenLifetimeMs, verifyToken } from "@/lib/token";
+import { confirmationKey, signToken, tokenLifetimeMs, verifyToken } from "@/lib/token";
 
 /**
  * The token is the whole of the waiting list's security, because it is the whole of its
@@ -93,5 +93,30 @@ describe("the confirmation token", () => {
         ok: false,
       });
     }
+  });
+});
+
+describe("the confirmation email's repeat key", () => {
+  it("is the same for one address however it is typed", async () => {
+    const key = await confirmationKey("alice@example.com", secret);
+
+    await expect(confirmationKey(" Alice@Example.COM ", secret)).resolves.toBe(key);
+  });
+
+  it("differs for another address and for another secret", async () => {
+    const key = await confirmationKey("alice@example.com", secret);
+
+    await expect(confirmationKey("bob@example.com", secret)).resolves.not.toBe(key);
+    await expect(confirmationKey("alice@example.com", `${secret}-rotated`)).resolves.not.toBe(
+      key,
+    );
+  });
+
+  it("does not carry the address, and fits Resend's 256 characters", async () => {
+    const key = await confirmationKey(`${"alice".repeat(60)}@example.com`, secret);
+
+    expect(key).not.toContain("alice");
+    expect(key).not.toContain("example.com");
+    expect(key.length).toBeLessThanOrEqual(256);
   });
 });

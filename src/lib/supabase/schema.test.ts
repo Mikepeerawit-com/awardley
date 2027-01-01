@@ -136,6 +136,9 @@ describe("the v1 schema", () => {
     "reminders",
     "reminder_deliveries",
     "notifications",
+    "chat_links",
+    "chat_link_codes",
+    "chat_calls",
   ];
 
   it.each(tables)("has a %s table", async (table) => {
@@ -1301,6 +1304,28 @@ describe("a child row and its parent's Org", () => {
         org_id: fixture.orgId,
         webhook_url: `https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=schema-${run}`,
         updated_by: other.userId,
+      }),
+    ],
+    [
+      "chat_links_membership_fkey",
+      "chat_links",
+      () => ({
+        org_id: fixture.orgId,
+        user_id: other.userId,
+        route: "clawbot",
+        sender_id: `schema-${run}`,
+        connected_at: "2026-08-10T01:00:00Z",
+        secret_hash: "0".repeat(64),
+      }),
+    ],
+    [
+      "chat_link_codes_membership_fkey",
+      "chat_link_codes",
+      () => ({
+        org_id: fixture.orgId,
+        user_id: other.userId,
+        code_hash: `schema-${run}`,
+        expires_at: "2026-08-10T01:10:00Z",
       }),
     ],
   ];

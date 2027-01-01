@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, useTransition } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { Check, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -19,6 +26,8 @@ export type Account = {
   activeOrgId: string;
   isOrgAdmin: boolean;
   theme: ThemeChoice;
+  /** Whether Settings has the WeChat row for them (ADR-0046). Only the menu asks. */
+  hasWechat?: boolean;
 };
 
 /**
@@ -32,9 +41,12 @@ export type Account = {
 export function AccountSettings({
   account,
   variant,
+  children,
 }: {
   account: Account;
   variant: "menu" | "page";
+  /** More rows of the same kind, above the way out. */
+  children?: ReactNode;
 }) {
   const t = useTranslations();
 
@@ -55,6 +67,7 @@ export function AccountSettings({
           </span>
           <ThemeSwitcher current={account.theme} size="sm" />
         </div>
+        {children}
         <Line />
         <form action={signOutAction}>
           <button type="submit" className={menuRow}>
@@ -76,6 +89,7 @@ export function AccountSettings({
         <span aria-hidden>{t("themeSwitcher.label")}</span>
         <ThemeSwitcher current={account.theme} />
       </div>
+      {children}
       <form action={signOutAction} className="border-hairline-soft border-t">
         <button type="submit" className={`${pageRow} hover:bg-hover w-full text-left`}>
           {t("nav.signOut")}
@@ -85,7 +99,8 @@ export function AccountSettings({
   );
 }
 
-const menuRow =
+/** A row of the menu that is pressed as a whole. */
+export const menuRow =
   "hover:bg-hover flex min-h-7 w-full min-w-0 items-center justify-between gap-2 rounded-[4px] px-2 text-left";
 
 /** A row of Settings: the full width of the page, and tall enough for a thumb. */

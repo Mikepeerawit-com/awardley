@@ -587,6 +587,28 @@ convenience.
 _Not built yet_: put off in ADR-0008.
 _Avoid_: WeCom user, linked account, SSO user
 
+**Chat Link**:
+What lets one member read their own open work by sending a word to the private bot in a chat
+app, which is WeChat today:
+their chat ID, tied to one **Membership**. They make it themselves in Settings and can
+take it away there. It names its own organisation and does not follow the **Active Org**, and
+it stops answering the moment the Membership or the account behind it ends; once it has refused
+them, it is gone, and they need a new **Connect Code**. The bot shows the link's own secret each
+time it asks. What comes back
+is the prices they still owe and the Tenders they own, by reference and date and nothing else
+([ADR-0046](docs/adr/0046-a-member-may-read-their-own-list-in-a-chat.md)). It has nothing to
+do with the **Group Robot**, which posts to everybody, nor with **Connected WeCom**, which is
+a way of logging in.
+_Label_: en "WeChat" · zh 微信.
+_Avoid_: WeChat account, WeChat login, binding, subscription
+
+**Connect Code**:
+The short code a member sends the bot to make a **Chat Link**. Works once, for ten minutes,
+and a new one ends the older. Not a **Beta Code** and not an **Invite**: it lets nobody in, and
+only says whose chat ID this is.
+_Label_: zh 连接码; en says "code".
+_Avoid_: PIN, token, password, verification code
+
 **Test Mention**:
 A message an Org Admin posts to the group @ing one colleague, to find out whether their
 `wecom_userid` actually reaches them. The only verification that exists: WeCom accepts a

@@ -4,7 +4,7 @@ import type { Member } from "@/lib/org/members";
 import { decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
 import { answersBy, countItemSourcing, itemsAllRuledOut } from "@/lib/quotes/quotes";
 import { inBatches } from "@/lib/supabase/in-batches";
-import type { SessionCookieStore } from "@/lib/supabase/session-client";
+import { createSessionClient, type SessionCookieStore } from "@/lib/supabase/session-client";
 import {
   requestGroups,
   requestState,
@@ -176,8 +176,8 @@ export async function listWorklist(
             .flatMap((tender) => tender.items)
             .filter((item) => item.assigneeUserIds.includes(viewerId))
             .map((item) => item.id),
-      viewerId ?? "",
-      store,
+      { userId: viewerId ?? "", orgId },
+      createSessionClient(store),
     ),
   ]);
 

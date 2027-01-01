@@ -8,7 +8,7 @@ import { reportUnlessRoutine } from "@/test/postgres-notices";
 
 /**
  * A migration that locks a table people are using gives up after three seconds, and puts
- * the session's own limit back when it is through.
+ * the session's own limits back when it is through.
  *
  * Every transaction here is rolled back. It is an exclusive suite because each run of a
  * migration locks its table for everybody until then.
@@ -43,6 +43,31 @@ const migrations = [
     undo: `drop trigger tender_items_landed_cost_follows on tender_items;
       drop trigger tender_items_landed_cost_follows_unit on tender_items;
       drop trigger quotes_landed_cost_follows on quotes`,
+  },
+  {
+    file: "20270101020000_a_member_reads_their_list_in_a_chat.sql",
+    busy: "memberships",
+    makeRoom:
+      "create schema before_chat_links; " +
+      "alter table chat_links set schema before_chat_links; " +
+      "alter table chat_link_codes set schema before_chat_links; " +
+      "alter function redeem_chat_link_code set schema before_chat_links; " +
+      "alter function find_chat_reader set schema before_chat_links",
+    undo:
+      "drop function redeem_chat_link_code, find_chat_reader; " +
+      "drop table chat_links, chat_link_codes",
+  },
+  {
+    file: "20270101030000_a_connection_has_a_secret_of_its_own.sql",
+    busy: "chat_links",
+    makeRoom: "select 1",
+    // The two functions it takes the place of are there again, under what they were called with.
+    undo: `drop function redeem_chat_link_code, find_chat_reader, count_chat_call;
+      drop table chat_calls;
+      alter table chat_links drop column secret_hash;
+      create function redeem_chat_link_code(text, text, text, uuid[], timestamptz)
+        returns void language sql as '';
+      create function find_chat_reader(text, text, uuid[]) returns void language sql as ''`,
   },
 ];
 
@@ -92,7 +117,7 @@ describe.each(migrations)("$file", ({ file, busy, makeRoom, undo }) => {
     }
   }, 20_000);
 
-  it("limits the wait to three seconds, and then puts the old limit back", async () => {
+  it("limits the wait to three seconds, and then puts the old limits back", async () => {
     const sql = connect();
     let after: unknown;
 
@@ -100,15 +125,18 @@ describe.each(migrations)("$file", ({ file, busy, makeRoom, undo }) => {
       await sql
         .begin(async (tx) => {
           await tx.unsafe(undo);
-          await tx.unsafe("set lock_timeout = '7s'");
+          await tx.unsafe("set lock_timeout = '7s'; set statement_timeout = '11s'");
           await tx.unsafe(read(file));
-          [after] = await tx`select current_setting('lock_timeout') as lock_timeout`;
+          [after] = await tx`
+            select current_setting('lock_timeout') as lock_timeout,
+              current_setting('statement_timeout') as statement_timeout
+          `;
           throw new RollBack();
         })
         .catch(rolledBack);
 
       expect(read(file)).toContain("set lock_timeout = '3s';");
-      expect(after).toEqual({ lock_timeout: "7s" });
+      expect(after).toEqual({ lock_timeout: "7s", statement_timeout: "11s" });
     } finally {
       await sql.end();
     }

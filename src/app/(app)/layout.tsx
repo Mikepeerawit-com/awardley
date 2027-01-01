@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { AppFrame } from "@/components/frame/app-frame";
 import { currentUser } from "@/lib/auth/session";
+import { isOnFor } from "@/lib/chat/connection";
 import { listHeldOrgs } from "@/lib/org/active-org";
 import { getThemeChoice } from "@/lib/theme/cookie";
 
@@ -45,6 +46,7 @@ export default async function AppLayout({ children, panel }: LayoutProps<"/">) {
         activeOrgId: user.orgId,
         isOrgAdmin: user.isOrgAdmin,
         theme,
+        hasWechat: isOnFor(user.id),
       }}
     >
       {children}

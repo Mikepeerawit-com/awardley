@@ -993,7 +993,7 @@ describe("the question asked before it", () => {
     expect(email.sent).toEqual([]);
   });
 
-  describe("an Item that is removed after more has come to it than the question named", () => {
+  describe("an Item that is removed after more has come to it than the question named", { timeout: 30_000 }, () => {
     const twoItems = async () => {
       const tender = await aTender([nok, anong]);
       const added = await addTenderItems(

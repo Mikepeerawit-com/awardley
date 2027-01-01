@@ -231,9 +231,10 @@ it("uses the file’s VAT arithmetic and submitted mark after a save", async () 
 
 it("explains which supplier prices and costs are included", () => {
   const view = ownersView([
-    anItem({ id: "a", landedCostPerUnit: 0 }),
+    anItem({ id: "a", landedCostPerUnit: 7 }),
     anItem({ id: "b", quotes: [aPrice({ id: "b" })] }),
     anItem({ id: "c", selectedQuoteId: "c", quotes: [aPrice({ id: "c", currency: "CNY" })] }),
+    anItem({ id: "d", sellingPricePerUnit: 12, landedCostPerUnit: 10 }),
   ]);
   if (view.screen !== "comparison") throw new Error("Expected the Owner's view");
   const { rerender } = render(
@@ -250,10 +251,35 @@ it("explains which supplier prices and costs are included", () => {
   expect(screen.getAllByText("It goes on the price sheet without a selling price.")).toHaveLength(3);
   const note = messages.comparison.derivedNote.replace("{currency}", "THB");
   screen.getByText(note);
-  screen.getByText(messages.priceSheet.costIncludesUnpriced);
+  // Ten of "d" at 10, and nothing of "a", which has a cost and no selling price.
+  const leftOut = "The cost total leaves out items without a selling price.";
+  screen.getByText(leftOut);
+  expect(screen.getByText(messages.comparison.totals.landedCost).nextElementSibling?.textContent)
+    .toBe("THB 100.00");
   rerender(sheet());
   expect(screen.queryByText(note)).toBeNull();
-  expect(screen.queryByText(messages.priceSheet.costIncludesUnpriced)).toBeNull();
+  expect(screen.queryByText(leftOut)).toBeNull();
+});
+
+it("shows a total too long for a number with the digits of the file", () => {
+  const view = ownersView([
+    anItem({
+      id: "a", quantity: 98_765.432, sellingPricePerUnit: 1_234_567_890.1234,
+      landedCostPerUnit: 0.0001, landedCostConfirmedAt: "2026-08-22T09:00:00Z",
+    }),
+  ]);
+  if (view.screen !== "comparison") throw new Error("Expected the Owner's view");
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <PriceSheetScreen view={view} today="2026-08-19" />
+    </NextIntlClientProvider>,
+  );
+  const { bidTotal, landedCost, margin } = messages.comparison.totals;
+  const total = (label: string) => screen.getByText(label).nextElementSibling?.textContent;
+  // The file's own figure for this line, in price-sheet.test.ts.
+  expect(total(bidTotal)).toBe("THB 121,932,631,001,366.13");
+  expect(total(landedCost)).toBe("THB 9.88");
+  expect(total(margin)).toContain("121,932,631,001,356.25");
 });
 
 it("shows the newer price beside the draft and retries against that price", async () => {

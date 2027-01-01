@@ -274,7 +274,7 @@ export async function loadTenderScreen(
           ? null
           : sheetItems === null
             ? "unreadable"
-            : priceSheetSummary(sheetItems),
+            : priceSheetSummary(tender?.clientName ?? "", sheetItems),
     groupMark: toGroup,
   };
 }

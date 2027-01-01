@@ -831,7 +831,7 @@
     "saveMine": "保存我填写的金额",
     "confirmCost": "确认",
     "confirmFor": "确认{item}的到岸成本",
-    "costIncludesUnpriced": "到岸成本合计也包括没有售价的产品项。",
+    "costLeavesOutUnpriced": "到岸成本合计不包括没有售价的产品项。",
     "supplierOnly": "仅为供应商价格",
     "loss": "售价低于到岸成本。",
     "missing": "价格表中会保留此产品项，售价留空。",

@@ -128,8 +128,12 @@ export function ownersView(
     moneyLayer = true,
     // The loader's own count, over the same Items: what the two reads say when they agree.
     priceSheet = priceSheetSummary(
+      tender.clientName ?? "Rayong Refinery",
       items.map((item) => ({
         ...item,
+        specification: item.description,
+        materialCode: null,
+        clientRequestNumber: null,
         offeredInstead: offeredInstead(
           item.quotes.find(({ id }) => id === item.selectedQuoteId) ?? null,
         ),

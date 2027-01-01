@@ -1,5 +1,6 @@
 import { useFormatter } from "next-intl";
 
+import type { Money } from "@/lib/price-sheet/price-sheet";
 import { decimalsStored, storedPrice } from "@/lib/quotes/stored-price";
 import { cn } from "@/lib/utils";
 
@@ -95,12 +96,15 @@ export function usePrice(): (amount: number, currency: string) => string {
   };
 }
 
-/** Money inside a sentence, written with the same code: "THB 160.00". */
-export function useMoney(): (amount: number, currency: string, decimals?: number) => string {
+/**
+ * Money inside a sentence, written with the same code: "THB 160.00". A total comes as its exact
+ * digits, and `Intl` writes those as they are; only its type here says it takes a number.
+ */
+export function useMoney(): (amount: number | Money, currency: string, decimals?: number) => string {
   const format = useFormatter();
 
   return (amount, currency, decimals = decimalsOf(currency)) =>
-    `${currency} ${format.number(amount, {
+    `${currency} ${format.number(amount as number, {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     })}`;

@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TenderFile } from "@/lib/files/files";
-import { priceSheetSummary, type PriceSheetItem } from "@/lib/price-sheet/price-sheet";
+import { priceSheetSummary, type PriceSheetSource } from "@/lib/price-sheet/price-sheet";
 import type { RequestView } from "@/lib/tenders/request-items";
 import messages from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
@@ -501,9 +501,12 @@ describe("an item folded while something in it is being saved", () => {
 
 /** What is left once every price is chosen: the price sheet only when it can be made. */
 describe("the next step when every item has a price chosen", () => {
-  const line = (sellingPricePerUnit: number | null, outcome: PriceSheetItem["outcome"] = null) =>
+  const line = (sellingPricePerUnit: number | null, outcome: PriceSheetSource["outcome"] = null) =>
     ({
       productName: "Gauze",
+      specification: null,
+      materialCode: null,
+      clientRequestNumber: null,
       quantity: 10,
       unit: "piece",
       outcome,
@@ -584,7 +587,7 @@ describe("the next step when every item has a price chosen", () => {
     );
     const view = ownersView(items, {
       moneyLayer: lines !== null && lines !== "unknown",
-      priceSheet: Array.isArray(lines) ? priceSheetSummary(lines) : lines,
+      priceSheet: Array.isArray(lines) ? priceSheetSummary("Rayong Refinery", lines) : lines,
     });
 
     for (const locale of ["en", "zh-Hans"] as const) {

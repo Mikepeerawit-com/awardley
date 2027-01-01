@@ -14,8 +14,16 @@ import {
 } from "@/lib/quotes/quotes";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import { memoryCookieStore, type SessionCookieStore } from "@/lib/supabase/session-client";
+import { requestItems, shownPriceSheet } from "@/lib/tenders/request-items";
 import { loadTenderScreen } from "@/lib/tenders/tender-screen";
-import { addAssignee, createTender, getTender, setItemOutcome } from "@/lib/tenders/tenders";
+import {
+  addAssignee,
+  createTender,
+  getTender,
+  setItemOutcome,
+  updateTender,
+  updateTenderItem,
+} from "@/lib/tenders/tenders";
 
 /**
  * The download itself, from the address to the bytes, against the real local Postgres:
@@ -466,6 +474,50 @@ describe("the answer", () => {
     }
 
     expect(await mark()).toBe(shown);
+  });
+
+  it("is no file either once the client's name or what they wrote of an item is another", async () => {
+    const { tenderId: open } = must(
+      await createTender({ ...tenderFields(), items: [asked("Bandage")] }, stores.owner),
+    );
+    const [{ id: itemId }] = (await getTender(open, orgId, stores.owner))!.items;
+    const first = { ...asked("Bandage"), itemId };
+
+    // What the page sends with the download.
+    const shown = async () => {
+      const view = await loadTenderScreen(open, { id: people.owner.id, orgId }, stores.owner);
+      const { tender } = view;
+
+      if (tender === null) throw new Error("the Owner has no request");
+
+      return shownPriceSheet(tender, requestItems({ ...view, tender }, people.owner.id)).mark;
+    };
+    const status = async (mark: string) =>
+      (await download("owner", { id: open, vat: `?shown=${mark}&vat=7` })).status;
+    const changes = {
+      "the client's name": () =>
+        updateTender(
+          { ...tenderFields(), tenderId: open, clientName: "Orchid Example Clinic" },
+          new Date("2026-08-10T04:00:00Z"),
+          stores.owner,
+        ),
+      "the specification": () =>
+        updateTenderItem({ ...first, description: "Bandage, washed" }, stores.owner),
+      "the material code": () => updateTenderItem({ ...first, materialCode: "MC-2" }, stores.owner),
+      "the client's request number": () =>
+        updateTenderItem({ ...first, clientRequestNumber: "REQ-89" }, stores.owner),
+    };
+
+    for (const [what, change] of Object.entries(changes)) {
+      must(await updateTenderItem(first, stores.owner));
+
+      const before = await shown();
+
+      expect(await status(before), what).toBe(200);
+      must(await change());
+      expect(await status(before), what).toBe(409);
+      expect(await status(await shown()), what).toBe(200);
+    }
   });
 
   it("is a sheet with empty prices and zero totals while nothing has a price", async () => {

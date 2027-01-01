@@ -77,7 +77,7 @@ export async function loadPriceSheet(
 
   if (items === null) return { ok: false, reason: "failed" };
 
-  const summary = priceSheetSummary(items);
+  const summary = priceSheetSummary(data.client_name, items);
 
   if (shown !== null && shown !== summary.mark) return { ok: false, reason: "changed" };
   // Every Item not bid or cancelled. Items without a price are a sheet all the same.

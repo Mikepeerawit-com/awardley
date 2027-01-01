@@ -2882,6 +2882,13 @@ const ownPricesOwedView: Extract<RequestView, { screen: "comparison" }> = {
   },
 };
 
+/** What the client wrote of an item, which the price sheet says as it was written. */
+const askedFor = (index: number) => {
+  const { description: specification, materialCode, clientRequestNumber } = tender.items[index];
+
+  return { specification, materialCode, clientRequestNumber };
+};
+
 const readyItems = sheetItems.map((item) => {
   const quotes = item.quotes.map((quote) => ({
     ...quote,
@@ -2926,8 +2933,10 @@ const readyView: Extract<RequestView, { screen: "comparison" }> = {
   },
   sheet: { ...ownersView.sheet, items: readyItems },
   priceSheet: priceSheetSummary(
+    tender.clientName,
     readyItems.map((item, index) => ({
       ...item,
+      ...askedFor(index),
       outcome: readyOutcome(index),
       offeredInstead: offeredInstead(
         item.quotes.find(({ id }) => id === item.selectedQuoteId) ?? null,
@@ -2951,8 +2960,9 @@ function sheetExample(empty: boolean): typeof readyView {
       items: tender.items.map((item, i) => ({ ...item, outcome: outcome(i) })),
     },
     sheet: { ...readyView.sheet, items },
-    priceSheet: priceSheetSummary(items.map((item, i) => ({
+    priceSheet: priceSheetSummary(tender.clientName, items.map((item, i) => ({
       ...item,
+      ...askedFor(i),
       outcome: outcome(i),
       offeredInstead: offeredInstead(item.quotes.find((q) => q.id === item.selectedQuoteId) ?? null),
     }))),

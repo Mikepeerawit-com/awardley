@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
 import { isUncosted, marginOf } from "@/lib/comparison/pricing";
 import type { SheetItem } from "@/lib/comparison/sheet";
+import type { Money } from "@/lib/price-sheet/price-sheet";
 
 /**
  * Pricing, at the foot of the opened Item: landed cost, selling price, and the Margin
@@ -301,7 +302,7 @@ function MarginFigure({
   provisional,
 }: {
   label: string;
-  value: number | null;
+  value: number | Money | null;
   /** The Tender's Reporting Currency — a Margin is a difference of two figures in it. */
   currency: string;
   /** At most, where that is more than the currency has: the two prices of one unit have four. */
@@ -337,7 +338,7 @@ export function Margin({
   decimals,
   provisional,
 }: {
-  value: number | null;
+  value: number | Money | null;
   currency: string;
   decimals?: number;
   provisional: boolean;

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { afterAMinute, neverAnswersFirst } from "@/test/never-answers";
+
 import { recordingEmail, refusingEmail, unreachableEmail } from "./email-stub";
 import { emailPaceMs, sendEmails, type EmailMessage } from "./send";
 
@@ -121,6 +123,14 @@ describe("sendEmails", () => {
 
     expect(outcomes[0]).toMatchObject({ ok: false, retryable: true, errcode: null });
     expect(outcomes[0]).toHaveProperty("detail", expect.stringContaining("ECONNRESET"));
+  });
+
+  it("gives up on a send that never answers, and sends the next", async () => {
+    const outcomes = await afterAMinute(() =>
+      sendEmails([message, message], { fetch: neverAnswersFirst({ id: "made-up" }) }),
+    );
+
+    expect(outcomes).toMatchObject([{ ok: false, retryable: true }, { ok: true }]);
   });
 
   it("keeps sending the batch after one message fails, outcomes aligned by index", async () => {

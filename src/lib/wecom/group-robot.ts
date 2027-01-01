@@ -191,11 +191,25 @@ export async function groupRobotStatus(
  * Admin has a screen to fix this on".
  */
 export async function webhookFor(orgId: string): Promise<string | null> {
-  const { data } = await createServiceClient()
+  return readWebhook(orgId).catch(() => null);
+}
+
+/**
+ * {@link webhookFor}, for the morning run: a post it cannot make today is owed tomorrow, so
+ * it has to know an org with no robot from one whose robot could not be read.
+ *
+ * @throws when it could not be read.
+ */
+export async function readWebhook(orgId: string): Promise<string | null> {
+  const { data, error } = await createServiceClient()
     .from("group_robots")
     .select("webhook_url")
     .eq("org_id", orgId)
     .maybeSingle();
+
+  if (error !== null) {
+    throw new Error(`Could not read the Group Robot: ${error.message}`, { cause: error });
+  }
 
   return (data?.webhook_url ?? "").trim() || null;
 }

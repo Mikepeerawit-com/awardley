@@ -24,9 +24,10 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  *
  * **`.exclusive.test.ts` — the server seam again, alone.** A handful of tests can only
  * prove their point by breaking the shared database — revoking a grant every screen
- * needs, withholding a migration. Those faults are database-wide, not worker-wide, so
- * they would fail whichever unrelated suite happened to be mid-query. This project runs
- * them in a later `groupOrder`, when nothing else is running.
+ * needs, withholding a migration — or by running the morning for every org in it. Either
+ * is database-wide, not worker-wide, so it would fail whichever unrelated suite happened
+ * to be mid-query. This project runs them in a later `groupOrder`, when nothing else is
+ * running.
  *
  * **`.github/scripts/*.test.ts` — the checks themselves.** The deployment probes are
  * shell, and ADR-0016 says a check is only reviewed by breaking what it watches. These

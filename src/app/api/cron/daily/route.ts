@@ -1,4 +1,5 @@
 import { runDailyCron } from "@/lib/cron/daily";
+import { carriesCronSecret } from "@/lib/cron/secret";
 import { InvalidRunInstantError, runInstantFrom } from "@/lib/run-instant";
 
 export const dynamic = "force-dynamic";
@@ -13,11 +14,16 @@ export const dynamic = "force-dynamic";
  * boundaries this project stubs, and a route handler has nowhere to take them as
  * arguments.
  *
+ * A deployment with no `CRON_SECRET` set refuses every call rather than defaulting to
+ * open. The failure mode of the alternative is that anybody who guesses the path can make
+ * the app post to the company group as often as they like — and the fix ("set the
+ * variable") is the same either way, so the closed default costs nothing.
+ *
  * There is no separate "what time is it" path for scheduled work: Vercel Cron calls a
  * route, and a route is a request.
  */
 export async function GET(request: Request): Promise<Response> {
-  if (!authorised(request)) {
+  if (!carriesCronSecret(request)) {
     // Nothing about why. This endpoint posts to the company's WeCom group, and an
     // unauthenticated caller learning whether a secret is even configured is a hint.
     return new Response("Not found", { status: 404 });
@@ -38,23 +44,4 @@ export async function GET(request: Request): Promise<Response> {
   // be. That is a fact about the run worth reading in the Vercel log — not an error, and
   // never a non-200: the reminders went out, which is the half anybody would notice.
   return Response.json({ status: "ok", ...(await runDailyCron(at)) });
-}
-
-/**
- * Vercel Cron signs its call with `Authorization: Bearer $CRON_SECRET`, and this route is
- * public HTTP like any other.
- *
- * A deployment with no `CRON_SECRET` set refuses every call rather than defaulting to
- * open. The failure mode of the alternative is that anybody who guesses the path can make
- * the app post to the company group as often as they like — and the fix ("set the
- * variable") is the same either way, so the closed default costs nothing.
- */
-function authorised(request: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-
-  return (
-    secret !== undefined &&
-    secret !== "" &&
-    request.headers.get("authorization") === `Bearer ${secret}`
-  );
 }

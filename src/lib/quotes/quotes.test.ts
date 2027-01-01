@@ -993,7 +993,7 @@ describe("No Supplier Found", () => {
     // `now()` moves between them, so `created_at` would decide and the second key would
     // never be asked. So the rows are written one after another in **descending `user_id`**
     // and then given one identical `created_at` with the service client, the lever
-    // `send.test.ts` already uses for exactly this. The heap then holds the opposite of the
+    // `send.exclusive.test.ts` already uses for exactly this. The heap then holds the opposite of the
     // answer, which is the condition #105 says a tiebreak check needs and mostly lacks.
     //
     // Verified as ADR-0016 requires: with `.order("user_id")` removed from

@@ -83,6 +83,23 @@ export async function verifyToken(
   return { ok: true, email };
 }
 
+/**
+ * What we tell Resend a confirmation email *is*, so a second one for the same address
+ * is recognised as a repeat (#231). The same address always gives the same key.
+ *
+ * An HMAC rather than the address, so the key names nobody. The label's colon is a
+ * character base64url cannot hold, and a token signature is only ever taken over
+ * base64url — so this value can never double as the signature of a token.
+ *
+ * No date in it: a key that changed at midnight would allow two emails either side of it.
+ */
+export async function confirmationKey(email: string, secret: string): Promise<string> {
+  const address = email.trim().toLowerCase();
+  const digest = await hmac(`waiting-list-confirmation:${address}`, secret);
+
+  return `waiting-list-${encodeBase64Url(digest)}`;
+}
+
 async function hmac(payload: string, secret: string): Promise<ArrayBuffer> {
   const key = await crypto.subtle.importKey(
     "raw",

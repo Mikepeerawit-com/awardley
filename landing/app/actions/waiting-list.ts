@@ -5,7 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { readSettings, sender } from "@/lib/env";
 import { sendEmail } from "@/lib/resend";
-import { signToken, tokenLifetimeMs } from "@/lib/token";
+import { confirmationKey, signToken, tokenLifetimeMs } from "@/lib/token";
 
 export type JoinState = { status: "idle" | "sent" | "invalid" | "failed" };
 
@@ -67,12 +67,18 @@ export async function joinWaitingList(
   const token = await signToken(email, expiresAt, settings.secret);
   const link = `${settings.siteOrigin}/confirm?token=${encodeURIComponent(token)}`;
 
+  // One confirmation email per address in 24 hours (#231), held by Resend's memory of the
+  // key rather than by anything stored here. A repeat comes back `ok`, so it is neither
+  // logged nor visible to the visitor.
+  const idempotencyKey = await confirmationKey(email, settings.secret);
+
   const outcome = await sendEmail(settings.resendApiKey, {
     from: sender,
     to: email,
     replyTo: settings.replyTo,
     subject: t("subject"),
     text: t("body", { link }),
+    idempotencyKey,
   });
 
   if (!outcome.ok) {

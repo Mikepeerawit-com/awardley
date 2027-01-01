@@ -23,9 +23,29 @@ export type ResendBoundary = { fetch?: typeof globalThis.fetch };
 
 export type ResendOutcome = { ok: true } | { ok: false; detail: string };
 
+/**
+ * The two 409s that mean "this key is already taken, so nothing was sent": the key was
+ * used with a different body, or its first request is still in flight.
+ */
+const repeatNames = ["invalid_idempotent_request", "concurrent_idempotent_requests"];
+
+/**
+ * Send one email, at most once per `idempotencyKey` in 24 hours.
+ *
+ * Resend remembers a key for 24 hours and sends nothing for a repeat. **A repeat is a
+ * success here**: the email it asks for has already been asked for. Any other 409 is
+ * still a failure.
+ */
 export async function sendEmail(
   apiKey: string,
-  message: { from: string; to: string; replyTo: string; subject: string; text: string },
+  message: {
+    from: string;
+    to: string;
+    replyTo: string;
+    subject: string;
+    text: string;
+    idempotencyKey: string;
+  },
   boundary: ResendBoundary = {},
 ): Promise<ResendOutcome> {
   return post(
@@ -39,6 +59,8 @@ export async function sendEmail(
       text: message.text,
     },
     boundary,
+    (status, _detail, name) => status === 409 && repeatNames.includes(name),
+    { "idempotency-key": message.idempotencyKey },
   );
 }
 
@@ -75,7 +97,8 @@ async function post(
   apiKey: string,
   body: unknown,
   boundary: ResendBoundary,
-  alsoOk: (status: number, detail: string) => boolean = () => false,
+  alsoOk: (status: number, detail: string, name: string) => boolean = () => false,
+  extraHeaders: Record<string, string> = {},
 ): Promise<ResendOutcome> {
   const send = boundary.fetch ?? globalThis.fetch;
 
@@ -87,6 +110,7 @@ async function post(
       headers: {
         authorization: `Bearer ${apiKey}`,
         "content-type": "application/json",
+        ...extraHeaders,
       },
       body: JSON.stringify(body),
     });
@@ -96,25 +120,27 @@ async function post(
 
   if (response.ok) return { ok: true };
 
-  const detail = await detailOf(response);
+  const { detail, name } = await refusalOf(response);
 
-  if (alsoOk(response.status, detail)) return { ok: true };
+  if (alsoOk(response.status, detail, name)) return { ok: true };
 
   return { ok: false, detail };
 }
 
-async function detailOf(response: Response): Promise<string> {
+async function refusalOf(response: Response): Promise<{ detail: string; name: string }> {
   let said = "";
+  let name = "";
 
   try {
     const body = (await response.json()) as { message?: string; name?: string };
 
     said = typeof body.message === "string" ? `: ${body.message}` : "";
+    name = typeof body.name === "string" ? body.name : "";
   } catch {
     // The status alone is still the fact worth carrying.
   }
 
-  return `HTTP ${response.status}${said}`;
+  return { detail: `HTTP ${response.status}${said}`, name };
 }
 
 function reasonFrom(cause: unknown): string {

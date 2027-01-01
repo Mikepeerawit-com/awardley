@@ -2,7 +2,7 @@
 
 ## Issues
 
-Issues live as GitHub issues in `Mikepeerawit-com/awardley`, managed with the `gh` CLI.
+Issues live as GitHub issues in `mikepeerawit/awardley`, managed with the `gh` CLI.
 
 ## Domain docs
 

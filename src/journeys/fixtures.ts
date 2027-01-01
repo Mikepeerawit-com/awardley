@@ -1,4 +1,7 @@
+import { createHash } from "node:crypto";
+
 import type { Locale } from "@/i18n/config";
+import { signUp } from "@/lib/auth/signup";
 import { plusDays, todayIn } from "@/lib/calendar-date";
 import {
   getComparisonSheet,
@@ -159,6 +162,73 @@ export class JourneyWorld {
     if (membershipError) throw membershipError;
 
     return { id, orgId, name, email, password, locale };
+  }
+
+  /**
+   * Signs up a made-up organisation through the app, which is the one way an Org Admin
+   * comes to exist, from a request whose email is taken as read.
+   */
+  async signUpOrg(
+    organisation: string,
+    { name, emailPrefix, locale = "en" }: { name: string; emailPrefix: string; locale?: Locale },
+  ): Promise<JourneyMember> {
+    const email = `${emailPrefix}-${this.run}@example.test`;
+    const token = crypto.randomUUID();
+    const token_hash = createHash("sha256").update(token).digest("hex");
+    const now = runInstantFromHeaders(new Headers());
+    const requests = this.service.from("signup_requests");
+    const { error } = await requests.insert({
+      token_hash,
+      email,
+      name,
+      organisation: `${organisation} ${this.run}`,
+      reporting_currency: "THB",
+      created_at: now.toISOString(),
+      expires_at: new Date(now.getTime() + 60 * 60 * 1000).toISOString(),
+    });
+
+    if (error) throw error;
+
+    const code = process.env.SIGNUP_CODE;
+    process.env.SIGNUP_CODE = "a-made-up-code";
+
+    try {
+      const signedUp = await signUp({ token, password: journeyPassword }, now);
+
+      if (!signedUp.ok) throw new Error(`Could not sign up: ${signedUp.reason}`);
+
+      const { userId: id, orgId } = signedUp;
+
+      this.orgIds.push(orgId);
+      this.userIds.push(id);
+
+      const { error: localeError } = await this.service
+        .from("users")
+        .update({ locale })
+        .eq("id", id);
+
+      if (localeError) throw localeError;
+
+      return { id, orgId, name, email, password: journeyPassword, locale };
+    } finally {
+      if (code === undefined) delete process.env.SIGNUP_CODE;
+      else process.env.SIGNUP_CODE = code;
+
+      await this.service.from("signup_requests").delete().eq("token_hash", token_hash);
+    }
+  }
+
+  /** Has `cleanup()` remove somebody the app itself invited. */
+  async adopt(email: string): Promise<void> {
+    const { data, error } = await this.service
+      .from("users")
+      .select("id")
+      .eq("email", email)
+      .single();
+
+    if (error) throw error;
+
+    this.userIds.push(data.id);
   }
 
   /** Gives `member` a place in another organisation as well. */

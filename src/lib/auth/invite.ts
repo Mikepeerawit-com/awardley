@@ -1,10 +1,15 @@
 import "server-only";
 
+import { randomInt } from "node:crypto";
+
+import type { User } from "@supabase/supabase-js";
+
 import { membershipCapReached } from "@/lib/org/members";
 import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 
+import { normaliseEmail } from "./attempt-limit";
 import { currentUser } from "./session";
 
 export const inviteRefusals = [
@@ -26,6 +31,20 @@ export type InviteResult =
 export const inviteDailyLimit = 20;
 
 const dayMs = 24 * 60 * 60 * 1000;
+
+/** How often, and how many times, an Invite looks whether the one ahead of it has finished. */
+const pendingPollMs = 250;
+const pendingPolls = 12;
+
+/**
+ * How long a new place is held by the request that is making it. Longer than any request
+ * may run, so a hold that has passed has nobody left behind it.
+ *
+ * Kept in the profile's `created_at`, which is ahead of the clock until the Invite is over.
+ */
+export const inviteHoldMs = 10 * 60 * 1000;
+
+type Service = ReturnType<typeof createServiceClient>;
 
 /**
  * How an invitation can end, as the Org Admin sees it: the refusals, the send that
@@ -70,85 +89,310 @@ export async function invite(
     return { ok: false, reason: "not_admin" };
   }
 
-  // **Before the send, and that is the whole of where this line goes** (ADR-0040).
-  // `inviteUserByEmail` is not a read: it mints an auth account and puts an email in
-  // front of a colleague. A cap checked afterwards would refuse the admin while the
-  // person it refused was already reading their invitation — and the undo is the one this
-  // file spends three paragraphs on below, because an account deleted a moment late
-  // leaves an address that comes back `already_invited` forever. A refusal must cost no
-  // auth write, so the count happens while there is still nothing to undo.
-  //
-  // The one sentence this order gets wrong, and accepts: an admin at the cap who re-types
-  // an address that already holds an account hears about the cap rather than about the
-  // account, although the invite would have added nobody. Telling the two apart first
-  // would mean looking the address up in Auth before every invite — a third call, on a
-  // path that is at its cap and is refused either way — and the readmission path in
-  // `members.ts` can afford the finer answer only because the row it reads is its own.
-  if (await membershipCapReached(caller.orgId)) {
+  const service = createServiceClient();
+  const address = normaliseEmail(email);
+  let known = await profileAt(service, address, caller.orgId, instant);
+
+  // A place here that is still being made may yet be taken back. So it is waited for before
+  // the plan is asked, and everything below goes by what is there then.
+  if (known && known !== "unread" && known.openHere && known.held) {
+    known = await profileSoon(service, address, caller.orgId, instant);
+  }
+
+  if (known === "unread") return { ok: false, reason: "send_failed" };
+
+  // **Before anything is written** (ADR-0040): a refusal must cost no auth write, so the
+  // count happens while there is still nothing to undo. Somebody who already holds an open
+  // place here is counted already, and sending theirs again adds nobody.
+  if (!known?.openHere && (await membershipCapReached(caller.orgId))) {
     return { ok: false, reason: "plan_limit" };
   }
 
-  const service = createServiceClient();
   const slot = await takeInviteSlot(service, caller.orgId, instant);
 
   if (!slot.ok) return slot;
 
-  const { data, error } = await service.auth.admin.inviteUserByEmail(email);
+  // An open place here is only ever sent again, so a new one always has the plan's yes.
+  const result = known && (known.openHere || !(known.unfinished || known.held))
+    ? await sendAgain(service, address, known)
+    : await inviteNew(service, { address, name, orgId: caller.orgId }, instant);
 
-  if (error !== null || !data.user) {
-    // Nothing was sent, so nothing is counted. The later failures below keep the row:
-    // by then the email has gone.
-    await service.from("invite_sends").delete().eq("id", slot.id);
+  // Nothing was sent, so nothing is counted.
+  if (!result.ok) await service.from("invite_sends").delete().eq("id", slot.id);
 
-    // Supabase reports an already-registered address as a send failure. Tell them apart,
-    // because "they already have an account" needs no action and a real send failure
-    // does.
-    const alreadyRegistered =
-      error?.code === "email_exists" || error?.message.includes("already been registered");
+  return result;
+}
 
-    return { ok: false, reason: alreadyRegistered ? "already_invited" : "send_failed" };
+/** Somebody the address already belongs to. */
+type Known = {
+  id: string;
+  /** Holds a place in the inviting organisation, and neither it nor the account is Disabled. */
+  openHere: boolean;
+  /** Holds no place anywhere: the Invite that wrote this is under way, or stopped half way. */
+  unfinished: boolean;
+  /** Another Invite is still making this place, and takes it back if its email is refused. */
+  held: boolean;
+  /** When that hold passes or was let go, exactly as the database gives it. */
+  heldUntil: string;
+};
+
+/** Whose address this is, whatever capitals it was saved with, or `null` for nobody's. */
+async function profileAt(
+  service: Service,
+  address: string,
+  orgId: string,
+  instant: Date,
+): Promise<Known | null | "unread"> {
+  const { data, error } = await service
+    .from("users")
+    .select("id, email, created_at, disabled_at, memberships(org_id, disabled_at)")
+    .ilike("email", address.replace(/[\\%_]/g, "\\$&"));
+
+  if (error) return "unread";
+
+  // Compared here as well, because an address may hold a `*`, which the API reads as a
+  // wildcard and cannot be told not to.
+  const profile = data.find((row) => normaliseEmail(row.email) === address);
+
+  if (!profile) return null;
+
+  return {
+    id: profile.id,
+    openHere:
+      profile.disabled_at === null &&
+      profile.memberships.some((place) => place.org_id === orgId && place.disabled_at === null),
+    unfinished: profile.disabled_at === null && profile.memberships.length === 0,
+    held: Date.parse(profile.created_at) > instant.getTime(),
+    heldUntil: profile.created_at,
+  };
+}
+
+/**
+ * Invite an address that already belongs to somebody.
+ *
+ * Sent only to a person with an open place here. Everybody else gets the one answer, and
+ * the auth server is not asked, because asking replaces the link they were sent before.
+ * Whether that person has joined is the auth server's to say: it refuses once they have.
+ *
+ * Nothing is undone when this fails: every row here was there before.
+ */
+async function sendAgain(
+  service: Service,
+  address: string,
+  known: Known,
+): Promise<InviteResult> {
+  if (!known.openHere) return { ok: false, reason: "already_invited" };
+  // Nothing is sent for a place that may yet be taken back.
+  if (known.held) return { ok: false, reason: "send_failed" };
+
+  const { data, error } = await service.auth.admin.inviteUserByEmail(address);
+
+  if (error) {
+    return { ok: false, reason: alreadyRegistered(error) ? "already_invited" : "send_failed" };
   }
 
-  const { error: profileError } = await service.from("users").insert({
-    id: data.user.id,
-    name,
-    email,
-    // The Active Org, defaulted to the org the Membership below is of — the one org this
-    // new account holds a place in (ADR-0037). `setup.ts` does the same for the first
-    // admin; only the switcher ever changes it afterwards.
-    active_org_id: caller.orgId,
-    // `locale` is left null deliberately: first start-up asks rather than inferring.
-  });
+  // Another id is a new account with no place: theirs was withdrawn since it was read.
+  return data.user.id === known.id
+    ? { ok: true, userId: known.id }
+    : { ok: false, reason: "send_failed" };
+}
 
-  if (profileError) {
-    // The auth account now exists with no profile, which is an account that can hold a
-    // password and read nothing. Undo it, or the address is permanently un-invitable —
-    // a second attempt would come back as `already_invited`.
-    await service.auth.admin.deleteUser(data.user.id);
+/**
+ * Invite an address nobody has yet, or finish an Invite for it that stopped half way.
+ *
+ * **One request at a time writes for an address.** Of several at once exactly one creates
+ * the account, or the profile, or picks up an unfinished one. It holds the place until
+ * its email has gone or been refused; the others wait for that and write and send nothing
+ * before. So a place is taken back only while nobody else has been written to about it.
+ *
+ * An error from a write is not proof that nothing was written, because the answer may
+ * have been lost. What cannot be read is left standing, and can be invited again.
+ */
+async function inviteNew(
+  service: Service,
+  { address, name, orgId }: { address: string; name: string; orgId: string },
+  instant: Date,
+): Promise<InviteResult> {
+  const failed = { ok: false, reason: "send_failed" } as const;
+  // This request's own hold on the profile, so that it never takes back another's.
+  const hold = holdFrom(instant);
+  const created = await service.auth.admin.createUser({ email: address });
+  const ours = created.data.user !== null;
+  let userId = created.data.user?.id ?? "";
+  let sentBefore: string | undefined;
+  let pickedUp: Known | null = null;
 
-    return { ok: false, reason: "send_failed" };
+  /** Somebody else has the address: what holds for theirs, once it is written. */
+  const goByTheirs = async () => {
+    const theirs = await profileSoon(service, address, orgId, instant);
+
+    return theirs && theirs !== "unread" && !theirs.unfinished
+      ? sendAgain(service, address, theirs)
+      : failed;
+  };
+
+  if (!ours) {
+    // Refused outright, as a mistyped address is. Two at once can also end in a 5xx.
+    if (!alreadyRegistered(created.error) && (created.error?.status ?? 500) < 500) return failed;
+
+    const other = await profileSoon(service, address, orgId, instant);
+
+    if (other === "unread") return failed;
+    if (other && !other.unfinished) return sendAgain(service, address, other);
+
+    if (other?.held) return failed;
+
+    const account = await accountAt(service, address);
+
+    if (!account) return failed;
+    if (account.email_confirmed_at) return { ok: false, reason: "already_invited" };
+
+    userId = account.id;
+    sentBefore = account.confirmation_sent_at;
+    pickedUp = other;
+  }
+
+  if (pickedUp) {
+    // The one that stopped may have been another organisation's, under another name. This
+    // is a claim, because it is made on the profile exactly as it was read: of several
+    // that read it, one finds it so, and nobody does once it has become a place.
+    const { data, error } = await service
+      .from("users")
+      .update({ name, active_org_id: orgId, created_at: hold })
+      .eq("id", userId)
+      .eq("created_at", pickedUp.heldUntil)
+      .select("id");
+
+    if (error || data.length === 0) return goByTheirs();
+  } else {
+    const { error } = await service.from("users").insert({
+      id: userId,
+      name,
+      email: address,
+      created_at: hold,
+      // The Active Org, defaulted to the org the Membership below is of — the one org this
+      // new account holds a place in (ADR-0037). `setup.ts` does the same for the first
+      // admin; only the switcher ever changes it afterwards.
+      active_org_id: orgId,
+      // `locale` is left null deliberately: first start-up asks rather than inferring.
+    });
+
+    if (error?.code === "23505") return goByTheirs();
+    if (error) {
+      await undo();
+
+      return failed;
+    }
+  }
+
+  // Takes back what this Invite wrote and nothing else, or the address could never be
+  // invited again. The place goes with the profile. An Invite that was picked up stays as
+  // it is: its profile was there before, and a place on it can be invited again.
+  async function undo() {
+    if (pickedUp) return letGo();
+
+    await service.from("users").delete().eq("id", userId).eq("created_at", hold);
+
+    // The database refuses this while anybody's profile still stands on the account.
+    if (ours) await service.auth.admin.deleteUser(userId);
+  }
+
+  /** The place stays. Lost, this only makes the next Invite wait for the hold to pass. */
+  async function letGo() {
+    await service
+      .from("users")
+      .update({ created_at: instant.toISOString() })
+      .eq("id", userId)
+      .eq("created_at", hold);
   }
 
   // An Invite grants Membership — of the org the admin is looking at, and only that.
   // `is_org_admin` is not written and so defaults false: becoming an Org Admin is a
   // separate deliberate act by an existing one (CONTEXT.md, **Invite**), and
   // `conventions.test.ts` holds this file to never spelling the column with a colon.
-  //
-  // A profile row without a Membership is the same un-invitable account as one without
-  // a profile — `current_org_id()` answers null for it — so the undo reaches both rows.
-  const { error: membershipError } = await service.from("memberships").insert({
-    user_id: data.user.id,
-    org_id: caller.orgId,
-  });
+  const { error: membershipError } = await service
+    .from("memberships")
+    .insert({ user_id: userId, org_id: orgId });
 
   if (membershipError) {
-    await service.from("users").delete().eq("id", data.user.id);
-    await service.auth.admin.deleteUser(data.user.id);
+    await undo();
 
-    return { ok: false, reason: "send_failed" };
+    return failed;
   }
 
-  return { ok: true, userId: data.user.id };
+  const { error: sendError } = await service.auth.admin.inviteUserByEmail(address);
+
+  if (!sendError) {
+    await letGo();
+
+    return { ok: true, userId };
+  }
+
+  const { data: account } = await service.auth.admin.getUserById(userId);
+
+  // It went and the answer was lost.
+  if (account.user && account.user.confirmation_sent_at !== sentBefore) {
+    await letGo();
+
+    return { ok: true, userId };
+  }
+
+  // Undone only when the auth server has said no. Without its answer the email may still
+  // be on its way, so the place stays for it.
+  if (account.user && !unanswered(sendError)) await undo();
+  else await letGo();
+
+  return failed;
+}
+
+/** When a hold taken now passes, told apart from another's in the same millisecond. */
+function holdFrom(instant: Date): string {
+  const passes = new Date(instant.getTime() + inviteHoldMs);
+
+  return passes.toISOString().replace("Z", `${String(randomInt(1000)).padStart(3, "0")}Z`);
+}
+
+/**
+ * The account an address has, read from the auth server's own list. Asking it for a link
+ * would say so too, and would replace the one somebody was sent.
+ */
+async function accountAt(service: Service, address: string): Promise<User | null> {
+  const perPage = 1000;
+
+  for (let page = 1; ; page++) {
+    const { data, error } = await service.auth.admin.listUsers({ page, perPage });
+
+    if (error) return null;
+
+    const account = data.users.find((user) => user.email === address);
+
+    if (account || data.users.length < perPage) return account ?? null;
+  }
+}
+
+/** Whether the auth server never answered, or only something in front of it did. */
+function unanswered({ status }: { status?: number }): boolean {
+  return !status || [502, 503, 504].includes(status);
+}
+
+/** {@link profileAt}, waiting for an Invite under way to be over. */
+async function profileSoon(service: Service, address: string, orgId: string, instant: Date) {
+  for (let poll = 0; ; poll++) {
+    const profile = await profileAt(service, address, orgId, instant);
+
+    if (profile === "unread" || poll === pendingPolls) return profile;
+    if (profile && !profile.unfinished && !profile.held) return profile;
+
+    await new Promise((resolve) => setTimeout(resolve, pendingPollMs));
+  }
+}
+
+/** The auth server's way of saying an address has an account. `signup.ts` reads the same. */
+function alreadyRegistered(error: { code?: string; message: string } | null): boolean {
+  return (
+    error?.code === "email_exists" ||
+    (error?.message.includes("already been registered") ?? false)
+  );
 }
 
 /**
@@ -159,7 +403,7 @@ export async function invite(
  * database will not answer is a refusal, because a limit that fails open is no limit.
  */
 async function takeInviteSlot(
-  service: ReturnType<typeof createServiceClient>,
+  service: Service,
   orgId: string,
   instant: Date,
 ): Promise<{ ok: true; id: string } | { ok: false; reason: InviteRefusal }> {

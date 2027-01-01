@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createServiceClient } from "@/lib/supabase/service-client";
+import { passwordPending } from "@/lib/auth/password";
+import { signIn } from "@/lib/auth/session";
 import { memoryCookieStore } from "@/lib/supabase/session-client";
 import { proxy } from "@/proxy";
 
@@ -39,8 +41,13 @@ let jar = memoryCookieStore();
 const open = (query: string) =>
   GET(new Request(`http://app.example.test/auth/confirm${query}`));
 
-function press(token?: string) {
+const password = "a-made-up-password";
+
+function press(token?: string, chosen = password, repeated = chosen) {
   const form = new FormData();
+
+  form.set("password", chosen);
+  form.set("confirmation", repeated);
 
   if (token !== undefined) form.set("token_hash", token);
 
@@ -121,20 +128,116 @@ describe("opening an Invite's link", () => {
 });
 
 describe("pressing Join", () => {
-  it("goes on to choosing a password, once", async () => {
-    const { id, token } = await tokenFor(
-      "invite",
-      `pressed-${crypto.randomUUID()}@example.test`,
-    );
+  const invitee = { id: "", email: "", token: "" };
+  let orgId = "";
 
-    try {
-      await expect(press(token)).rejects.toThrow("redirect:/set-password");
+  async function setDisabled(disabledAt: string | null) {
+    const { error } = await service
+      .from("memberships")
+      .update({ disabled_at: disabledAt })
+      .eq("user_id", invitee.id);
+
+    if (error) throw error;
+  }
+
+  const signInElsewhere = () =>
+    signIn({ email: invitee.email, password }, memoryCookieStore());
+
+  beforeEach(async () => {
+    invitee.email = `pressed-${crypto.randomUUID()}@example.test`;
+    Object.assign(invitee, await tokenFor("invite", invitee.email));
+
+    const { data, error } = await service
+      .from("orgs")
+      .insert({ name: "Pressed Join" })
+      .select("id")
+      .single();
+
+    if (error) throw error;
+
+    orgId = data.id;
+
+    const { error: profileError } = await service
+      .from("users")
+      .insert({ id: invitee.id, active_org_id: orgId, name: "Nok", email: invitee.email });
+
+    if (profileError) throw profileError;
+
+    const { error: placeError } = await service
+      .from("memberships")
+      .insert({ user_id: invitee.id, org_id: orgId });
+
+    if (placeError) throw placeError;
+  });
+
+  afterEach(async () => {
+    await service.from("users").delete().eq("id", invitee.id);
+    await service.auth.admin.deleteUser(invitee.id);
+    await service.from("orgs").delete().eq("id", orgId);
+  });
+
+  describe("uses the link up together with a saved password", () => {
+    it("once, and not for a password that is refused", async () => {
+      await expect(press(invitee.token, "short")).resolves.toEqual({ error: "too_short" });
+      await expect(press(invitee.token, "密".repeat(25))).resolves.toEqual({ error: "too_long" });
+      await expect(press(invitee.token, password, "another-one")).resolves.toEqual({
+        error: "mismatch",
+      });
+      expect(jar.written.size).toBe(0);
+
+      await expect(press(invitee.token)).rejects.toThrow("redirect:/choose-language");
       expect(jar.written.size).toBeGreaterThan(0);
+      expect(passwordPending(invitee.id, jar)).toBe(false);
+      await expect(signInElsewhere()).resolves.toEqual({ ok: true });
 
-      await expect(press(token)).resolves.toEqual({ error: "link_invalid" });
-    } finally {
-      await service.auth.admin.deleteUser(id);
-    }
+      await expect(press(invitee.token)).resolves.toEqual({ error: "link_invalid" });
+    });
+
+    it("for somebody Disabled, who can sign in once they are restored", async () => {
+      await setDisabled("2026-09-01T00:00:00Z");
+
+      await expect(press(invitee.token)).resolves.toEqual({ error: "disabled" });
+      expect(jar.getAll().filter(({ value }) => value !== "")).toEqual([]);
+
+      await setDisabled(null);
+      await expect(signInElsewhere()).resolves.toEqual({ ok: true });
+    });
+
+    it.each([
+      ["somebody with an open place", null],
+      ["somebody Disabled", "2026-09-01T00:00:00Z"],
+    ])("or lets the same link try again when it was not saved: %s", async (_, disabledAt) => {
+      const real = globalThis.fetch;
+
+      vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "PUT"
+          ? Response.json({ msg: "oops" }, { status: 500 })
+          : real(input, init),
+      );
+      await setDisabled(disabledAt);
+
+      await expect(press(invitee.token)).resolves.toEqual({ error: "not_saved" });
+      await expect(press(invitee.token)).resolves.toEqual({ error: "not_saved" });
+      expect(passwordPending(invitee.id, jar)).toBe(true);
+
+      vi.unstubAllGlobals();
+
+      // Only the link they used, and only in the browser they used it in.
+      await expect(press("another-link")).resolves.toEqual({ error: "link_invalid" });
+      browser.jar = memoryCookieStore();
+      await expect(press(invitee.token)).resolves.toEqual({ error: "link_invalid" });
+      browser.jar = jar;
+
+      if (disabledAt === null) {
+        await expect(press(invitee.token)).rejects.toThrow("redirect:/choose-language");
+      } else {
+        await expect(press(invitee.token)).resolves.toEqual({ error: "disabled" });
+        await setDisabled(null);
+      }
+
+      expect(passwordPending(invitee.id, jar)).toBe(false);
+      await expect(signInElsewhere()).resolves.toEqual({ ok: true });
+    });
   });
 
   it("answers a broken link with the reason and nothing else, and logs no token", async () => {

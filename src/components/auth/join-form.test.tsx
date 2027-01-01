@@ -48,7 +48,17 @@ function expectSaid(message: JoinMessage) {
 }
 
 const button = () => screen.getByRole<HTMLButtonElement>("button");
-const press = () => userEvent.click(button());
+const fields = () => [
+  screen.getByLabelText("New password / 新密码"),
+  screen.getByLabelText("Repeat password / 重复密码"),
+];
+
+/** Chooses a password, as the form asks for one, and presses Join. */
+async function press() {
+  for (const field of fields()) await userEvent.type(field, "a-made-up-password");
+
+  await userEvent.click(button());
+}
 
 beforeEach(() => {
   submitted.length = 0;
@@ -67,7 +77,7 @@ describe("the words", () => {
 });
 
 describe("the Join button", () => {
-  it("is the only control at first, and posts the link's token", async () => {
+  it("is the only button at first, and posts the link's token with the password", async () => {
     draw();
 
     expect(screen.getAllByRole("button")).toHaveLength(1);
@@ -80,6 +90,8 @@ describe("the Join button", () => {
 
     expect(submitted).toHaveLength(1);
     expect(submitted[0].get("token_hash")).toBe("a-made-up-token");
+    expect(submitted[0].get("password")).toBe("a-made-up-password");
+    expect(submitted[0].get("confirmation")).toBe("a-made-up-password");
   });
 
   it("says it is joining, and cannot be pressed twice, while it waits", async () => {

@@ -141,6 +141,7 @@ describe("the totals bar under the Item rows", () => {
     ]);
 
     expect(totals.bidTotal).toBe(350_000);
+    expect(totals.landedCostTotal).toBe(310_000);
     expect(totals.marginTotal).toBe(40_000);
   });
 

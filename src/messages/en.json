@@ -352,7 +352,7 @@
       "invalid_quantity": "Give each item a quantity above zero, with 3 decimals at most.",
       "last_item": "This is the only item, so it cannot be removed.",
       "invalid_outcome": "That is not an answer that can be saved for an item.",
-      "news_changed": "Who is told has changed since this page was opened, so nothing was saved. Look again, then answer.",
+      "news_changed": "The item or who is told has changed since this page was opened, so nothing was saved. Look again, then answer.",
       "outcome_changed": "The client's answer on this item was changed since this page was opened. Nothing was saved or sent now; the picker shows the newest answer.",
       "losses_changed": "What goes with this item has changed since this page was opened, so nothing was removed. Look again, then answer.",
       "plan_limit": "Your plan's limit of open client requests is reached. Fill in the client's answers on one, or upgrade.",

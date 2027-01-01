@@ -39,7 +39,7 @@ export function RequestItems({
   isOwner,
   isSent,
   moneyLayer,
-  postsToGroup,
+  groupMark,
   readerId,
   members,
   names,
@@ -56,8 +56,8 @@ export function RequestItems({
   isSent: boolean;
   /** Whether the plan has costs and selling prices, and the reader may see them. */
   moneyLayer: boolean;
-  /** Whether a win or a loss is also posted in the WeCom group. False for a colleague. */
-  postsToGroup: boolean;
+  /** Which WeCom group a win or a loss is also posted in, if any. Null for a colleague. */
+  groupMark: string | null;
   readerId: string;
   members: Member[];
   names: Names;
@@ -275,7 +275,7 @@ export function RequestItems({
           itemId={item.id}
           productName={item.productName}
           outcome={item.outcome}
-          news={outcomeNews(item, { names, readerId, postsToGroup })}
+          news={outcomeNews(item, { names, readerId, groupMark })}
         />
         {item.outcomeAt === null ? null : (
           <span className="field-label">

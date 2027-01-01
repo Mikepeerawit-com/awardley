@@ -66,11 +66,18 @@ export function toldOfOutcome<P>(
 }
 
 /**
- * Who a win or a loss is told to, in short: the page sends it back with the answer, and the
- * server saves only if it still holds. Empty where nobody is told and nothing was asked.
+ * What the question before a win or a loss says, in short: who is told, in which group, and of
+ * which Item. The page sends it back with the answer, and the server saves only if it still holds.
+ * Empty where nobody is told and nothing was asked.
  */
-export function newsMark(toldIds: string[], toGroup: boolean): string {
-  return [...toldIds.toSorted(), ...(toGroup ? ["group"] : [])].join(",");
+export function newsMark(
+  toldIds: string[],
+  groupMark: string | null,
+  productName: string,
+): string {
+  return toldIds.length === 0 && groupMark === null
+    ? ""
+    : JSON.stringify([toldIds.toSorted(), groupMark, productName]);
 }
 
 /**

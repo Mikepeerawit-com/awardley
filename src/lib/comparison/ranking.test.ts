@@ -197,6 +197,14 @@ describe("too close to call on frozen rates", () => {
     ]);
   });
 
+  it("puts nothing between two prices that both round to nothing", () => {
+    const nothing = { unitPriceReporting: 0 };
+
+    expect(
+      itemBanners(item, [quote({ ...leader, ...nothing }), quote({ ...runnerUp, ...nothing })], []),
+    ).toMatchObject([{ kind: "too_close_to_call", gapPct: 0 }]);
+  });
+
   it("is not raised when the gap is wide enough to survive the drift", () => {
     const clear = quote({ id: "b", supplierName: "Beta Supply", unitPriceReporting: 700 });
 

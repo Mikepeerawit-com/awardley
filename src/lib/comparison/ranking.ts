@@ -223,7 +223,9 @@ function tooCloseToCall(
   if (!isRankable(item, quotes) || quotes.length < 2) return null;
 
   const [leader, runnerUp] = [...quotes].sort((a, b) => a.unitPriceReporting - b.unitPriceReporting);
-  const gap = (runnerUp.unitPriceReporting - leader.unitPriceReporting) / leader.unitPriceReporting;
+  const between = runnerUp.unitPriceReporting - leader.unitPriceReporting;
+  // Two prices so small that both round to nothing are as close as two can be.
+  const gap = between === 0 ? 0 : between / leader.unitPriceReporting;
   const stale = [leader, runnerUp].find((quote) => quote.fxRateIsStale);
 
   if (gap >= tooCloseGap || !stale) return null;

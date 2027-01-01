@@ -8,7 +8,6 @@ import { AskForEveryItem, GoToItem } from "@/components/request/opened";
 import { RecordSubmissionButton } from "@/components/tenders/outcome-controls";
 import { together, type Names } from "@/components/tenders/request-step";
 import { Button } from "@/components/ui/button";
-import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 import type { NextStep } from "@/lib/tenders/next-step";
 import type { RequestItem } from "@/lib/tenders/request-items";
 
@@ -24,14 +23,11 @@ export function RequestNextStep({
   step,
   items,
   names,
-  priceSheet,
 }: {
   tenderId: string;
   step: NextStep;
   items: RequestItem[];
   names: Names;
-  /** What the price sheet would hold, where the plan has one and it could be read. */
-  priceSheet: PriceSheetSummary | "unreadable" | null;
 }) {
   const t = useTranslations("tenders.request");
   const list = useTranslations("tenders");
@@ -154,7 +150,7 @@ export function RequestNextStep({
               sentence: t("step.priceSheet"),
               action: (
                 <>
-                  <PriceSheetStep tenderId={tenderId} summary={priceSheet ?? "unreadable"} main />
+                  <PriceSheetStep tenderId={tenderId} />
                   <RecordSubmissionButton tenderId={tenderId} variant="outline" />
                 </>
               ),

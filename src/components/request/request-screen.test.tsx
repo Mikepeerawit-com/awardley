@@ -593,12 +593,13 @@ describe("the next step when every item has a price chosen", () => {
 
       expect(step.textContent).toBe(says[locale]);
       // Where there is no price sheet to make, nothing on the page offers one.
-      if (says !== makeIt) {
-        expect(
-          screen.queryByRole("button", {
-            name: (locale === "en" ? messages : zhHans).priceSheet.open,
-          }),
-        ).toBeNull();
+      const link = screen.queryByRole("link", {
+        name: (locale === "en" ? messages : zhHans).priceSheet.open,
+      });
+      if (says === makeIt) {
+        expect(link?.getAttribute("href")).toBe("/tenders/a-tender/price-sheet/edit");
+      } else {
+        expect(link).toBeNull();
       }
       // And only where the prices are known to be all there is it said to send them.
       if (says === unread) {

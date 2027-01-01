@@ -38,6 +38,7 @@ import {
 import { EditTenderForm } from "@/components/tenders/edit-tender-form";
 import { ListScreen } from "@/components/tenders/list-screen";
 import { MyWorkList } from "@/components/tenders/my-work-list";
+import { PriceSheetScreen } from "@/components/price-sheet/price-sheet-screen";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
@@ -455,11 +456,25 @@ export function screens(m: Messages) {
       measure: null,
       flush: true,
       at: "requests",
-      body: (
-        <Pressed first="section[aria-labelledby=next-step] button[aria-haspopup]">
-          {requestScreen(readyView)}
-        </Pressed>
-      ),
+      body: <PriceSheetScreen view={readyView} today={fixtureToday} />,
+    },
+    "price sheet, large and provisional": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <PriceSheetScreen view={sheetExample(false)} today={fixtureToday} />,
+    },
+    "price sheet, nothing offered": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <PriceSheetScreen view={sheetExample(true)} today={fixtureToday} />,
+    },
+    "price sheet, unreadable": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <PriceSheetScreen view={{ ...readyView, priceSheet: "unreadable" }} today={fixtureToday} />,
     },
     // Sent, and answered for by the client in part: the Outcome comes first in an opened Item.
     "a tender, with the client": {
@@ -2916,6 +2931,29 @@ const readyView: Extract<RequestView, { screen: "comparison" }> = {
     })),
   ),
 };
+
+function sheetExample(empty: boolean): typeof readyView {
+  const items = readyItems.map((item, index) => ({
+    ...item,
+    sellingPricePerUnit: index === 1 ? null : 2075000,
+    landedCostPerUnit: 2075001,
+    landedCostConfirmedAt: index === 0 ? null : item.landedCostConfirmedAt,
+  }));
+  const outcome = (index: number) => empty ? "no_bid" as const : readyOutcome(index);
+  return {
+    ...readyView,
+    tender: {
+      ...tender,
+      items: tender.items.map((item, i) => ({ ...item, outcome: outcome(i) })),
+    },
+    sheet: { ...readyView.sheet, items },
+    priceSheet: priceSheetSummary(items.map((item, i) => ({
+      ...item,
+      outcome: outcome(i),
+      offeredInstead: offeredInstead(item.quotes.find((q) => q.id === item.selectedQuoteId) ?? null),
+    }))),
+  };
+}
 
 const sentView: RequestView = {
   ...readyView,

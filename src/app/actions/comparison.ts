@@ -76,6 +76,8 @@ export async function setLandedCostAction(
       {
         tenderItemId: text(formData, "tenderItemId"),
         landedCostPerUnit: amount(formData, "landedCostPerUnit"),
+        shown: formData.has("shown") ? amount(formData, "shown") : undefined,
+        confirmed: text(formData, "confirmed") || null,
         confirmedAt: runInstantFromHeaders(await headers()),
       },
       await cookies(),
@@ -94,6 +96,7 @@ export async function setSellingPriceAction(
       {
         tenderItemId: text(formData, "tenderItemId"),
         sellingPricePerUnit: amount(formData, "sellingPricePerUnit"),
+        shown: formData.has("shown") ? amount(formData, "shown") : undefined,
       },
       await cookies(),
     ),
@@ -109,12 +112,12 @@ export async function setSellingPriceAction(
  * agree with what the person is already looking at.
  */
 function priced(formData: FormData, result: PricingResult): PricingState {
-  if (!result.ok) return { error: result.reason };
+  if (!result.ok && result.reason !== "changed") return { error: result.reason };
 
   revalidatePath(`/tenders/${text(formData, "tenderId")}`, "layout");
   revalidatePath("/tenders");
 
-  return {};
+  return result.ok ? {} : { error: result.reason };
 }
 
 /**

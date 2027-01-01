@@ -12,7 +12,6 @@ import {
   openedItem,
   requestItems,
   requestPageState,
-  shownPriceSheet,
   withoutPrice,
   type RequestView,
 } from "@/lib/tenders/request-items";
@@ -44,9 +43,7 @@ export function RequestScreen({
   const state = requestPageState(view, items, readerId, today);
   const unpriced = isOwner ? withoutPrice(tender, items) : [];
   const names = shortNames(members);
-  const read = isOwner && view.priceSheet !== "unknown" ? view.priceSheet : null;
-  // By the figures drawn here and not by the other read's, so that the download is of these.
-  const priceSheet = read === null || read === "unreadable" ? read : shownPriceSheet(items);
+  const priceSheet = isOwner && view.priceSheet !== "unknown" && view.priceSheet !== null;
   const pictures = view.referenceImages.map((image, index) => ({
     ...image,
     name: t("request.picture", { number: index + 1 }),
@@ -97,7 +94,6 @@ export function RequestScreen({
             step={state.step}
             items={items}
             names={names}
-            priceSheet={priceSheet}
           />
         </RequestHead>
         <RequestDetails

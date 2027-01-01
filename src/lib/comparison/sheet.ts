@@ -3,7 +3,7 @@ import "server-only";
 import { currentUser } from "@/lib/auth/session";
 import { listQuotePhotosByQuote, type QuotePhoto } from "@/lib/images/quote-photos";
 import { inOrg } from "@/lib/org/in-org";
-import { decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
+import { decisionOn, decisionsOn, type ItemDecision } from "@/lib/quotes/decisions";
 import {
   listItemSourcing,
   listQuotesByItem,
@@ -124,6 +124,7 @@ export const pricingProblems = [
   "not_found",
   "not_on_plan",
   "invalid_amount",
+  "changed",
 ] as const;
 
 export type PricingProblem = (typeof pricingProblems)[number];
@@ -294,7 +295,15 @@ export async function setLandedCost(
     tenderItemId,
     landedCostPerUnit,
     confirmedAt,
-  }: { tenderItemId: string; landedCostPerUnit: number | null; confirmedAt: Date },
+    shown,
+    confirmed,
+  }: {
+    tenderItemId: string;
+    landedCostPerUnit: number | null;
+    confirmedAt: Date;
+    shown?: number | null;
+    confirmed?: string | null;
+  },
   store: SessionCookieStore,
 ): Promise<PricingResult> {
   if (!isMoney(landedCostPerUnit)) return { ok: false, reason: "invalid_amount" };
@@ -307,6 +316,8 @@ export async function setLandedCost(
         landedCostPerUnit === null ? null : confirmedAt.toISOString(),
     },
     store,
+    shown,
+    confirmed,
   );
 }
 
@@ -320,7 +331,8 @@ export async function setSellingPrice(
   {
     tenderItemId,
     sellingPricePerUnit,
-  }: { tenderItemId: string; sellingPricePerUnit: number | null },
+    shown,
+  }: { tenderItemId: string; sellingPricePerUnit: number | null; shown?: number | null },
   store: SessionCookieStore,
 ): Promise<PricingResult> {
   if (!isMoney(sellingPricePerUnit)) return { ok: false, reason: "invalid_amount" };
@@ -329,6 +341,7 @@ export async function setSellingPrice(
     tenderItemId,
     { selling_price_per_unit: sellingPricePerUnit },
     store,
+    shown,
   );
 }
 
@@ -359,6 +372,8 @@ async function writePricing(
   tenderItemId: string,
   patch: PricingPatch,
   store: SessionCookieStore,
+  shown?: number | null,
+  confirmed?: string | null,
 ): Promise<PricingResult> {
   const caller = await currentUser(store);
 
@@ -369,6 +384,20 @@ async function writePricing(
 
   if ("reason" in item) return { ok: false, reason: item.reason };
   if (!item.moneyLayer) return { ok: false, reason: "not_on_plan" };
+
+  // On the sheet, check just the figure being saved. Saving its neighbour is independent.
+  // As on the request, read the decision through the session function (ADR-0044).
+  if (shown !== undefined) {
+    const { data, error } = await decisionOn({ tenderId: item.tender_id, tenderItemId }, supabase);
+    if (error || !data || data.landed_cost_is_confirmed === null) {
+      return { ok: false, reason: "not_found" };
+    }
+    const cost = patch.landed_cost_per_unit !== undefined;
+    const amount = cost ? data.landed_cost_per_unit : data.selling_price_per_unit;
+    if (asNumber(amount) !== shown || (cost && data.landed_cost_confirmed_at !== confirmed)) {
+      return { ok: false, reason: "changed" };
+    }
+  }
 
   const { data, error } = await supabase
     .from("tender_items")

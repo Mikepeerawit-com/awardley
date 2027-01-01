@@ -36,7 +36,7 @@ export async function ItemPanel({ id, itemId }: { id: string; itemId?: string })
   if (index < 0) notFound();
   const item = tender.items[index];
   const [pictures, prices] = await Promise.all([
-    listReferenceImages(id, store),
+    listReferenceImages(id, store, item.id),
     listMembers(user.orgId).then((members) =>
       pricesThatGo(
         { id: tender.id, ownerUserId: tender.ownerUserId, items: [item] },
@@ -57,7 +57,7 @@ export async function ItemPanel({ id, itemId }: { id: string; itemId?: string })
         callerId={user.id}
         isOwner={tender.ownerUserId === user.id}
         prices={prices === null ? null : (prices.get(item.id) ?? [])}
-        pictureCount={pictures.filter((picture) => picture.tenderItemId === item.id).length}
+        pictureCount={pictures.length}
         removable={tender.items.length > 1}
         panel={{ ...brief, number: index + 1 }}
       />

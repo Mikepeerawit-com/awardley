@@ -1501,6 +1501,25 @@ describe("recording what happened", () => {
     expect((await getTender(tenderId, orgId, store))?.submittedAt).toBeNull();
   });
 
+  it("keeps the first day recorded, until the submission is taken back", async () => {
+    // A page opened before the Bid was recorded still shows the button days later.
+    const tenderId = await aTender();
+    const store = await signedInAs(owner.email);
+    const later = new Date("2026-08-29T02:30:00.000Z");
+    const sentAt = async () =>
+      new Date((await getTender(tenderId, orgId, store))!.submittedAt!).toISOString();
+
+    await recordSubmission({ tenderId, submittedAt }, store);
+
+    expect(await recordSubmission({ tenderId, submittedAt: later }, store)).toEqual({ ok: true });
+    expect(await sentAt()).toBe(submittedAt.toISOString());
+
+    await recordSubmission({ tenderId, submittedAt: null }, store);
+    await recordSubmission({ tenderId, submittedAt: later }, store);
+
+    expect(await sentAt()).toBe(later.toISOString());
+  });
+
   it("refuses a submission on a Tender the caller cannot see", async () => {
     const tenderId = await aTender();
 

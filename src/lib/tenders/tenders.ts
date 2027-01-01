@@ -777,6 +777,10 @@ async function lossesNow(
  * The Owner is accountable for the Bid going out on time, is who the reminders reach, and is
  * the only one who may record that it did (ADR-0044). A colleague who pressed send for them
  * tells them so.
+ *
+ * **The first day recorded stands.** A page opened before then still offers the button, and
+ * pressing it later is no second Bid: it is answered as done and the day is left alone. To
+ * change the day, take it back and record it again.
  */
 export async function recordSubmission(
   { tenderId, submittedAt }: { tenderId: string; submittedAt: Date | null },
@@ -804,16 +808,31 @@ export async function recordSubmission(
     return { ok: false, reason: "not_owner_outcome" };
   }
 
-  const { data, error } = await supabase
+  const write = supabase
     .from("tenders")
     .update({ submitted_at: submittedAt === null ? null : submittedAt.toISOString() })
-    .eq("id", tenderId)
-    .select("id");
+    .eq("id", tenderId);
+
+  // The condition is the write's own, so that two presses at once cannot both pass it.
+  const { data, error } = await (
+    submittedAt === null ? write : write.is("submitted_at", null)
+  ).select("id");
 
   if (error !== null) return { ok: false, reason: outcomeWriteProblem(error) };
+  if (data.length === 1) return { ok: true };
+  if (submittedAt === null) return { ok: false, reason: "not_found" };
 
-  // Still checked after the write: the read above and this update are two statements.
-  return data.length === 1 ? { ok: true } : { ok: false, reason: "not_found" };
+  // Nothing was written: the Bid is recorded already, or the Tender went since the read above.
+  const { data: recorded, error: unreadAfter } = await supabase
+    .from("tenders")
+    .select("id")
+    .eq("id", tenderId)
+    .not("submitted_at", "is", null)
+    .maybeSingle();
+
+  if (unreadAfter !== null) return { ok: false, reason: "failed" };
+
+  return recorded ? { ok: true } : { ok: false, reason: "not_found" };
 }
 
 /** The database asks who the Owner is again, and answers for a hand-over made since the read. */

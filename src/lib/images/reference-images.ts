@@ -247,19 +247,27 @@ export async function assignReferenceImage(
  * Unassigned is not a separate query, because it is not a lesser state: it is the one
  * every Reference Image arrives in, and a screen that listed only the placed ones would
  * hide the five that just came in behind the ones already dealt with.
+ *
+ * With `tenderItemId`, that one Item's only: a screen about one Item has no use for the
+ * others, and every picture listed is a read URL Storage has to sign.
  */
 export async function listReferenceImages(
   tenderId: string,
   store: SessionCookieStore,
+  tenderItemId?: string,
 ): Promise<ReferenceImage[]> {
   const supabase = createSessionClient(store);
-  const { data } = await supabase
+  const onTender = supabase
     .from("reference_images")
     .select(
       "id, tender_item_id, storage_path, uploaded_at, " +
         "uploader:users!reference_images_uploaded_by_user_id_fkey(name)",
     )
-    .eq("tender_id", tenderId)
+    .eq("tender_id", tenderId);
+
+  const { data } = await (
+    tenderItemId === undefined ? onTender : onTender.eq("tender_item_id", tenderItemId)
+  )
     // `uploaded_at` alone is not an order. A batch is one insert statement and `now()`
     // is transaction-stable, so all five images carry the same timestamp to the
     // microsecond and the tiebreak falls through to heap order — which moves when a row

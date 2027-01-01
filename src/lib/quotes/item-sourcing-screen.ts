@@ -211,7 +211,7 @@ export async function loadItemSourcingScreen(
     await Promise.all([
       listQuotes(tenderItemId, store, tenderId),
       listItemSourcing(tenderId, store),
-      listReferenceImages(tenderId, store),
+      listReferenceImages(tenderId, store, tenderItemId),
       orgSettingsOf(orgId),
       // In the batch rather than after it: when it is wanted it starts with the others, and
       // when it is not there is no round trip to start.
@@ -238,9 +238,7 @@ export async function loadItemSourcingScreen(
     yourQuotesOnly,
     photos,
     refusals: sourcing.get(tenderItemId)?.noSupplierFound ?? [],
-    referenceImages: referenceImages.filter(
-      (image) => image.tenderItemId === tenderItemId,
-    ),
+    referenceImages,
     timezone: settings.timezone,
     members,
     // Kept only when it names a Quote in the list above, which for the Owner is always: a

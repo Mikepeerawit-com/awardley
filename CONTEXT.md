@@ -11,7 +11,8 @@ jargon to a supplier-chaser on a phone, a `_Label_` line records the words the i
 uses instead, per language. The domain term never bends to fit the button; the button is
 free to say something a new colleague understands on first read.
 
-A term with no `_Label_` line is shown as it is written.
+A term with no `_Label_` line has none noted here; the words on the screen are in
+`src/messages/`.
 
 A term carrying a `_Not built yet_` line is one this glossary has settled and the code has
 not caught up with. It is written down because the language is decided, and marked because
@@ -152,7 +153,6 @@ A Tender you own, or one holding an Item you are an Assignee on. Spans both role
 deliberately: an Owner does not
 stop working a Tender because a colleague is sourcing it, and an Assignee's own suppliers
 are their work whoever owns the Tender.
-_Label_: en "Mine" · zh 我的.
 _Avoid_: my work — which is narrower and already taken, naming the Items you are Not Yet
 Sourced on rather than the Tenders you are working; my tenders, assigned to me, involved
 
@@ -171,15 +171,14 @@ Item. Ruled out on **fit**, never on price: it survives a correction to the pric
 cleared by one to the product, and the Quote leaves the ranking and the Item's banners
 because a ranking is a statement about the offers still under consideration (ADR-0032).
 The Assignee who sourced it is never told, and nothing they do with it gives it away.
-Stands last under its Item, in grey and on one line, and comes back on one tap, which is
-how the sheet shortens without anything being hidden by price.
+Stands last under its Item and can be taken back, so nothing is hidden by price.
 **Not No Supplier Found**, which is an Assignee saying they could not source the Item at
 all. Every Quote on an Item being ruled out is a third thing again: offers arrived, and
 none of them fit.
 _Label_: en "Rule out" · zh 排除 — a plain instruction like "Choose" rather than the
 first person No Supplier Found uses, because only the Owner ever sees it. The state reads
 en "Ruled out" · zh 已排除, against 已选定.
-The line is its own undo, and the word for pressing it is en "Reopen" · zh 重新纳入 — the
+Its own button undoes it: en "Reopen" · zh 重新纳入 — the
 Quote is put back among the offers under consideration, and nothing is handed back to the
 Item, which is why it is not "Choose".
 _Avoid_: rejected, declined, passed — all three say the supplier was told, and nobody is;
@@ -207,14 +206,11 @@ for two people looking at one Tender. The Owner's follows everybody's answers; a
 find prices for themselves and have not answered is said under it, as **Not Yet Sourced** is
 each person's own. Never says to anybody but the Owner whether a colleague
 has found a price (ADR-0020).
-_Label_: en "Next step" · zh 下一步.
 _Avoid_: action, task, to-do, status
 
 **Group**:
 Which part of the list a Tender stands in, decided by whose move the **Next Step** is. A
 Tender is in exactly one. **Submission Missed** stands above the rest.
-_Label_: en "Needs you", "Waiting for others", "With the client", "Finished" · zh 需要你处理,
-等待同事, 等待客户答复, 已完成.
 _Avoid_: section, stage, column
 
 **Outcome**:
@@ -237,11 +233,11 @@ _Label_: en "To the client by" · zh 答复客户截止日.
 _Avoid_: deadline, submission deadline
 
 **Sourcing Overdue**:
-The Internal Quote Deadline has passed and an Assignee still has no Quote on an Item
-they hold.
+The Internal Quote Deadline has passed and an Assignee has neither a Quote nor No Supplier
+Found on an Item they hold.
 Derived, never stored. Still fixable; concerns that Assignee alone.
-_Label_: named by who it is waiting on rather than by its own condition — en
-"Prices to find" · zh 要找的价格.
+_Label_: en "Late" · zh 已逾期, on an Item under the heading en "Prices to find" · zh
+要找的价格, which holds every Item still to be answered.
 _Avoid_: late, overdue
 
 **Submission Missed**:
@@ -261,8 +257,6 @@ a live Tender, and a prompt to chase the client.
 
 Progress `submitted` draws this same set, which is why ADR-0007's 29 August 2026 amendment
 demoted this from a heading to a term. The list's **Group** draws it too, since ADR-0045.
-_Label_: the group reads en "With the client" · zh 等待客户答复; the view and the state read
-en "Sent" · zh 已发给客户.
 _Avoid_: pending, open, in progress
 
 **Decision Chase**:
@@ -306,8 +300,7 @@ _Avoid_: bot, webhook, notifier, WeCom integration
 A nudge that a Tender's deadline is coming, reaching its people by Email and, where an
 organisation has one, through the Group Robot as well. One stored row per
 Milestone per offset, carrying the day it comes due — so a run the cron missed catches
-up rather than skipping, and moving the deadline re-dates the whole set. Fires at
-thresholds only; the Digest is what answers "what is going on right now".
+up rather than skipping, and moving the deadline re-dates the whole set.
 _Avoid_: notification, alert, nag, ping
 
 **Milestone**:
@@ -315,9 +308,10 @@ The dated thing a Reminder is counted from. Four of them: the Internal Quote Dea
 the Client Submission Deadline, the Submission Missed announcement, and the Owner's own
 decision-chase date. Which Milestone a Reminder is for decides three things — who it @s,
 what its line says, and what makes it stop being worth posting. The Internal Quote
-Deadline reaches only Assignees who have entered no Quotes at all; the other three reach
-the Owner. Three count *back* from a date the Tender already holds; the decision chase has
-no offset at all and fires on the absolute day the Owner set.
+Deadline reaches only Assignees who have entered no Quote and still hold an Item they have
+not answered with No Supplier Found; the other three reach the Owner. Two count *back* from
+a date the Tender already holds; Submission Missed counts one day forward; the decision
+chase fires on the absolute day the Owner set.
 _Avoid_: event, trigger, deadline type
 
 **Digest**:
@@ -425,22 +419,21 @@ the screen is rendered in — red for a gain in `zh-Hans`, green for a gain in `
 (ADR-0023). A Margin that is **Provisional**, or that cannot be computed at all, carries
 none of the three: there is no direction to claim until the figure is a figure.
 _Label_: en "Profit" · zh 毛利.
-_Direction_: en "Gain" / "Loss" / "Break-even" · zh 盈利 / 亏损 / 持平 — the words a
-screen reader hears in place of the triangle.
+_Direction_: a screen reader hears words in place of the triangle (`money.direction`).
 
 **Working Sheet**:
 The Owner's surface for deciding a Tender: every Tender Item with the competing Quotes
 ranked beneath it, the Selected Quote, and the pricing that turns it into a Bid. The act
 performed on it is a judgement about *fit* before price — the Owner is the client's
 direct contact and decides which Quote satisfies what the client asked for — so a ranking
-orders it and does not settle it (ADR-0030). Not drawn for an Assignee, who sees their own
-Quotes and no money (ADR-0020).
+orders it and does not settle it (ADR-0030). Not drawn for an Assignee.
 _Label_: en "Items" · zh 产品项 — the screen names the parts, never the sheet. It is the
 items table of the client request's page (ADR-0045).
 _Avoid_: comparison table, quote list — it is a table only from 1024px up
 
 **Coverage**:
-How many Tender Items carry a selling price, out of all of them. Sits at the head of the
+How many Tender Items carry a selling price, out of those we offer: an Item that is no-bid
+or cancelled is left out. Sits at the head of the
 Working Sheet's totals, at the foot of the items, because the three money figures beside it mean nothing without
 it: a Bid total across two of four Items must not be read as the Tender's.
 _Avoid_: completeness, progress, fill rate
@@ -450,6 +443,7 @@ The money still riding on Bids the client has not ruled on — selling price × 
 across Tender Items with no Outcome, on submitted Tenders. An Item already won is
 money banked, not money at stake, and drops out. Replaces the deleted "total quoted
 value", which summed competing Quotes for the same goods and so overstated by ~7×.
+_Not built yet_: no screen shows it.
 _Avoid_: pipeline, total quoted value, open value
 
 ### Purchasing
@@ -464,8 +458,8 @@ give us. Named here for the first time because a Purchase Order is addressed to 
 a document needs a recipient with a contact person, a way to reach them and an address —
 which a name and a country are not. A trading company's supplier list is an asset of its
 own, not a side effect of its Quotes.
-_Not built yet_: a supplier is a name and a country created in passing from a Quote;
-there is no screen and no contact.
+_Not built yet_: a supplier is only a name, created in passing from a Quote; there is no
+screen and no contact, and nothing fills in or shows the country column.
 _Label_: en "Supplier" · zh 供应商.
 _Avoid_: vendor, source, manufacturer — the last may be true and is not what the word
 means here
@@ -514,7 +508,7 @@ organisation's. It has two parts, and which part a thing is in is the whole of w
 division says. **The reader's own** is what affects them alone — which company they are
 looking at, the language they read in and the **Theme** they read it in — and every member
 has one. **The company's** is what affects everybody, and only an **Org Admin** has one: People, the Group Robot,
-Converting foreign prices and the **Plan** — the first three had been three loose rows in
+Foreign prices and the **Plan** — the first three had been three loose rows in
 a menu with no collective name until this term existed, and the fourth is where the
 organisation pays (ADR-0041).
 
@@ -534,8 +528,6 @@ on the handset, so it follows them to the next device
 ([ADR-0024](docs/adr/0024-the-theme-is-the-readers-not-the-devices.md)) — the same posture
 the language has, and the opposite of an organisation-level setting, which changes what a
 colleague sees.
-_Label_: en "Theme" · zh 外观 · the answers: en "System" / "Light" / "Dark" · zh
-跟随系统 / 浅色 / 深色.
 _Avoid_: dark mode, night mode, colour scheme, skin
 
 **Org Admin**:
@@ -546,10 +538,9 @@ deliberately not a role enum, but it is a property of a **Membership** rather th
 person: admin of one organisation says nothing about any other. An organisation must
 always have at least one, so the last one cannot be Disabled (ADR-0017).
 
-It is what the company's part of **Settings** belongs to: those four screens are
-the whole of what the capability governs beyond inviting, and a member who is not an Org
-Admin has no such part. Paying is one of them: only an Org Admin starts a Trial, goes
-out to Stripe to subscribe, or opens the billing portal (ADR-0041).
+Beyond inviting and that handover, the capability governs only the company's part of
+**Settings**. Paying is in it: only an Org Admin starts a Trial, goes out to Stripe to
+subscribe, or opens the billing portal (ADR-0041).
 _Label_: en "Administrator" · zh 组织管理员.
 _Avoid_: admin, owner, superuser, manager
 
@@ -565,8 +556,9 @@ is a separate deliberate act by an existing one.
 _Avoid_: signup, registration, onboarding link, join request
 
 **Signing Up**:
-How an organisation comes to exist: one person fills in one form, and a new, empty
-organisation appears with them as its first Org Admin. It never joins an existing one —
+How an organisation comes to exist: one person fills in a form, opens the link in the email
+it sends and sets a password, and only then does a new, empty organisation appear with them
+as its first Org Admin. It never joins an existing one —
 there is no organisation to choose on the form and no lookup by name — because inside an
 org a member reads every Tender and every client, so a self-chosen "join" would hand over
 the business. Bringing somebody into an organisation that already exists is an Invite's
@@ -592,6 +584,7 @@ A user who has linked their WeCom identity to their existing account, and may th
 log in by scanning instead of typing a password. Linking happens once, while already
 signed in — never inferred at login. A user who is not Connected loses nothing but
 convenience.
+_Not built yet_: put off in ADR-0008.
 _Avoid_: WeCom user, linked account, SSO user
 
 **Test Mention**:
@@ -619,9 +612,8 @@ _Avoid_: role, org user, user_org, seat
 **Active Org**:
 The one organisation a session is currently looking at. Everything on every screen is
 scoped to it, and a person holding several Memberships changes it deliberately rather
-than seeing two organisations' Tenders in one list. The control that changes it does not
-render at all for the overwhelming majority who hold exactly one Membership — a global
-mode is worth its cost only to the people who actually have a second thing to switch to.
+than seeing two organisations' Tenders in one list. Somebody with one Membership sees its
+name as a line and no button, because there is nothing to switch to.
 It is a column on the person rather than a claim or a cookie, and it selects among
 Memberships actually held rather than granting anything itself (ADR-0037).
 _Avoid_: current org, selected org, workspace, tenant

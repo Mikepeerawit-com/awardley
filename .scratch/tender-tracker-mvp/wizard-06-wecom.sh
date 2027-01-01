@@ -325,7 +325,7 @@ stage "Mention test A — @mention yourself"
 say "Ticket 08's entire notification design rests on mentioned_mobile_list."
 say "It has never been tested against a real group. This is that test."
 printf '\n'
-warn "USE E.164 WITH A LEADING + — e.g. +66933555055. Established 2026-08-12:"
+warn "USE E.164 WITH A LEADING + — e.g. +66800000000. Established 2026-08-12:"
 warn "that format notifies; '66…', '0…' and the bare national number are all"
 warn "silently ACCEPTED (errcode 0), delivered, and never bind the mention."
 warn "'@all' does not notify either. There is no error for a wrong format."

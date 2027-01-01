@@ -19,7 +19,7 @@ WEBHOOK=$(grep '^WECOM_ROBOT_WEBHOOK=' "$ENV_FILE" | cut -d= -f2-)
 [[ -n "$WEBHOOK" ]] || { echo "WECOM_ROBOT_WEBHOOK not in .env" >&2; exit 1; }
 
 # Local number without the leading 0. Override: LOCAL=812345678 ./retest-…
-LOCAL="${LOCAL:-933555055}"
+LOCAL="${LOCAL:-800000000}"
 
 send() {  # send LABEL MENTION
   local body

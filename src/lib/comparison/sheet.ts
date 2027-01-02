@@ -171,7 +171,7 @@ export async function getComparisonSheet(
       .maybeSingle(),
     listQuotesByItem({ tenderId, itemIds }, store),
     // Neither is asked of a Tender with no Items, which is what a mistyped address reads as.
-    itemIds.length === 0 ? null : listItemSourcing(tenderId, store),
+    itemIds.length === 0 ? null : listItemSourcing(tenderId, store, itemIds),
     itemIds.length === 0 ? null : decisionsOn(tenderId, store),
   ]);
   // Signed URLs, minted on this render and good for the hour — the same reason this page

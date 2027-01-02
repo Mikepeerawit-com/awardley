@@ -953,6 +953,37 @@ describe("No Supplier Found", () => {
     ]);
   });
 
+  it("is read at once, and the same, where the Items are known already", async () => {
+    const store = await signedInAs(assignee.email);
+
+    await recordNoSupplierFound({ tenderItemId: itemId, note: null }, store);
+
+    const readHere = await listItemSourcing(tenderId, store);
+    const ask = globalThis.fetch;
+    const seen: string[] = [];
+    const sent = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const { pathname } = new URL(input instanceof Request ? input.url : input);
+
+      seen.push(`asked ${pathname.split("/").at(-1)}`);
+      const answer = await ask(input, init);
+      seen.push("answered");
+
+      return answer;
+    });
+
+    try {
+      const sourcing = await listItemSourcing(tenderId, store, [itemId]);
+
+      // Both are asked before either is answered, and the Items are not asked for again.
+      expect(seen.slice(0, 2).sort()).toEqual(["asked no_supplier_found", "asked quotes"]);
+      expect(seen.slice(2)).toEqual(["answered", "answered"]);
+      expect(sourcing).toEqual(readHere);
+      expect(sourcing.get(itemId)?.noSupplierFound).toHaveLength(1);
+    } finally {
+      sent.mockRestore();
+    }
+  });
+
   it("takes a second press as the same record, not a conflict", async () => {
     const store = await signedInAs(assignee.email);
 

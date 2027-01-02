@@ -19,6 +19,7 @@ import {
   useSaveLabel,
 } from "@/components/quotes/quote-fields";
 import { usePrice } from "@/components/request/amount";
+import { SupplierShown } from "@/components/quotes/supplier-shown";
 import { SaveRefusal } from "@/components/quotes/save-refusal";
 import { useAnswers } from "@/components/quotes/use-answers";
 import { useQuoteSave } from "@/components/quotes/use-quote-save";
@@ -47,6 +48,7 @@ export function EditQuoteForm({
   tenderId,
   tenderItemId,
   quoteId,
+  supplierId,
   defaults,
   isSelected,
   reportingCurrency,
@@ -59,6 +61,8 @@ export function EditQuoteForm({
   tenderId: string;
   tenderItemId: string;
   quoteId: string;
+  /** Whom it is from. */
+  supplierId: string;
   /** The Quote as it stands, in the shape the inputs seed from. */
   defaults: SubmittedQuote;
   /** Whether it is the Item's Selected Quote, and so costs a decision to delete. */
@@ -88,6 +92,10 @@ export function EditQuoteForm({
   // What this correction takes the place of. Not read off the page again: saving refreshes the
   // page under the panel, and the sentence would then name the new price as the old one.
   const [stored] = useState(defaults);
+  const [supplier, setSupplier] = useState<{ id: string; name: string } | null>({
+    id: supplierId,
+    name: defaults.supplierName,
+  });
   const { form, typed, read } = useAnswers(stored, { currency: stored.currency });
   const label = useSaveLabel(typed);
   const isLive = useIsLive();
@@ -141,7 +149,17 @@ export function EditQuoteForm({
   return (
     <form
       ref={form}
-      onChange={read}
+      onChange={({ target }) => {
+        read();
+        // Deleted, it is only a name, once that is typed again.
+        if (
+          correction.state.error === "supplier_gone" &&
+          target instanceof HTMLInputElement &&
+          target.name === "supplierName"
+        ) {
+          setSupplier(null);
+        }
+      }}
       onSubmit={(event) => {
         if (removal.isBusy || isWaiting) return event.preventDefault();
 
@@ -154,6 +172,7 @@ export function EditQuoteForm({
       <input type="hidden" name="tenderId" value={tenderId} />
       <input type="hidden" name="tenderItemId" value={tenderItemId} />
       <input type="hidden" name="quoteId" value={quoteId} />
+      <SupplierShown supplier={supplier} />
 
       <PanelBody>
         {about}

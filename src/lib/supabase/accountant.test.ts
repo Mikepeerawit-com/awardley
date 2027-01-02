@@ -32,23 +32,27 @@ const refused = {
   tables: [
     "chat_calls", "chat_link_codes", "chat_links", "clients", "document_counters", "fx_rates", "group_robots",
     "invite_sends", "invoice_series", "no_supplier_found", "notifications", "org_paper_details", "org_stamps",
-    "orgs", "plans", "purchase_lines", "purchase_orders", "quotation_lines", "quotations",
-    "quote_photos", "quotes", "reference_images", "reminder_deliveries", "reminders", "sign_in_attempts",
-    "signatures", "signup_requests", "suppliers", "tender_files", "tender_item_assignees", "tender_items",
+    "orgs", "plans", "purchase_lines", "purchase_orders", "quotation_lines", "quotations", "quote_photos",
+    "quotes", "reference_images", "reminder_deliveries", "reminders", "sign_in_attempts", "signatures",
+    "signup_requests", "supplier_asks", "suppliers", "tender_files", "tender_item_assignees", "tender_items",
     "tender_reference_counters", "tenders",
   ],
   functions: [
-    "current_org_id", "find_or_create_supplier", "i_am_org_admin", "items_i_own", "items_with_quotes",
+    "ask_supplier", "asks_waiting", "current_org_id", "delete_supplier", "find_or_create_supplier", "i_am_org_admin", "items_i_own", "items_with_quotes",
     "last_quotation_note", "may_change_paper_picture", "paper_picture_is_kept",
     "picture_is_on_an_order", "purchase_order_now", "purchasing_now", "quotation_now", "quote_photo_count",
-    "quote_rulings", "remove_item_as_seen", "save_company_details", "save_purchase_order", "send_purchase_order", "send_quotation",
-    "set_accountant", "shares_current_org", "supplier_is_ours", "tender_item_decisions",
+    "quote_rulings", "remove_item_as_seen", "save_company_details", "save_purchase_order", "save_supplier", "send_purchase_order",
+    "send_quotation", "set_accountant", "shares_current_org", "supplier_is_ours", "supplier_last_change",
+    "supplier_now", "supplier_standings", "suppliers_for_item", "suppliers_listed", "take_back_ask",
+    "tender_item_decisions",
   ],
 };
 /** Of these, the same rows are every Org's, and other tests put theirs there meanwhile. */
 const shared = ["fx_rates", "plans"];
 /** They read nothing, or are a trigger's. */
-const sayNothing = ["health_check", "pin_tender_immutables", "touch_updated_at"];
+const sayNothing = [
+  "health_check", "pin_tender_immutables", "share_a_word", "supplier_key", "touch_updated_at", "words_of",
+];
 
 const service = createServiceClient();
 const sql = postgres(process.env.SUPABASE_DB_URL!, { max: 1, onnotice: () => {} });
@@ -133,9 +137,16 @@ describe("everything in the database is decided for the accountant", () => {
 describe("the accountant", () => {
   it("is refused table by table what the same person read as a member", async () => {
     const tables = [...refused.tables, ...opens.tables, ...ownRow];
+    const { data: item } = await service.from("tender_items").select("id").eq("tender_id", its.tenderId).limit(1).single();
+    const { data: supplier } = await service.from("suppliers").select("id").eq("org_id", its.orgId).limit(1).single();
+
+    await service.from("supplier_asks").insert({
+      org_id: its.orgId, tender_item_id: item!.id, supplier_id: supplier!.id, asked_by_user_id: its.colleagueId,
+    }).throwOnError();
+
     const before = await rowsReadBy(its.colleagueId, tables);
 
-    for (const table of ["tenders", "tender_items", "quotes", "suppliers", "clients", "orgs", "plans", "org_paper_details"]) {
+    for (const table of ["tenders", "tender_items", "quotes", "suppliers", "supplier_asks", "clients", "orgs", "plans", "org_paper_details"]) {
       expect(before[table], table).toBeGreaterThan(0);
     }
     for (const table of opens.tables) expect(before[table], table).toBe(0);
@@ -167,6 +178,8 @@ describe("the accountant", () => {
     const tender = its.tenderId;
     const order = { tender, purchase_order: null, known: null, shown: "", source: "", terms: {}, lines: [{ item_id: item!.id }] };
     const args: Record<string, object> = {
+      ask_supplier: { item: item!.id, supplier: supplier!.id },
+      delete_supplier: { supplier: supplier!.id, known: 1 },
       find_or_create_supplier: { supplier_name: "Secret Supplier" },
       items_with_quotes: { items: [item!.id] },
       last_quotation_note: { tender },
@@ -181,11 +194,17 @@ describe("the accountant", () => {
       remove_item_as_seen: { item: item!.id, seen: "" },
       save_company_details: { known: {}, says: { bank_th: "000-0-00000-1" } },
       save_purchase_order: order,
+      save_supplier: { supplier: null, known: null, says: { name: "Secret" }, sure: true, in_org: its.orgId },
       send_purchase_order: order,
       send_quotation: { quotation: randomUUID(), shown: "", typed: 1 },
       set_accountant: { person: its.accountantId, accountant: false },
       shares_current_org: { candidate: its.ownerId },
       supplier_is_ours: { supplier: supplier!.id },
+      supplier_last_change: { supplier: supplier!.id },
+      supplier_now: { supplier: supplier!.id },
+      supplier_standings: { supplier: supplier!.id },
+      suppliers_for_item: { item: item!.id, typed: "Secret" },
+      take_back_ask: { item: item!.id, supplier: supplier!.id },
       tender_item_decisions: { tender },
     };
 

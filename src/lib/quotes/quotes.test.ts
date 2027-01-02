@@ -1190,6 +1190,53 @@ describe("correcting a Quote", () => {
     });
   });
 
+  it("stays with the supplier that was shown when a colleague has renamed them since", async () => {
+    const store = await signedInAs(assignee.email);
+    const from = async (id: string) =>
+      (await listQuotes(itemId, store)).find((quote) => quote.id === id)!.supplierId;
+    const supplierName = "Samut Springs";
+    const quoteId = await aWrittenQuote(store, { supplierName });
+    const supplierShown = { id: await from(quoteId), name: supplierName };
+
+    await service.from("suppliers").update({ name: "Samut Coils" }).eq("id", supplierShown.id);
+
+    // Somebody else is called that by now.
+    expect(await from(await aWrittenQuote(store, { supplierName }))).not.toBe(supplierShown.id);
+
+    const correction = aCorrection({ supplierName, supplierShown, unitPrice: 99 });
+
+    expect(await updateQuote({ quoteId, ...correction }, store)).toEqual({ ok: true });
+    expect(await from(quoteId)).toBe(supplierShown.id);
+    expect(await from(await aWrittenQuote(store, { supplierName, supplierShown }))).toBe(supplierShown.id);
+
+    // Another name typed over it is another supplier's.
+    await updateQuote({ quoteId, ...correction, supplierName: "Bangna Belts" }, store);
+    expect(await from(quoteId)).not.toBe(supplierShown.id);
+  });
+
+  it("is not saved to anybody else when the supplier that was picked has been deleted", async () => {
+    const store = await signedInAs(assignee.email);
+    const named = { org_id: orgId, name: "Lat Krabang Cleaners" };
+    const everybody = async () =>
+      (await service.from("suppliers").select("id").match(named).throwOnError()).data!.map(({ id }) => id);
+    const { data } = await service.from("suppliers").insert(named).select("id").single().throwOnError();
+    const input = aQuote({ supplierName: named.name, supplierShown: { id: data.id, name: named.name } });
+
+    await service.from("suppliers").delete().eq("id", data.id).throwOnError();
+    expect(await createQuote(input, store)).toEqual({ ok: false, reason: "supplier_gone" });
+    expect(await everybody()).toEqual([]);
+
+    // Nor to whoever has that name by now.
+    await service.from("suppliers").insert(named).throwOnError();
+    expect(await createQuote(input, store)).toEqual({ ok: false, reason: "supplier_gone" });
+    expect((await listQuotes(itemId, store)).map((quote) => quote.supplierName)).not.toContain(named.name);
+
+    // Typed, the name is theirs.
+    const quoteId = await aWrittenQuote(store, { supplierName: named.name });
+
+    expect((await listQuotes(itemId, store)).find(({ id }) => id === quoteId)!.supplierId).toBe((await everybody())[0]);
+  });
+
   it("moves `updated_at`, which until now meant `created_at`", async () => {
     const store = await signedInAs(assignee.email);
     const quoteId = await aWrittenQuote(store);

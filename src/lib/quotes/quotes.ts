@@ -20,7 +20,7 @@ import { ownsTender } from "@/lib/tenders/viewer";
 // that owns Quotes.
 import { mayCorrectQuote, type MatchType } from "./quote-form";
 import { decisionOn, itemsWithQuotes, rulingsOn, type QuoteRuling } from "./decisions";
-import { findOrCreateSupplier } from "./suppliers";
+import { supplierOfQuote } from "./suppliers";
 import { quoteIsIn, standingDecision, type ItemPlace } from "./standing-decision";
 
 /**
@@ -57,8 +57,13 @@ export { mayCorrectQuote, type MatchType };
 
 export type QuoteFields = {
   tenderItemId: string;
-  /** Found or created within the org by name; see `findOrCreateSupplier`. */
+  /** Found or created within the org by name; see `supplierOfQuote`. */
   supplierName: string;
+  /**
+   * Whose name stood in the field, and how it was shown there: a supplier that was picked, or the
+   * one a stored Quote is from. While that name is what is posted, it goes before the name.
+   */
+  supplierShown?: { id: string; name: string } | null;
   unitPrice: number;
   /** ISO 4217, and one ECB publishes — otherwise the price cannot be converted. */
   currency: string;
@@ -104,6 +109,7 @@ export const quoteProblems = [
   "not_sourced_by_you",
   "clears_selection",
   "incomplete",
+  "supplier_gone",
   "invalid_price",
   "invalid_lead_time",
   "invalid_date",
@@ -152,6 +158,7 @@ const noJudgement = {
 export type Quote = {
   id: string;
   tenderItemId: string;
+  supplierId: string;
   supplierName: string;
   unitPrice: number;
   currency: string;
@@ -196,7 +203,7 @@ export type ItemSourcing = {
 const quoteColumns =
   "id, tender_item_id, unit_price, currency, quoted_unit, unit_price_reporting, " +
   "fx_rate_mid, fx_rate_applied, fx_rate_as_of, fx_rate_is_stale, lead_time_days, " +
-  "match_type, alternative_product_name, detail_notes, quoted_at, created_by_user_id, " +
+  "match_type, alternative_product_name, detail_notes, quoted_at, created_by_user_id, supplier_id, " +
   "supplier:suppliers(name), sourcedBy:users!quotes_created_by_user_id_fkey(name)";
 
 /**
@@ -255,16 +262,16 @@ export async function createQuote(
   // built on it, so the alternative to refusing is a stored price nothing can convert.
   if (rate === null) return { ok: false, reason: "no_rate" };
 
-  const supplierId = await findOrCreateSupplier(input.supplierName, standing.orgId);
+  const supplier = await supplierOfQuote(input, standing.orgId);
 
-  if (supplierId === null) return { ok: false, reason: "failed" };
+  if ("reason" in supplier) return { ok: false, reason: supplier.reason };
 
   const { data, error } = await supabase
     .from("quotes")
     .insert({
       org_id: caller.orgId,
       tender_item_id: input.tenderItemId,
-      supplier_id: supplierId,
+      supplier_id: supplier.id,
       created_by_user_id: caller.id,
       unit_price: input.unitPrice,
       currency: input.currency,
@@ -388,9 +395,9 @@ export async function updateQuote(
     if (rate === null) return { ok: false, reason: "no_rate" };
   }
 
-  const supplierId = await findOrCreateSupplier(input.supplierName, standing.quote.orgId);
+  const supplier = await supplierOfQuote(input, standing.quote.orgId);
 
-  if (supplierId === null) return { ok: false, reason: "failed" };
+  if ("reason" in supplier) return { ok: false, reason: supplier.reason };
 
   const quotedUnit = input.quotedUnit.trim();
   // Cleared when a correction takes the Quote back to an exact match. Left behind, it is a
@@ -406,9 +413,9 @@ export async function updateQuote(
   // same offer written down more accurately.
   //
   // The supplier is compared by id rather than by name, so the same supplier typed in a
-  // different case is what `findOrCreateSupplier` says it is — the one already on the row.
+  // different case is what `supplierOfQuote` says it is — the one already on the row.
   const changesTheOffer =
-    supplierId !== standing.quote.supplier_id ||
+    supplier.id !== standing.quote.supplier_id ||
     quotedUnit !== standing.quote.quoted_unit ||
     input.matchType !== standing.quote.match_type ||
     alternativeProductName !== standing.quote.alternative_product_name;
@@ -416,7 +423,7 @@ export async function updateQuote(
   const { data, error } = await supabase
     .from("quotes")
     .update({
-      supplier_id: supplierId,
+      supplier_id: supplier.id,
       unit_price: input.unitPrice,
       quoted_unit: quotedUnit,
       lead_time_days: input.leadTimeDays,
@@ -1297,6 +1304,7 @@ function asQuote(row: QuoteDbRow, ruling: QuoteRuling | undefined): Quote {
   return {
     id: row.id,
     tenderItemId: row.tender_item_id,
+    supplierId: row.supplier_id,
     // A supplier or sourcer with no name means the embed came back empty, which RLS
     // cannot produce for a Quote the caller can already see.
     supplierName: row.supplier?.name ?? "",
@@ -1336,6 +1344,7 @@ function asQuote(row: QuoteDbRow, ruling: QuoteRuling | undefined): Quote {
 type QuoteDbRow = {
   id: string;
   tender_item_id: string;
+  supplier_id: string;
   unit_price: number;
   currency: string;
   quoted_unit: string;

@@ -83,6 +83,32 @@ describe.each(locales)("the frame, in %s", (locale, messages) => {
     window.scrollTo(0, 0);
   });
 
+  // The tax invoices are a fifth tab, and the longest name in the bar is two words.
+  it.each([360, 390])("keeps the words of five tabs on one line each at %ipx", async (width) => {
+    const invoices = { label: "ใบกำกับภาษี", only: false };
+
+    await page.viewport(width, 844);
+    render(
+      <NextIntlClientProvider locale={locale} messages={messages} timeZone="Asia/Bangkok">
+        <Frame at={{ place: "suppliers", exactly: true }} account={{ ...administrator, invoices }}>
+          <Body>{rows(3)}</Body>
+        </Frame>
+      </NextIntlClientProvider>,
+    );
+
+    const tabs = within(navigation(messages).bottom).getAllByRole("link");
+
+    expect(tabs).toHaveLength(5);
+    for (const tab of tabs) {
+      const words = document.createRange();
+
+      words.selectNodeContents(tab);
+      expect(new Set([...words.getClientRects()].map(({ top }) => top)).size, tab.textContent!).toBe(1);
+      expect(tab.getBoundingClientRect().width).toBeGreaterThanOrEqual(44);
+    }
+    expectNoSidewaysScroll();
+  });
+
   it.each([1024, 1440, 1920])("is the menu at the side at %ipx", async (width) => {
     await page.viewport(width, 800);
     render(

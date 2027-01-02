@@ -10,7 +10,8 @@ import type { VatChoice } from "@/lib/papers/figures";
 import { pagePictures, paperPicturePaths, type PagePictures } from "@/lib/papers/pictures";
 import { vatRateNow } from "@/lib/quotation/load";
 import { createSessionClient, type SessionCookieStore } from "@/lib/supabase/session-client";
-import { supplierOf, type Supplier } from "@/lib/suppliers/details";
+import type { Supplier } from "@/lib/suppliers/details";
+import { supplierOf } from "@/lib/suppliers/load";
 import { ownsTender } from "@/lib/tenders/viewer";
 
 import type { OrderLine, OrderSays, OrderTerms } from "./paper";
@@ -32,10 +33,10 @@ export type OrderView = PagePictures & {
     version: number;
     sentOn: string | null;
   } | null;
-  /** As the prices name them. */
+  /** As the prices name them, and on a sent order as it was sent. */
   supplierName: string;
-  /** What is kept of them. Null on a sent order, and where no price of theirs is left. */
-  supplier: Supplier | null;
+  /** What is kept of them. Null on a sent order. */
+  supplier: Omit<Supplier, "otherName" | "sells" | "goodToKnow" | "country"> | null;
   /** `yyyy-mm-dd`, the company's day. */
   date: string;
   currency: string;
@@ -105,8 +106,10 @@ export async function loadOrder(
       sentOn: sentAt === null ? null : todayIn(settings.timezone, new Date(sentAt)),
     },
     tender: { id: tenderId, reference: tender.reference },
-    supplierName: supplier?.name ?? supplierName,
-    supplier: sentAt === null ? supplier : null,
+    // A supplier corrected later changes nothing on an order that went out.
+    ...(sentAt === null
+      ? { supplierName: supplier?.name ?? supplierName, supplier }
+      : { supplierName, supplier: null }),
     ...pictures,
     mayStamp: caller.isOrgAdmin,
   };
@@ -228,7 +231,7 @@ async function savedOrder(
     order: { id: row.id, number: row.number, version: row.version },
     clientNames: now.client_names,
     supplierId: row.supplier_id,
-    supplierName: parties.supplier.name,
+    supplierName: row.supplier_known_as ?? parties.supplier.name,
     sentAt: row.sent_at,
     date: row.ordered_on,
     currency: row.currency,
@@ -304,8 +307,8 @@ function partiesSent(row: OrderDbRow): PartiesNow {
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const orderColumns =
-  "id, number, version, ordered_on, sent_at, supplier_id, currency, deliver_by, supplier_reference, note, " +
-  "delivery_place, vat, vat_rate, buyer_name, supplier_name, supplier_address, " +
+  "id, number, version, ordered_on, sent_at, supplier_id, supplier_known_as, currency, deliver_by, " +
+  "supplier_reference, note, delivery_place, vat, vat_rate, buyer_name, supplier_name, supplier_address, " +
   "supplier_tax_number, supplier_branch, company_name_th, company_name_en, company_address_th, " +
   "company_address_en, company_tax_number, company_branch, company_logo_path, " +
   "lines:purchase_lines!purchase_lines_purchase_order_id_fkey(" +
@@ -352,6 +355,7 @@ type OrderDbRow = {
   ordered_on: string;
   sent_at: string | null;
   supplier_id: string;
+  supplier_known_as: string | null;
   currency: string;
   deliver_by: string | null;
   supplier_reference: string;

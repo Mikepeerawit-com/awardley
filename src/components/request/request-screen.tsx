@@ -135,6 +135,7 @@ export function RequestScreen({
           names={names}
           photos={isOwner ? view.sheet.photos : view.photos}
           pictures={pictures}
+          asks={view.asks}
           reportingCurrency={
             (isOwner ? view.sheet.reportingCurrency : null) ?? tender.reportingCurrency
           }

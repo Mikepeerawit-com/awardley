@@ -57,6 +57,7 @@ export function QuoteFieldInputs({
   converted = null,
   state,
   openMore = false,
+  supplier,
   photos,
 }: {
   /** What the form starts with: a blank, or the stored Quote. */
@@ -73,6 +74,8 @@ export function QuoteFieldInputs({
   /** The last answer to a save. */
   state: SaveState;
   openMore?: boolean;
+  /** The field with the supplier's name in it, where there is more under it than that. */
+  supplier?: ReactNode;
   photos: ReactNode;
 }) {
   const t = useTranslations("quotes");
@@ -99,13 +102,15 @@ export function QuoteFieldInputs({
   return (
     <div ref={fields} className="flex flex-col gap-5 lg:gap-4">
       <Field id="supplierName" label={t("supplier")}>
-        <Input
-          id="supplierName"
-          name="supplierName"
-          data-first
-          defaultValue={defaults.supplierName}
-          autoComplete="off"
-        />
+        {supplier ?? (
+          <Input
+            id="supplierName"
+            name="supplierName"
+            data-first
+            defaultValue={defaults.supplierName}
+            autoComplete="off"
+          />
+        )}
       </Field>
 
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-2 lg:gap-x-3">

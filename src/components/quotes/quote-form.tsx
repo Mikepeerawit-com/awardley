@@ -24,6 +24,7 @@ import { SaveRefusal } from "@/components/quotes/save-refusal";
 import { useAnswers } from "@/components/quotes/use-answers";
 import { useQuoteSave, type SaveState } from "@/components/quotes/use-quote-save";
 import { quietKey } from "@/components/request/looks";
+import { WhomToAsk, type Asking } from "@/components/suppliers/whom-to-ask";
 import { Button } from "@/components/ui/button";
 import { useHandsOnFocus, whileBusy } from "@/components/ui/keeps-focus";
 import { useIsLive } from "@/components/ui/use-is-live";
@@ -84,6 +85,7 @@ export function QuoteForm({
   defaults,
   reportingCurrency,
   photoAllowance,
+  asking,
   about,
   aside,
   onHolding,
@@ -107,6 +109,8 @@ export function QuoteForm({
    * the panel was opened, so it can be stale; that is why the server's check stays.
    */
   photoAllowance: number | null;
+  /** Whom to ask, under the name of the supplier. */
+  asking?: Asking;
   /** What the price is for, at the top of the panel. */
   about?: ReactNode;
   /** The other way out of the panel, beside the button, told whether the price is being saved. */
@@ -323,6 +327,19 @@ export function QuoteForm({
           typed={typed}
           reportingCurrency={reportingCurrency}
           state={state}
+          supplier={
+            asking === undefined ? undefined : (
+              <WhomToAsk
+                {...asking}
+                id="supplierName"
+                // The next price, over the photos of the first one, is anybody's.
+                picked={round === 0 ? asking.picked : null}
+                isGone={state.error === "supplier_gone"}
+                tenderId={tenderId}
+                itemId={tenderItemId}
+              />
+            )
+          }
           photos={
             // The file inputs carry no `name`, so nothing about a photo is posted with the
             // price. They are held here and uploaded afterwards, against the id the submit

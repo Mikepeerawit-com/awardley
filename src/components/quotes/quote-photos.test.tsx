@@ -73,6 +73,7 @@ function drawn(locale: "en" | "zh-Hans", photos = ["one", "two", "three"]) {
           }}
           itemId="an-item"
           quoteId="a-quote"
+          supplierId="a-supplier"
           defaults={{
             ...blankQuote({ unit: "piece", today: "2026-08-12", reportingCurrency: "THB" }),
             supplierName: "Nakorn Automation",

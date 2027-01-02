@@ -917,6 +917,37 @@ describe("the next step's button leads to where the step is done", () => {
   });
 });
 
+describe("a supplier that was asked", () => {
+  const asked = (itemId: string, supplier: string, askedOn: string) => ({
+    itemId, supplier, askedOn, supplierId: supplier, item: "", tenderId: "a-tender", reference: "T-1012",
+  });
+  const items = [
+    anItem({ id: "blade", assignees: [mali] }),
+    anItem({ id: "sensor", assignees: [mali] }),
+    anItem({ id: "belt", assignees: [mali], quotes: [aPrice({ id: "b1" })] }),
+  ];
+
+  it("is named in the row of an item that goes on needing a price", () => {
+    const { unmount } = draw(ownersView(items));
+    const without = [nextStep(), screen.getByText(/have a price/).textContent];
+
+    unmount();
+    draw({
+      ...ownersView(items),
+      asks: [
+        asked("blade", "Thana Tools", "2026-08-11"),
+        asked("sensor", "Bang Phli Sensors", "2026-08-11"),
+        asked("sensor", "Rung Rueang Parts", today),
+        asked("belt", "Bangna Belts", today),
+      ],
+    });
+    expect(row("blade").getByText("Asked Thana Tools, 11 Aug")).toBeDefined();
+    expect(row("sensor").getByText("Asked 2 suppliers, the last today")).toBeDefined();
+    expect(row("belt").getByText("Not chosen yet")).toBeDefined();
+    expect([nextStep(), screen.getByText(/have a price/).textContent]).toEqual(without);
+  });
+});
+
 describe("what a colleague is shown", () => {
   /** Everything the Owner knows of this Item, and nothing in it is Anan's. */
   const ploys = anItem({

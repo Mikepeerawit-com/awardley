@@ -52,6 +52,7 @@ const server = {
   uploaded: [] as { storagePath: string; name: string }[],
 };
 
+vi.mock("@/app/actions/suppliers", () => ({}));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: (previous: unknown, formData: FormData) => {
     server.log.push("create");

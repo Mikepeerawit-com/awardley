@@ -103,6 +103,7 @@ const billing = await import("./billing");
 const comparison = await import("./comparison");
 const paperPictures = await import("./paper-pictures");
 const invoices = await import("./tax-invoices");
+const suppliers = await import("./suppliers");
 const quotes = await import("./quotes");
 const quotePhotos = await import("./quote-photos");
 const referenceImages = await import("./reference-images");
@@ -358,6 +359,10 @@ const saves: Record<string, [Save, () => Record<string, string>]> = {
     (data) => invoices.saveInvoiceClientAction({}, data),
     () => ({ name: "Siam Lamp Works", paymentDays: "30" }),
   ],
+  "a new supplier": [
+    (data) => suppliers.saveSupplierAction(data),
+    () => ({ name: "Rung Rueang Parts" }),
+  ],
   "starting a trial": [(data) => billing.beginTrialAction({}, data), () => ({})],
   subscribing: [(data) => billing.startCheckoutAction({}, data), () => ({ quantity: "3" })],
   "the billing portal": [(data) => billing.manageBillingAction({}, data), () => ({})],
@@ -483,6 +488,7 @@ describe("saved from the organisation it was drawn for", () => {
     ["Disabling a colleague", { status: "disabled" }],
     ["the Group Robot", { status: "saved" }],
     ["the FX Buffer", { status: "saved" }],
+    ["a new supplier", { status: "saved" }],
     ["the billing portal", { status: expect.not.stringMatching("other_org") }],
     ["subscribing", { status: expect.not.stringMatching("other_org") }],
     ["starting a trial", { status: expect.not.stringMatching("other_org") }],

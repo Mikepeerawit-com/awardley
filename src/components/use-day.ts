@@ -17,3 +17,10 @@ export function useDay(today: string): (value: string) => string {
     return t(form, values);
   };
 }
+
+/** With its year always, in a list of days from long ago and from this week. */
+export function useFullDay(): (value: string) => string {
+  const t = useTranslations("day");
+
+  return (value) => t("full", dayParts(value, value).values);
+}

@@ -50,6 +50,10 @@ import { StartScreen } from "@/components/tax-invoice/start-screen";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
+import { SupplierForm } from "@/components/suppliers/supplier-form";
+import { SupplierList } from "@/components/suppliers/supplier-list";
+import { SupplierScreen } from "@/components/suppliers/supplier-screen";
+import { SearchInUse, SupplierTools } from "@/components/suppliers/supplier-tools";
 import { AssigneeControls } from "@/components/tenders/assignee-controls";
 import {
   AddTenderItemsForm,
@@ -80,6 +84,7 @@ import {
 } from "@/lib/price-sheet/price-sheet";
 import { blankQuote, quoteAsSubmitted } from "@/lib/quotes/quote-form";
 import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
+import type { Askable, ListedSupplier, SupplierPage, WaitingAsk } from "@/lib/suppliers/load";
 import type { MyWorkRow } from "@/lib/tenders/my-work";
 import { requestGroups, requestState, type StepItem } from "@/lib/tenders/next-step";
 import type { RequestView } from "@/lib/tenders/request-items";
@@ -90,6 +95,7 @@ import type { Worklist, WorklistRow } from "@/lib/tenders/worklist";
 import { everything, landingFilter, type WorklistFilter } from "@/lib/tenders/worklist-filter";
 import en from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
+import { anan, anItem, mali, ownersView as madeUpRequest } from "@/test/requests";
 
 /**
  * **Every screen, composed the way its page composes it** — the fixtures, and nothing
@@ -511,6 +517,96 @@ export function screens(m: Messages) {
       flush: true,
       at: "requests",
       body: <OrderScreen view={sentOrderView} today={fixtureToday} />,
+    },
+    suppliers: {
+      measure: null,
+      flush: true,
+      at: "suppliers",
+      body: supplierList(m, { suppliers: listedSuppliers, waiting: waitingAsks }),
+    },
+    // One found by a search, with nothing in any name that a line could break at.
+    "suppliers, searched, with unbroken names": {
+      measure: null,
+      flush: true,
+      at: "suppliers",
+      body: supplierList(m, {
+        suppliers: [unbrokenListed],
+        waiting: [{ ...waitingAsks[0], supplier: unbrokenListed.name, item: unbrokenProduct }],
+        search: unbrokenProduct,
+      }),
+    },
+    "no suppliers yet": {
+      measure: null,
+      flush: true,
+      at: "suppliers",
+      body: supplierList(m, { suppliers: [], waiting: [] }),
+    },
+    "a supplier": {
+      measure: null,
+      flush: true,
+      at: "suppliers",
+      body: <SupplierScreen view={supplierView} waiting={[waitingAsks[0]]} today={suppliersToday} />,
+    },
+    // Read by somebody who found one of the prices, with every way there is to reach anybody.
+    "a supplier, with unbroken names, for a colleague": {
+      measure: null,
+      flush: true,
+      at: "suppliers",
+      body: (
+        <SupplierScreen view={unbrokenSupplierView} waiting={[]} today={suppliersToday} />
+      ),
+    },
+    "adding a supplier": {
+      measure: null,
+      flush: true,
+      at: "suppliers",
+      body: (
+        <Over page={supplierList(m, { suppliers: listedSuppliers, waiting: waitingAsks })} at="/suppliers">
+          <SupplierForm supplier={null} today={suppliersToday} />
+        </Over>
+      ),
+    },
+    // Opened from an order by an Org Admin, with a number that nobody has sorted yet.
+    "correcting a supplier": {
+      measure: null,
+      flush: true,
+      at: "suppliers",
+      body: (
+        <Over page={supplierList(m, { suppliers: listedSuppliers, waiting: [] })} at="/suppliers">
+          <SupplierForm
+            supplier={unbrokenSupplierView.supplier}
+            lastChange={{ name: unbrokenMembers[0].name, on: "2027-01-11" }}
+            today={suppliersToday}
+            openMore
+          />
+        </Over>
+      ),
+    },
+    // Whom to ask for the second of three items, the first two with somebody asked already.
+    "adding a price, with whom to ask": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <Over page={lampLine()}>{whomToAsk()}</Over>,
+    },
+    "adding a price, with whom to ask, with unbroken names": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={lampLine(unbrokenListed.name)}>
+          {whomToAsk([
+            { ...unbrokenListed, askedOn: null, isPriced: false },
+            { ...unbrokenListed, id: "unbroken-2", price: null, askedOn: "2027-01-11", isPriced: false },
+          ])}
+        </Over>
+      ),
+    },
+    "a tender, with suppliers asked": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: lampLine(),
     },
     "tax invoices": inThai(<StartScreen start={invoiceStart} />),
     "a client's PO, typed": inThai(<PoForm view={typedPoView} />),
@@ -1470,6 +1566,85 @@ function myWork(m: Messages, rows: MyWorkRow[] = myWorkRows) {
   );
 }
 
+/** The suppliers as their page draws them. */
+function supplierList(
+  m: Messages,
+  list: { suppliers: ListedSupplier[]; waiting: WaitingAsk[]; search?: string },
+) {
+  const { search = "" } = list;
+
+  return (
+    <Page
+      flush
+      top={{
+        kind: "title",
+        title: m.suppliers.title,
+        mark: true,
+        tools: <SupplierTools search={search} />,
+        over: search === "" ? undefined : <SearchInUse search={search} />,
+      }}
+    >
+      <SupplierList {...list} search={search} today={suppliersToday} />
+    </Page>
+  );
+}
+
+/** The client request of the suppliers' screens, as its Owner sees it. */
+function lampLine(asked = waitingAsks[0].supplier) {
+  const view = madeUpRequest(
+    [
+      anItem({ id: "blade", productName: "Cutting blade, 150 mm", quantity: 40, assignees: [mali] }),
+      anItem({ id: "sensor", productName: "Photo sensor, M18", quantity: 12, assignees: [mali] }),
+      anItem({ id: "belt", productName: "Conveyor belt, 300 mm", quantity: 4, assignees: [mali, anan] }),
+      anItem({ id: "roller", productName: "Pressure roller, 42 mm", quantity: 6, assignees: [anan] }),
+    ],
+    {
+      tender: {
+        reference: "T-1015", clientName: "Siam Lamp Works", title: "Lamp line spare parts",
+        dateReceived: "2027-01-08", internalQuoteDeadline: "2027-01-18", clientSubmissionDeadline: "2027-01-20",
+      },
+    },
+  );
+
+  return (
+    <RequestScreen
+      view={{
+        ...view,
+        asks: [
+          { ...waitingAsks[0], supplier: asked },
+          waitingAsks[1],
+          { ...waitingAsks[0], itemId: "roller", supplierId: "ningbo", supplier: "Ningbo Hengli Blades" },
+          { ...waitingAsks[1], itemId: "roller" },
+        ],
+      }}
+      readerId={mali.id}
+      asked={{ item: null, people: null }}
+      today={suppliersToday}
+    />
+  );
+}
+
+function whomToAsk(suggested = askables) {
+  return (
+    <AddQuote
+      item={{
+        ...quotedItem(), reference: "T-1015", clientName: "Siam Lamp Works", number: 2,
+        internalQuoteDeadline: "2027-01-18", isLate: false, productName: "Photo sensor, M18",
+        quantity: 12, unit: "piece", description: null, materialCode: null,
+        clientRequestNumber: null, pictures: [], today: suppliersToday,
+      }}
+      itemId="sensor"
+      defaults={blankQuote({ unit: "piece", today: suppliersToday, reportingCurrency: "THB" })}
+      reportingCurrency="THB"
+      photoAllowance={null}
+      asking={{ suggested, picked: null, mayAsk: true, today: suppliersToday }}
+      noSupplier={[]}
+      assignees={[mali]}
+      readerId={mali.id}
+    />
+  );
+}
+
 /** What the panel says about the Item, with every line it can have. */
 function quotedItem(): QuotedItemFacts {
   return {
@@ -1523,6 +1698,7 @@ function correctingAPrice({
       item={item}
       itemId={gloves.id}
       quoteId={quote.id}
+      supplierId={quote.supplierId}
       defaults={quoteAsSubmitted(quote)}
       conversion={{
         amount: quote.unitPriceReporting,
@@ -1972,6 +2148,93 @@ const markedList = [
 /** The Item every panel in the record is about, named rather than indexed at each site. */
 const gloves = items[0];
 
+const suppliersToday = "2027-01-14";
+
+const nobody = { contactPerson: "", phone: "", lineId: "", wechatId: "", email: "" };
+
+const listedSuppliers: ListedSupplier[] = [
+  {
+    ...nobody, id: "bang-phli", name: "Bang Phli Sensors", sells: "Sensors, switches",
+    contactPerson: "Nid", lineId: "@sample-nid",
+    price: { item: "Photo sensor, M18", amount: 640, currency: "THB", on: "2026-11-18" },
+  },
+  {
+    ...nobody, id: "bangna", name: "Bangna Belts", sells: "Drive belts, conveyor belts",
+    contactPerson: "Somsak", phone: "02-000-0002",
+    price: { item: "Rubber drive belt, 50 mm", amount: 420, currency: "THB", on: "2027-01-04" },
+  },
+  {
+    ...nobody, id: "lat-krabang", name: "Lat Krabang Cleaners", sells: "Cleaning fluids",
+    contactPerson: "Front desk", email: "sales@lk-cleaners.example", price: null,
+  },
+  {
+    ...nobody, id: "ningbo", name: "Ningbo Hengli Blades", sells: "Blades, rollers",
+    contactPerson: "Chen Yu", wechatId: "sample-hengli",
+    price: { item: "Pressure roller, 42 mm", amount: 145, currency: "CNY", on: "2027-01-03" },
+  },
+  {
+    ...nobody, id: "rung-rueang", name: "Rung Rueang Parts", sells: "Motors, gearboxes, sensors",
+    contactPerson: "Wichai", phone: "02-000-0004",
+    price: { item: "Gear motor, 90 W, 220 V", amount: 3900, currency: "THB", on: "2027-01-04" },
+  },
+  {
+    ...nobody, id: "thana", name: "Thana Tools", sells: "Blades, springs, tape head parts",
+    contactPerson: "Ploy", lineId: "@sample-ploy", phone: "02-000-0001", email: "ploy@thana-tools.example",
+    price: { item: "Cutting blade, 120 mm", amount: 185, currency: "THB", on: "2027-01-04" },
+  },
+];
+
+const askables: Askable[] = [
+  { ...listedSuppliers[0], askedOn: suppliersToday, isPriced: false },
+  { ...listedSuppliers[4], price: null, askedOn: null, isPriced: false },
+];
+
+const waitingAsks: WaitingAsk[] = [
+  {
+    itemId: "blade", item: "Cutting blade, 150 mm", tenderId: "lamp-line", reference: "T-1015",
+    supplierId: "thana", supplier: "Thana Tools", askedOn: "2027-01-11",
+  },
+  {
+    itemId: "sensor", item: "Photo sensor, M18", tenderId: "lamp-line", reference: "T-1015",
+    supplierId: "bang-phli", supplier: "Bang Phli Sensors", askedOn: suppliersToday,
+  },
+];
+
+const supplierPrice: SupplierPage["prices"][number] = {
+  id: "price-1", item: "Cutting blade, 120 mm", amount: 185, currency: "THB", unit: "piece",
+  leadTimeDays: 5, on: "2027-01-04", tenderId: "tape-heads", reference: "T-1012", standing: "ordered",
+};
+
+const supplierView: SupplierPage = {
+  supplier: {
+    id: "thana", version: 3, name: "Thana Tools", otherName: "", sells: "Blades, springs, tape head parts",
+    country: "Thailand", contactPerson: "Ploy, sales", phone: "02-000-0001", lineId: "@sample-ploy",
+    wechatId: "", email: "ploy@thana-tools.example",
+    goodToKnow: "Answers fastest on LINE, before noon. No delivery on Saturdays.\nPayment 30 days after delivery.",
+    legalName: "Thana Tools Co., Ltd.", address: "99/2 Sample Road, Bangkok 10000",
+    taxNumber: "0-0000-00000-00-0", branch: "Head office",
+  },
+  usualDays: 2,
+  prices: [
+    supplierPrice,
+    { ...supplierPrice, id: "price-2", item: "Tape head spring set", amount: 95, unit: "set" },
+    {
+      ...supplierPrice, id: "price-3", item: "Pressure roller, 40 mm", amount: 890, leadTimeDays: 14,
+      standing: "not_chosen",
+    },
+    {
+      ...supplierPrice, id: "price-4", amount: 190, leadTimeDays: 7, on: "2026-11-18", tenderId: "older",
+      reference: "T-0987", standing: "not_chosen",
+    },
+  ],
+  orders: [
+    {
+      id: "order-1", number: "PO202701120001", on: "2027-01-12", deliverBy: "2027-01-22", isSent: true,
+      tenderId: "tape-heads", reference: "T-1012", isOwner: true, total: "6912.20", currency: "THB",
+    },
+  ],
+};
+
 /**
  * My work's rows: three Items one Assignee has not answered for, at the three urgencies
  * the row can carry.
@@ -2145,6 +2408,7 @@ const everyQuote: Quote[] = [
   {
     id: "q1a",
     tenderItemId: "item-gloves",
+    supplierId: "a-supplier",
     supplierName: "Shanghai Kindly Medical Instruments Co., Ltd.",
     unitPrice: 0.42,
     currency: "CNY",
@@ -2169,6 +2433,7 @@ const everyQuote: Quote[] = [
   {
     id: "q1b",
     tenderItemId: "item-gloves",
+    supplierId: "a-supplier",
     supplierName: "Top Glove (Thailand) Co., Ltd.",
     unitPrice: 2.35,
     currency: "THB",
@@ -2194,6 +2459,7 @@ const everyQuote: Quote[] = [
   {
     id: "q1c",
     tenderItemId: "item-gloves",
+    supplierId: "a-supplier",
     supplierName: "GuangzhouImproveMedicalInstrumentsCoLtd",
     unitPrice: 0.062,
     currency: "USD",
@@ -2228,6 +2494,7 @@ const everyQuote: Quote[] = [
   {
     id: "q1d",
     tenderItemId: "item-gloves",
+    supplierId: "a-supplier",
     supplierName: "Zhejiang Yuanjin Medical Products Co., Ltd.",
     unitPrice: 0.45,
     currency: "CNY",
@@ -2249,6 +2516,7 @@ const everyQuote: Quote[] = [
   {
     id: "q1e",
     tenderItemId: "item-gloves",
+    supplierId: "a-supplier",
     supplierName: "Ansell (Thailand) Ltd.",
     unitPrice: 2.31,
     currency: "THB",
@@ -2270,6 +2538,7 @@ const everyQuote: Quote[] = [
   {
     id: "q2a",
     tenderItemId: "item-masks",
+    supplierId: "a-supplier",
     supplierName: "AnhuiZhongkeMedicalDevicesManufacturingCoLtd",
     unitPrice: 62.5,
     currency: "CNY",
@@ -2291,6 +2560,7 @@ const everyQuote: Quote[] = [
   {
     id: "q2b",
     tenderItemId: "item-masks",
+    supplierId: "a-supplier",
     supplierName: "Bangkok Safety Supplies Co., Ltd.",
     unitPrice: 340,
     currency: "THB",
@@ -2312,6 +2582,7 @@ const everyQuote: Quote[] = [
   {
     id: "q3a",
     tenderItemId: "item-syringes",
+    supplierId: "a-supplier",
     supplierName: "Zhejiang Kangfu Medical Devices Co., Ltd.",
     unitPrice: 1.15,
     currency: "CNY",
@@ -2342,6 +2613,7 @@ const everyQuote: Quote[] = [
   {
     id: "q3b",
     tenderItemId: "item-syringes",
+    supplierId: "a-supplier",
     supplierName: "Siam Pharma Supply Co., Ltd.",
     unitPrice: 540,
     currency: "THB",
@@ -2369,6 +2641,7 @@ const everyQuote: Quote[] = [
   {
     id: "q3c",
     tenderItemId: "item-syringes",
+    supplierId: "a-supplier",
     supplierName: "Jiangsu Zhengkang Medical Apparatus Co., Ltd.",
     unitPrice: 1.08,
     currency: "CNY",
@@ -2390,6 +2663,7 @@ const everyQuote: Quote[] = [
   {
     id: "q3d",
     tenderItemId: "item-syringes",
+    supplierId: "a-supplier",
     supplierName: "Nipro (Thailand) Corporation Ltd.",
     unitPrice: 6.15,
     currency: "THB",
@@ -2417,6 +2691,7 @@ const everyQuote: Quote[] = [
   {
     id: "q3e",
     tenderItemId: "item-syringes",
+    supplierId: "a-supplier",
     supplierName: "Shandong Weigao Group Medical Polymer Co., Ltd.",
     unitPrice: 0.17,
     currency: "USD",
@@ -2446,6 +2721,7 @@ const everyQuote: Quote[] = [
   {
     id: "q3f",
     tenderItemId: "item-syringes",
+    supplierId: "a-supplier",
     supplierName: "GuangzhouImproveMedicalInstrumentsCoLtd",
     unitPrice: 0.16,
     currency: "USD",
@@ -2483,6 +2759,7 @@ const everyQuote: Quote[] = [
   {
     id: "q4a",
     tenderItemId: "item-pads",
+    supplierId: "a-supplier",
     supplierName: "Siam Pharma Supply Co., Ltd.",
     unitPrice: 0.55,
     currency: "THB",
@@ -2508,6 +2785,7 @@ const everyQuote: Quote[] = [
   {
     id: "q4b",
     tenderItemId: "item-pads",
+    supplierId: "a-supplier",
     supplierName: "Jiangsu Zhengkang Medical Apparatus Co., Ltd.",
     unitPrice: 0.1,
     currency: "CNY",
@@ -2533,6 +2811,7 @@ const everyQuote: Quote[] = [
   {
     id: "q4c",
     tenderItemId: "item-pads",
+    supplierId: "a-supplier",
     supplierName: "Hangzhou Sunmed Medical Instruments Co., Ltd.",
     unitPrice: 0.09,
     currency: "CNY",
@@ -2558,6 +2837,7 @@ const everyQuote: Quote[] = [
   {
     id: "q4d",
     tenderItemId: "item-pads",
+    supplierId: "a-supplier",
     supplierName: "Bangkok Medline Co., Ltd.",
     unitPrice: 0.62,
     currency: "THB",
@@ -2583,6 +2863,7 @@ const everyQuote: Quote[] = [
   {
     id: "q4e",
     tenderItemId: "item-pads",
+    supplierId: "a-supplier",
     supplierName: "Zhende Medical Co., Ltd.",
     unitPrice: 0.011,
     currency: "USD",
@@ -2963,6 +3244,8 @@ const orderView: OrderView = {
     branch: "",
     contactPerson: "Somchai Sample",
     phone: "02 000 0000",
+    lineId: "@sample-somchai",
+    wechatId: "",
     email: "sales@example.test",
     version: 1,
   },
@@ -3242,6 +3525,7 @@ const ownersView: Extract<RequestView, { screen: "comparison" }> = {
   screen: "comparison",
   quotation: { number: "QT202701050001", sentAt: null },
   orders: null,
+  asks: [],
   tender,
   members,
   timezone: "Asia/Bangkok",
@@ -3423,6 +3707,7 @@ const sentView: RequestView = {
 /** The same client request, handed to one of the people finding prices for it. */
 const colleaguesView: RequestView = {
   screen: "sourcing",
+  asks: [],
   // Not on the last Item, which is the row with the button that adds them to it.
   tender: {
     ...tender,
@@ -3481,4 +3766,41 @@ const unbrokenColleaguesView: RequestView = {
     unit: unbrokenProduct,
     yourQuotes: unbrokenSheetItems[index].quotes,
   })),
+};
+
+const unbrokenListed: ListedSupplier = {
+  id: "unbroken",
+  name: unbrokenName(1),
+  sells: unbrokenName(2),
+  contactPerson: unbrokenName(3),
+  phone: "",
+  lineId: `@${unbrokenProduct}`.slice(0, 80),
+  wechatId: "",
+  email: "",
+  price: { item: unbrokenProduct, amount: 1234567.8912, currency: "THB", on: "2027-01-04" },
+};
+
+const unbrokenSupplierView: SupplierPage = {
+  supplier: {
+    ...supplierView.supplier,
+    ...unbrokenListed,
+    otherName: unbrokenName(4),
+    country: unbrokenName(5),
+    // Typed before LINE and WeChat had boxes of their own, and nobody has sorted it yet.
+    phone: unbrokenName(6),
+    wechatId: unbrokenProduct,
+    email: `${unbrokenProduct}@sample.example`,
+    goodToKnow: unbrokenProduct,
+  },
+  usualDays: null,
+  prices: [
+    {
+      ...supplierPrice, item: unbrokenProduct, amount: 1234567.8912, unit: unbrokenProduct, leadTimeDays: 120,
+      reference: tender.reference, standing: null,
+    },
+  ],
+  orders: [
+    { ...supplierView.orders[0], reference: tender.reference, isOwner: false, total: null },
+    { ...supplierView.orders[0], id: "order-2", isSent: false },
+  ],
 };

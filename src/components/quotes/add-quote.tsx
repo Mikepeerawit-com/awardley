@@ -15,6 +15,7 @@ import {
 import { FoundOneAside, NoSupplierFoundForm } from "@/components/quotes/no-supplier-found-form";
 import { QuoteForm } from "@/components/quotes/quote-form";
 import { QuotedItem, type QuotedItemFacts } from "@/components/quotes/quoted-item";
+import type { Asking } from "@/components/suppliers/whom-to-ask";
 import { PeopleNames } from "@/components/tenders/request-step";
 import { Button } from "@/components/ui/button";
 import { whileBusy } from "@/components/ui/keeps-focus";
@@ -40,6 +41,7 @@ export function AddQuote({
   defaults,
   reportingCurrency,
   photoAllowance,
+  asking,
   noSupplier,
   assignees,
   readerId,
@@ -49,6 +51,8 @@ export function AddQuote({
   defaults: SubmittedQuote;
   reportingCurrency: string;
   photoAllowance: number | null;
+  /** Whom to ask. Nobody is named to somebody who is not finding prices for the Item. */
+  asking?: Asking;
   /** Who answered "No supplier found", of the answers this reader may be told. */
   noSupplier: NoSupplierFound[];
   assignees: Member[];
@@ -101,6 +105,8 @@ export function AddQuote({
             {...shared}
             defaults={defaults}
             photoAllowance={photoAllowance}
+            // Whoever answered that nobody has it is not waiting for anybody.
+            asking={asking && { ...asking, mayAsk: asking.mayAsk && mine === undefined }}
             onHolding={onHolding}
             about={about}
             aside={(isSaving) =>

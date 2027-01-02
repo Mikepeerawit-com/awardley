@@ -81,12 +81,13 @@ describe.each([
   ["en", en],
   ["zh-Hans", zhHans],
 ])("the frame, in %s", (locale, messages) => {
-  it("names the same three places at the side and at the bottom, in the same order", () => {
+  it("names the same four places at the side and at the bottom, in the same order", () => {
     const { side, bottom } = draw(locale, messages, { account: member });
 
     expect(links(side)).toEqual([
       ["/tenders", messages.tenders.title],
       ["/my-work", messages.myWork.title],
+      ["/suppliers", messages.suppliers.title],
       ["/settings", messages.nav.settings],
     ]);
     expect(links(bottom)).toEqual(links(side));
@@ -96,7 +97,7 @@ describe.each([
     const label = "ใบกำกับภาษี";
     const first = draw(locale, messages, { account: { ...member, invoices: { label, only: false } } });
 
-    expect(links(first.side).map(([href]) => href)).toEqual(["/tax-invoices", "/tenders", "/my-work", "/settings"]);
+    expect(links(first.side).map(([href]) => href)).toEqual(["/tax-invoices", "/tenders", "/my-work", "/suppliers", "/settings"]);
     expect(links(first.bottom)).toEqual(links(first.side));
     cleanup();
 
@@ -105,7 +106,7 @@ describe.each([
     expect(links(side)).toEqual([["/tax-invoices", label], ["/settings", messages.nav.settings]]);
     expect(links(bottom)).toEqual(links(side));
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href")!)).not.toContainEqual(
-      expect.stringMatching(/tenders|my-work/),
+      expect.stringMatching(/tenders|my-work|suppliers/),
     );
   });
 
@@ -209,6 +210,7 @@ describe.each([
     ["/tenders/8f14e45f", messages.tenders.title, "true"],
     ["/tenders/8f14e45f/items/1/quote", messages.tenders.title, "true"],
     ["/my-work", messages.myWork.title, "page"],
+    ["/suppliers/8f14e45f", messages.suppliers.title, "true"],
     ["/settings", messages.nav.settings, "page"],
     ["/settings/billing", messages.nav.settings, "true"],
   ])("marks one place in both, on %s", (path, place, value) => {

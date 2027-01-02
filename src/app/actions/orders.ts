@@ -13,9 +13,8 @@ import {
 } from "@/lib/orders/save";
 import type { KnownDraft } from "@/lib/papers/draft";
 import { runInstantFromHeaders } from "@/lib/run-instant";
-import { saveSupplierDetails, type SupplierDetailsStatus } from "@/lib/suppliers/details";
 
-/** The request boundary for a Purchase Order and the supplier it goes to. */
+/** The request boundary for a Purchase Order. */
 
 export type OrderState = { error?: OrderProblem };
 
@@ -56,37 +55,4 @@ export async function deleteDraftOrderAction(asked: {
   if (result.ok) redirect(`/tenders/${asked.tenderId}`);
 
   return { error: result.reason };
-}
-
-export type SupplierDetailsState = { status?: SupplierDetailsStatus };
-
-export async function saveSupplierDetailsAction(
-  _previous: SupplierDetailsState,
-  formData: FormData,
-): Promise<SupplierDetailsState> {
-  const status = await saveSupplierDetails(
-    {
-      supplierId: text(formData, "supplierId"),
-      version: Number(text(formData, "knownVersion")) || null,
-      details: {
-        legalName: text(formData, "legalName"),
-        address: text(formData, "address"),
-        taxNumber: text(formData, "taxNumber"),
-        branch: text(formData, "branch"),
-        contactPerson: text(formData, "contactPerson"),
-        phone: text(formData, "phone"),
-        email: text(formData, "email"),
-      },
-    },
-    await cookies(),
-  );
-
-  // Refused as well, so that what had changed is there to be looked at.
-  revalidatePath("/tenders", "layout");
-
-  return { status };
-}
-
-function text(formData: FormData, name: string): string {
-  return String(formData.get(name) ?? "").trim();
 }

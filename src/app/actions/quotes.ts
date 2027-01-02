@@ -220,6 +220,10 @@ function quoteFields(formData: FormData, tenderItemId: string): QuoteFields {
 function correctableFields(formData: FormData): Omit<QuoteCorrection, "quoteId"> {
   return {
     supplierName: text(formData, "supplierName"),
+    supplierShown:
+      text(formData, "supplierId") === ""
+        ? null
+        : { id: text(formData, "supplierId"), name: text(formData, "supplierShownAs") },
     // `Number("")` is 0, which the price check refuses: a Quote is a price, and not
     // having one is recorded as No Supplier Found rather than as free.
     unitPrice: Number(text(formData, "unitPrice")),

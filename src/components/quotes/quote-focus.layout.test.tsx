@@ -124,6 +124,7 @@ const correctingPanel = ({ photos = ["one", "two"], isSelected = false } = {}) =
     item={item}
     itemId="an-item"
     quoteId="a-quote"
+    supplierId="a-supplier"
     defaults={{ ...blank, supplierName: "Nakorn Automation", unitPrice: "640" }}
     conversion={null}
     finder={null}

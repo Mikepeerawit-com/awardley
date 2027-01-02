@@ -27,6 +27,7 @@ import { QuoteForm } from "./quote-form";
  * branch a hint would come back through first.
  */
 
+vi.mock("@/app/actions/suppliers", () => ({}));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: () => ({}),
 }));

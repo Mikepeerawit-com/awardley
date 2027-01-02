@@ -4,7 +4,7 @@ import { paperFile } from "@/lib/papers/file";
 import { paperDate } from "@/lib/papers/paper";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
-import { saveSupplierDetails } from "@/lib/suppliers/details";
+import { saveSupplier, type TypedSupplier } from "@/lib/suppliers/details";
 import { clientSide, orderOrg, type OrderOrg } from "@/test/order-org";
 import { pdfPages } from "@/test/pdf-text";
 
@@ -119,18 +119,19 @@ describe("a purchase order", () => {
   });
 
   it("goes to the supplier with a changed price, and with nothing of the client", async () => {
-    const details = {
+    const details: TypedSupplier = {
+      name: "Thana Tools", otherName: "", sells: "", chat: "", chatIs: null, chatBefore: { lineId: "", wechatId: "" }, goodToKnow: "", country: "",
       legalName: "Thana Tools Co., Ltd.", address: "99/2 Sample Road, Bangkok 10000",
       taxNumber: "0-0000-00000-00-0", branch: "", contactPerson: "Somchai Sample",
       phone: "02 000 0000", email: "sales@example.test",
     };
     const first = (await load(1))!;
+    const correct = async (version: number, typed = details) =>
+      (await saveSupplier({ known: { id: first.supplier!.id, version }, typed, sure: true }, its.owner)).status;
 
-    expect(await saveSupplierDetails({ supplierId: first.supplier!.id, version: 1, details }, its.owner)).toBe("saved");
+    expect(await correct(1)).toBe("saved");
     // Somebody whose page is older does not write over it.
-    expect(
-      await saveSupplierDetails({ supplierId: first.supplier!.id, version: 1, details }, its.owner),
-    ).toBe("changed");
+    expect(await correct(1)).toBe("changed");
 
     const service = createServiceClient();
     const saved = async () => [
@@ -187,9 +188,13 @@ describe("a purchase order", () => {
       await loadOrder({ tenderId: its.otherTenderId, asked: { item: its.otherItem }, at }, its.owner),
     ).toMatchObject({ order: null, supplierName: "Thana Tools", terms: { note: "", deliveryPlace: "" } });
 
-    // What is kept of the supplier goes on, and the paper does not follow it.
-    await saveSupplierDetails({ supplierId: first.supplier!.id, version: 2, details: { ...details, legalName: "Another" } }, its.owner);
+    // What is kept of the supplier goes on, and neither the paper nor the page follows it.
+    const sent = async () => [(await load(1))!.supplierName, (await requestOrders(its.tenderId, its.owner))!.orders];
+    const asItWent = await sent();
+
+    expect(await correct(2, { ...details, name: "Another", legalName: "Another" })).toBe("saved");
     expect(paperOf((await load(1))!)).toEqual(paper);
+    expect(await sent()).toEqual(asItWent);
     expect(await saveOrder(askedOf(draft, typed), its.owner)).toEqual({ ok: false, reason: "changed" });
     expect((await requestOrders(its.tenderId, its.owner))?.toOrder).toHaveLength(3);
   });

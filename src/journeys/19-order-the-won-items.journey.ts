@@ -173,6 +173,8 @@ describe.each<Locale>(["en", "zh-Hans"])(
         await page.getByRole("button", { name: shared.change, exact: true }).click();
         await page.getByLabel(t.supplierDetails.legalName, { exact: true }).fill(data.legal);
         await page.getByRole("button", { name: t.supplierDetails.save, exact: true }).click();
+        // Under the panel the page is out of reach: it is back once its buttons are.
+        await waitVisible(page.getByRole("button", { name: shared.change, exact: true }));
         await waitVisible(page.getByText(data.legal, { exact: true }).first());
 
         await page.getByLabel(shared.priceEach, { exact: true }).nth(1).fill("92");

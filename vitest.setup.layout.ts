@@ -108,7 +108,11 @@ vi.mock("@/app/actions/orders", () => ({
   saveOrderAction: async () => ({ id: "an-order" }),
   sendOrderAction: async () => ({}),
   deleteDraftOrderAction: async () => ({}),
-  saveSupplierDetailsAction: async () => ({}),
+}));
+vi.mock("@/app/actions/suppliers", () => ({
+  saveSupplierAction: async () => ({ status: "failed" }),
+  deleteSupplierAction: async () => ({}),
+  askSupplierAction: async () => ({}),
 }));
 // The tax invoice pages go on to another one once something is saved. There is none here.
 vi.mock("next/navigation", async (original) => ({

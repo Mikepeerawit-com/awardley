@@ -1,12 +1,12 @@
 /**
- * **The three places everybody goes, and the one thing everybody starts** (ADR-0045).
+ * **The four places everybody goes, and the one thing everybody starts** (ADR-0045).
  *
  * Written once because two pieces of navigation are drawn from it, the menu at the side on
  * a computer and the bar at the bottom on a phone, and a place in one and not in the other
  * would be a place half the readers cannot find. The tax invoices stand before them for whoever
  * may use those.
  */
-export type Place = "invoices" | "requests" | "new" | "myWork" | "settings";
+export type Place = "invoices" | "requests" | "new" | "myWork" | "suppliers" | "settings";
 
 /**
  * Where the reader is, and whether this address *is* that place or something inside it.
@@ -20,6 +20,7 @@ const roots = [
   ["/tenders/new", "new"],
   ["/tenders", "requests"],
   ["/my-work", "myWork"],
+  ["/suppliers", "suppliers"],
   ["/settings", "settings"],
 ] as const satisfies readonly (readonly [string, Place])[];
 

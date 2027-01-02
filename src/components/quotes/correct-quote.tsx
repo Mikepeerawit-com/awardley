@@ -27,6 +27,7 @@ export function CorrectQuote({
   item,
   itemId,
   quoteId,
+  supplierId,
   defaults,
   conversion,
   finder,
@@ -39,6 +40,7 @@ export function CorrectQuote({
   item: QuotedItemFacts;
   itemId: string;
   quoteId: string;
+  supplierId: string;
   defaults: SubmittedQuote;
   /** Null where the price is in the Tender's Reporting Currency. */
   conversion: Conversion | null;
@@ -61,6 +63,7 @@ export function CorrectQuote({
         tenderId={item.tenderId}
         tenderItemId={itemId}
         quoteId={quoteId}
+        supplierId={supplierId}
         defaults={defaults}
         isSelected={isSelected}
         reportingCurrency={reportingCurrency}

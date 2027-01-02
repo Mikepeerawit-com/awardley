@@ -83,13 +83,12 @@ export type MyWorkRow = {
  * worklist has to tell apart do not exist on this screen. An empty My work means one
  * thing — this reader owes nobody a price — and it says so in one sentence.
  *
- * Three stages however many Items there are: the Items this reader is assigned, then — in
+ * Three stages however many Items there are: the open Items this reader is assigned, then — in
  * one `answeredBy`, which issues its two queries together — which of them they have already
  * answered for, and then the remaining Items themselves. That second question is the
  * whole of "per reader" and the reason this cannot be assembled from the worklist's
- * counts, which count everybody's answers. Assignment reads directly off
- * `tender_item_assignees` — this list stopped walking through the Tender when
- * assignment did (ADR-0033).
+ * counts, which count everybody's answers. Who is assigned is
+ * `tender_item_assignees` and never the Tender (ADR-0033).
  */
 export async function listMyWork(
   today: string,
@@ -131,22 +130,31 @@ export async function listMyWork(
  * **The Items are read last, and as this person's.** That one read settles whether they still
  * hold the Item, whether it is decided and whether the Bid has gone out, so the two before it
  * only say which Items to ask about.
+ *
+ * **The first read leaves out what is already over**, by the same two facts. Everything somebody
+ * was ever assigned only grows, and asking about all of it made this list slower every month. It
+ * starts from the Items and not from the assignments, which would look up every one there ever was.
  */
 export async function itemsOwedBy(
   who: { userId: string; orgId: string },
   supabase: SupabaseClient,
 ): Promise<OwedItem[]> {
-  const assigned = await everyRow<{ tender_item_id: string }>((from, to) =>
+  const open = await everyRow<{ id: string }>((from, to) =>
     supabase
-      .from("tender_item_assignees")
-      .select("tender_item_id")
+      .from("tender_items")
+      .select("id, tender:tenders!inner(), held:tender_item_assignees!inner()")
       .eq("org_id", who.orgId)
-      .eq("user_id", who.userId)
-      .order("tender_item_id")
-      .range(from, to),
+      .is("outcome", null)
+      .eq("tender.org_id", who.orgId)
+      .is("tender.submitted_at", null)
+      .eq("held.org_id", who.orgId)
+      .eq("held.user_id", who.userId)
+      .order("id")
+      .range(from, to)
+      .overrideTypes<{ id: string }[], { merge: false }>(),
   );
 
-  const itemIds = assigned.map((row) => row.tender_item_id);
+  const itemIds = open.map((item) => item.id);
 
   if (itemIds.length === 0) return [];
 

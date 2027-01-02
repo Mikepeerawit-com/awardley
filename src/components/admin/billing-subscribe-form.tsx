@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { useTranslations } from "next-intl";
 
 import { startCheckoutAction, type CheckoutState } from "@/app/actions/billing";
+import { useSettingsAction } from "@/components/admin/use-settings-action";
 import { Way } from "@/components/settings/settings-parts";
 import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,7 @@ export function BillingSubscribeForm({
   main: boolean;
 }) {
   const t = useTranslations("billing");
-  const [state, formAction, isPending] = useActionState(
+  const { state, formAction, problem, isPending, form } = useSettingsAction(
     startCheckoutAction,
     initialState,
   );
@@ -50,7 +50,7 @@ export function BillingSubscribeForm({
   return (
     <Way title={t("subscribeForm.title")}>
       <p>{t("subscribeForm.explain")}</p>
-      <form action={formAction} onSubmit={keep} className="mt-2">
+      <form action={formAction} onSubmit={keep} ref={form} className="mt-2">
         <ShownOrgField />
         <div className="flex flex-wrap items-center gap-2">
           <Label htmlFor="quantity">{t("subscribeForm.label")}</Label>
@@ -64,13 +64,15 @@ export function BillingSubscribeForm({
             step={1}
             defaultValue={typed("quantity", String(live))}
             autoComplete="off"
-            className="w-20 text-right"
+            className="w-16 text-right tabular-nums lg:h-7"
           />
           <Button type="submit" variant={main ? "default" : "outline"} disabled={isPending}>
             {isPending ? t("subscribeForm.submitting") : t("subscribeForm.submit")}
           </Button>
         </div>
-        {state.status ? (
+        {problem ? (
+          <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
+        ) : state.status ? (
           <p role="status" className="text-destructive mt-1">
             {t(`status.${state.status}`)}
           </p>

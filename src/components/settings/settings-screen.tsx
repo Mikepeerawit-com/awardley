@@ -146,9 +146,12 @@ export function SettingsScreen({
 export function SettingsIndex({
   account,
   moneyLayer,
+  children,
 }: {
   account: Account;
   moneyLayer: boolean;
+  /** A setting only some people have, as a row under the ones everybody has. */
+  children?: ReactNode;
 }) {
   const t = useTranslations("nav");
   const drawn = pagesFor(account.isOrgAdmin, moneyLayer);
@@ -162,7 +165,9 @@ export function SettingsIndex({
           <section aria-labelledby="settings-account">
             <Band id="settings-account">{account.name}</Band>
             <div className="lg:max-w-3xl">
-              <AccountSettings account={account} variant="page" />
+              <AccountSettings account={account} variant="page">
+                {children}
+              </AccountSettings>
             </div>
           </section>
           {drawn.length === 0 ? null : (
@@ -176,7 +181,7 @@ export function SettingsIndex({
                   >
                     <Link href={page.href} prefetch={false} className={pageRow}>
                       {t(page.label)}
-                      <ChevronRight aria-hidden className="text-icon size-5 shrink-0" />
+                      <ChevronRight aria-hidden strokeWidth={1.25} className="text-icon size-5 shrink-0" />
                     </Link>
                   </li>
                 ))}

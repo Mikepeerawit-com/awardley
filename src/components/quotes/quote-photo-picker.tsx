@@ -134,11 +134,14 @@ export function QuotePhotoPicker({
  * For a "Remove" that goes with its photo (`data-remove`): the keyboard goes on to the next
  * one, or to the picker they stand beside once there is none.
  */
-export function useRemoveHandsOn() {
-  return useHandsOnFocus<HTMLButtonElement>((gone) => {
+export function useRemoveHandsOn<T extends HTMLElement = HTMLButtonElement>() {
+  return useHandsOnFocus<T>((gone) => {
     const group = gone.closest('[role="group"]');
     const removes = () => [...(group?.querySelectorAll<HTMLElement>("[data-remove]") ?? [])];
-    const at = removes().indexOf(gone);
+    // Counted and not looked up: a photo that is being asked about has no "Remove" of its own.
+    const at = removes().filter(
+      (one) => gone.compareDocumentPosition(one) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).length;
 
     return () =>
       removes()[Math.min(at, removes().length - 1)] ??

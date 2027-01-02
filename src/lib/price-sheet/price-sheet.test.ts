@@ -126,7 +126,7 @@ describe("which Items are on the sheet", () => {
   });
 
   it("is what the step counts", () => {
-    expect(priceSheetSummary(items)).toEqual({
+    expect(priceSheetSummary(head.clientName, items)).toEqual({
       priced: 2,
       total: 3,
       leftOut: 2,
@@ -138,7 +138,7 @@ describe("which Items are on the sheet", () => {
 
 describe("the mark of what the sheet says", () => {
   const two = [item({ productName: "Gown" }), item({ productName: "Cap" })];
-  const mark = (items: Item[]) => priceSheetSummary(items).mark;
+  const mark = (items: Item[]) => priceSheetSummary(head.clientName, items).mark;
 
   it.each([
     ["the name", { productName: "Mask" }],

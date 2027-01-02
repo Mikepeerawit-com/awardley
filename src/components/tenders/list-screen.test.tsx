@@ -151,6 +151,13 @@ describe("the next step in a row", () => {
 
   it.each([
     ["ask", [asked({ finders: [] })], {}, "Ask colleagues", "/tenders/x?people=i1#item-i1"],
+    [
+      "ask for several",
+      [asked({ finders: [] }), asked({ id: "i2" })],
+      {},
+      "Ask colleagues",
+      "/tenders/x?people=all",
+    ],
     ["add", [asked({ finders: [mali.id] })], {}, "Add price", "/tenders/x/items/i1/quote"],
     ["choose", [asked({ priced: true })], {}, "Choose price", "/tenders/x?item=i1#item-i1"],
     ["price sheet", [asked({ ...chosen, sold: true })], {}, "Make the price sheet", "/tenders/x"],

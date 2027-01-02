@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { currentUser, type SessionUser } from "@/lib/auth/session";
 import { isCalendarDate, todayIn } from "@/lib/calendar-date";
 import {
@@ -15,7 +17,8 @@ import { orgSettingsOf } from "@/lib/org/org";
 import { shownElsewhere } from "@/lib/org/shown-org";
 import { rescheduleReminders, scheduleReminders } from "@/lib/reminders/reminders";
 import type { Deadlines } from "@/lib/reminders/schedule";
-import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
+import { countItemSourcing } from "@/lib/quotes/quotes";
+import { everyRow, everyRowAbout, inBatches } from "@/lib/supabase/in-batches";
 import { writeProblem } from "@/lib/supabase/plan-cap-refusal";
 import { createServiceClient } from "@/lib/supabase/service-client";
 import {
@@ -23,8 +26,11 @@ import {
   type SessionCookieStore,
 } from "@/lib/supabase/session-client";
 import { capReached } from "@/lib/plan/plan";
-import { isItemOutcome, tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
-import { announceOutcome, type OutboundBoundary } from "./outcome-news";
+import { isAnnounced, isItemOutcome, tenderOutcome, type ItemOutcome } from "@/lib/tenders/outcome";
+import { pricesThatGo } from "./goes-with-item";
+import { lossesMark } from "./losses";
+import { needsPrice } from "./next-step";
+import { announceOutcome, markOf, outcomeAudience, type OutboundBoundary } from "./outcome-news";
 import { itemAsSubmitted } from "./tender-form";
 import { ownsTender } from "./viewer";
 
@@ -75,6 +81,9 @@ export const tenderProblems = [
   "not_owner",
   "not_owner_outcome",
   "unassignable",
+  "nobody_picked",
+  "someone_unassignable",
+  "nothing_to_price",
   "incomplete",
   "invalid_date",
   "deadlines_out_of_order",
@@ -86,6 +95,12 @@ export const tenderProblems = [
   "repeated_item",
   "last_item",
   "invalid_outcome",
+  // The question asked before a win or a loss named other people than would be told now.
+  "news_changed",
+  // Decided otherwise since the page was read, there or in another tab.
+  "outcome_changed",
+  // The question asked before an Item is removed named other things than would go now.
+  "losses_changed",
   "plan_limit",
   "failed",
   // No answer came, from the server or from the database behind it, so the save may have
@@ -570,10 +585,15 @@ export async function updateTenderItem(
 /**
  * Remove an Item, unless it is the only one left. A Tender asks for at least one
  * product by definition, so emptying it is a delete of the Tender wearing a disguise.
+ *
+ * `named` is what the question said would go, as `lossesMark` writes it. What goes is looked up
+ * again for the same reader first, and where it differs nothing is removed. Null from a page that
+ * sends none, which is then not held to it.
  */
 export async function removeTenderItem(
   itemId: string,
   store: SessionCookieStore,
+  named: string | null = null,
 ): Promise<TenderResult> {
   const caller = await currentUser(store);
 
@@ -596,11 +616,150 @@ export async function removeTenderItem(
 
   if ((siblings ?? []).length <= 1) return { ok: false, reason: "last_item" };
 
+  if (named !== null) return removeAsNamed(itemId, named, caller.id, store);
+
   const { error } = await supabase.from("tender_items").delete().eq("id", itemId);
 
   // `plan_limit` only when somebody else removed the siblings since they were read, and
   // this delete would have emptied a decided Tender.
   return error === null ? { ok: true } : { ok: false, reason: writeProblem(error) };
+}
+
+/**
+ * Remove an Item if `named` is still what goes with it. What is on it is read first, and the
+ * database removes it only while that is what is there: no other price, photo, picture or name. It
+ * waits for a save that is under way, so nothing comes in between (`remove_item_as_seen`).
+ */
+async function removeAsNamed(
+  itemId: string,
+  named: string,
+  callerId: string,
+  store: SessionCookieStore,
+): Promise<TenderResult> {
+  const seen = await seenOn(itemId, store);
+
+  if (seen === "unread") return { ok: false, reason: "failed" };
+  if (seen === null) return { ok: false, reason: "not_found" };
+
+  const now = await lossesNow(itemId, callerId, store);
+
+  if (now === null) return { ok: false, reason: "failed" };
+  if (now !== named) return { ok: false, reason: "losses_changed" };
+
+  const { data: answer, error } = await createSessionClient(store).rpc("remove_item_as_seen", {
+    item: itemId,
+    seen: fingerprintOf(seen),
+  });
+
+  if (error !== null) return { ok: false, reason: writeProblem(error) };
+  if (answer === "removed") return { ok: true };
+
+  return { ok: false, reason: answer === "changed" ? "losses_changed" : "not_found" };
+}
+
+type SeenItem = { productName: string; ids: string[] };
+
+/**
+ * An Item's name and the id of every price, photo and picture this reader sees on it. Each list is
+ * read to its end, because the database compares it with all there are. Null where there is no Item.
+ */
+async function seenOn(
+  itemId: string,
+  store: SessionCookieStore,
+): Promise<SeenItem | null | "unread"> {
+  const supabase = createSessionClient(store);
+  const { data: item, error } = await supabase
+    .from("tender_items")
+    .select("product_name")
+    .eq("id", itemId)
+    .maybeSingle();
+
+  if (error !== null) return "unread";
+  if (item === null) return null;
+
+  try {
+    const lists = await Promise.all([
+      everyRow<{ id: string }>((from, to) =>
+        supabase
+          .from("quotes")
+          .select("id")
+          .eq("tender_item_id", itemId)
+          .order("id")
+          .range(from, to),
+      ),
+      everyRow<{ id: string }>((from, to) =>
+        supabase
+          .from("quote_photos")
+          .select("id, quotes!inner(id)")
+          .eq("quotes.tender_item_id", itemId)
+          .order("id")
+          .range(from, to),
+      ),
+      everyRow<{ id: string }>((from, to) =>
+        supabase
+          .from("reference_images")
+          .select("id")
+          .eq("tender_item_id", itemId)
+          .order("id")
+          .range(from, to),
+      ),
+    ]);
+
+    return { productName: item.product_name, ids: lists.flat().map(({ id }) => id) };
+  } catch {
+    return "unread";
+  }
+}
+
+/**
+ * Every row that was seen on an Item, and its name, as short for many as for none. The database
+ * writes the same of what is there in `remove_item_as_seen`: change one, change the other.
+ */
+function fingerprintOf({ productName, ids }: SeenItem): string {
+  return createHash("sha256")
+    .update(`${ids.toSorted().join(",")}\n${productName}`)
+    .digest("hex");
+}
+
+/**
+ * What this reader would be told goes with an Item, were they asked now. By what they may know:
+ * a colleague's answer is about their own prices, whatever else is on the Item. Null when it
+ * could not be read.
+ */
+async function lossesNow(
+  itemId: string,
+  callerId: string,
+  store: SessionCookieStore,
+): Promise<string | null> {
+  const supabase = createSessionClient(store);
+  const [{ data: item }, { count, error }] = await Promise.all([
+    supabase
+      .from("tender_items")
+      .select("product_name, tender_id, tender:tenders(owner_user_id)")
+      .eq("id", itemId)
+      .maybeSingle()
+      .overrideTypes<
+        { product_name: string; tender_id: string; tender: { owner_user_id: string } | null },
+        { merge: false }
+      >(),
+    supabase
+      .from("reference_images")
+      .select("id", { count: "exact", head: true })
+      .eq("tender_item_id", itemId),
+  ]);
+
+  if (!item?.tender || error !== null || count === null) return null;
+
+  const prices = await pricesThatGo(
+    { id: item.tender_id, ownerUserId: item.tender.owner_user_id, items: [{ id: itemId }] },
+    [],
+    callerId,
+    store,
+  );
+
+  return prices === null
+    ? null
+    : lossesMark(item.product_name, prices.get(itemId) ?? [], count);
 }
 
 /**
@@ -686,6 +845,8 @@ export async function setItemOutcome(
     itemId,
     outcome,
     decidedAt,
+    told = null,
+    shown,
   }: {
     itemId: string;
     /**
@@ -697,6 +858,17 @@ export async function setItemOutcome(
     outcome: string | null;
     /** Ignored when the Outcome is being taken back off: there is no decision to date. */
     decidedAt: Date;
+    /**
+     * Whom and which Item the question named, as `newsMark` writes it. Null from a page that
+     * sends none, which is then not held to it. It decides nothing about who may save.
+     */
+    told?: string | null;
+    /**
+     * The Outcome the page showed when this one was picked, as posted. Where another one is
+     * saved by now nothing is written, and nobody is told twice. Undefined from a page that
+     * sends none.
+     */
+    shown?: string | null;
   },
   store: SessionCookieStore,
   /** Both outbound transports, injected so a test can stand at them (ADR-0012, ADR-0034). */
@@ -713,11 +885,14 @@ export async function setItemOutcome(
   const supabase = createSessionClient(store);
   const { data: item, error: unread } = await supabase
     .from("tender_items")
-    .select("outcome, org_id, tender_id, tender:tenders(owner_user_id)")
+    .select(
+      "product_name, outcome, org_id, tender_id, tender:tenders(owner_user_id)",
+    )
     .eq("id", itemId)
     .maybeSingle()
     .overrideTypes<
       {
+        product_name: string;
         outcome: ItemOutcome | null;
         org_id: string;
         tender_id: string;
@@ -737,6 +912,10 @@ export async function setItemOutcome(
     return { ok: false, reason: "not_owner_outcome" };
   }
 
+  if (shown !== undefined && shown !== item.outcome) {
+    return { ok: false, reason: "outcome_changed" };
+  }
+
   // Recording the Outcome an Item already has is not a decision, and must not re-date the
   // one that was really taken. `outcome_at` is what "won this month" is counted on, so a
   // save that changed nothing would quietly move a January win into August.
@@ -753,27 +932,58 @@ export async function setItemOutcome(
     return { ok: false, reason: "plan_limit" };
   }
 
-  const { data, error } = await supabase
+  // Asked last before the write: a price, a colleague, a group or a name that came since the page
+  // was read makes it another question, and what is sent cannot be taken back.
+  const audience = isAnnounced(outcome)
+    ? await outcomeAudience({ itemId, productName: item.product_name }, item.org_id)
+    : null;
+
+  if (isAnnounced(outcome)) {
+    if (audience === null) return { ok: false, reason: "failed" };
+    if (told !== null && markOf(audience) !== told) return { ok: false, reason: "news_changed" };
+  }
+
+  const update = supabase
     .from("tender_items")
     .update({
       outcome,
       outcome_at: outcome === null ? null : decidedAt.toISOString(),
     })
-    .eq("id", itemId)
-    .select("id");
+    .eq("id", itemId);
+  // What was asked about is the Item by the name that was read.
+  const write =
+    audience !== null && told !== null ? update.eq("product_name", item.product_name) : update;
+  // Only over the Outcome that was read: of two saves at once one writes, and one finds nothing.
+  const { data, error } = await (
+    item.outcome === null ? write.is("outcome", null) : write.eq("outcome", item.outcome)
+  ).select("id");
 
   if (error !== null) return { ok: false, reason: outcomeWriteProblem(error) };
 
-  // Still checked after the write: the read above and this update are two statements, and
-  // the Item can go between them.
-  if (data.length !== 1) return { ok: false, reason: "not_found" };
+  // The read above and this update are two statements, and the Item can be decided, renamed
+  // or go between them.
+  if (data.length !== 1) {
+    const { data: still, error: unknown } = await supabase
+      .from("tender_items")
+      .select("outcome")
+      .eq("id", itemId)
+      .maybeSingle();
+
+    if (unknown !== null) return { ok: false, reason: "failed" };
+    if (still === null) return { ok: false, reason: "not_found" };
+
+    return {
+      ok: false,
+      reason: still.outcome === item.outcome ? "news_changed" : "outcome_changed",
+    };
+  }
 
   // Only `won` and `lost` are news, and only once: the equality check above has already
-  // turned re-recording the same Outcome into a no-op, so this cannot post twice for one
-  // decision. The announcement is best effort and never fails the write — see
+  // turned re-recording the same Outcome into a no-op, and the write went over the Outcome
+  // read there, so this cannot post twice for one decision. The announcement is best effort and never fails the write — see
   // `./outcome-news.ts` for why that is the opposite call from the reminder schedule.
-  if (outcome === "won" || outcome === "lost") {
-    await announceOutcome({ itemId, outcome }, outbound);
+  if (isAnnounced(outcome) && audience !== null) {
+    await announceOutcome({ itemId, outcome, audience }, outbound);
   }
 
   return { ok: true };
@@ -811,6 +1021,89 @@ export async function addAssignee(
     );
 
   return error === null ? { ok: true } : { ok: false, reason: "failed" };
+}
+
+/**
+ * The same people on every Item of a Tender that has no price yet, for its Owner. It only adds.
+ *
+ * Which Items those are is read here, at the moment of saving, and never taken from the page:
+ * one added since gets the people too, and one priced since does not. `added` is what was new:
+ * how many people, and on how many Items. One statement for all of it, so that either all of it is saved or nothing is.
+ */
+export async function addAssigneesToUnpriced(
+  { tenderId, userIds }: { tenderId: string; userIds: string[] },
+  store: SessionCookieStore,
+): Promise<TenderResult<{ added: { people: number; items: number } }>> {
+  const caller = await currentUser(store);
+
+  if (!caller) return { ok: false, reason: "forbidden" };
+
+  const supabase = createSessionClient(store);
+  const { data: tender, error: unread } = await supabase
+    .from("tenders")
+    .select("owner_user_id, submitted_at")
+    .match(inOrg(caller.orgId, tenderId))
+    .maybeSingle();
+
+  if (unread !== null) return { ok: false, reason: "failed" };
+  if (!tender) return { ok: false, reason: "not_found" };
+
+  if (!ownsTender({ ownerUserId: tender.owner_user_id, callerId: caller.id })) {
+    return { ok: false, reason: "forbidden" };
+  }
+
+  const people = [...new Set(userIds)];
+
+  if (people.length === 0) return { ok: false, reason: "nobody_picked" };
+
+  const problem = await assignableProblem(people, caller.orgId);
+
+  if (problem !== null) {
+    return { ok: false, reason: problem === "failed" ? "failed" : "someone_unassignable" };
+  }
+
+  const items = await everyRow<{ id: string; outcome: ItemOutcome | null }>((from, to) =>
+    supabase
+      .from("tender_items")
+      .select("id, outcome")
+      .eq("tender_id", tenderId)
+      .order("id")
+      .range(from, to),
+  );
+  const answers = await countItemSourcing(
+    items.map((item) => item.id),
+    store,
+  );
+  const unpriced = items.filter(({ id, outcome }) =>
+    needsPrice(tender.submitted_at, {
+      outcome,
+      priced: (answers.get(id)?.quoteCount ?? 0) > 0,
+      noSupplier: (answers.get(id)?.noSupplierFoundCount ?? 0) > 0,
+    }),
+  );
+
+  if (unpriced.length === 0) return { ok: false, reason: "nothing_to_price" };
+
+  // What comes back are the rows that were not there before.
+  const { data: rows, error } = await supabase
+    .from("tender_item_assignees")
+    .upsert(
+      unpriced.flatMap(({ id }) =>
+        people.map((userId) => ({ tender_item_id: id, user_id: userId, org_id: caller.orgId })),
+      ),
+      { onConflict: "tender_item_id,user_id", ignoreDuplicates: true },
+    )
+    .select("tender_item_id, user_id");
+
+  if (error !== null) return { ok: false, reason: "failed" };
+
+  return {
+    ok: true,
+    added: {
+      people: new Set(rows.map((row) => row.user_id)).size,
+      items: new Set(rows.map((row) => row.tender_item_id)).size,
+    },
+  };
 }
 
 export async function removeAssignee(
@@ -1117,7 +1410,7 @@ async function standingProblem(
 }
 
 /**
- * Can this person be given a Tender — as its Owner, or as an Assignee?
+ * Can this person be given a Tender — as its Owner, or as an Assignee? Of several, can each?
  *
  * Asked of `orgId`, which is the caller's own and the organisation the save writes to, so
  * "no such person" and "somebody else's colleague" are the same answer, which is the answer
@@ -1131,23 +1424,35 @@ async function standingProblem(
  *
  * The refusal is `unassignable`, never `not_found`: what is missing is the *person*, and
  * on /tenders/new there is no Tender to report as gone. The two share a shape and cannot
- * share a sentence.
+ * share a sentence. A read that failed says nothing about the person, and is `failed`.
  */
 async function assignableProblem(
-  userId: string,
+  people: string | string[],
   orgId: string,
 ): Promise<TenderProblem | null> {
-  if (!userId) return "incomplete";
+  const userIds = [people].flat();
 
-  const { data } = await createServiceClient()
-    .from("memberships")
-    .select("user_id")
-    .eq("user_id", userId)
-    .eq("org_id", orgId)
-    .is("disabled_at", null)
-    .maybeSingle();
+  if (userIds.some((userId) => !userId)) return "incomplete";
 
-  return data ? null : "unassignable";
+  const service = createServiceClient();
+  let isUnread = false;
+  const live = await inBatches(userIds, async (some) => {
+    const { data, error } = await service
+      .from("memberships")
+      .select("user_id")
+      .in("user_id", some)
+      .eq("org_id", orgId)
+      .is("disabled_at", null);
+
+    // An id that is no uuid is an answer too: there is no such person.
+    if (error !== null && error.code !== "22P02") isUnread = true;
+
+    return data ?? [];
+  });
+
+  if (isUnread) return "failed";
+
+  return live.length === userIds.length ? null : "unassignable";
 }
 
 /**

@@ -1,24 +1,26 @@
 "use client";
 
 import { memo, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { CircleAlert, FileSpreadsheet } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 
+import { MoreTrigger, Pop, menuRow } from "@/components/request/pop";
 import type { Entry, ItemList } from "@/components/tenders/use-item-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useIsLive } from "@/components/ui/use-is-live";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  fieldLimits,
   parseQuantity,
-  type ItemLine,
   type LineFields,
   type LineProblem,
 } from "@/lib/item-list/lines";
+import { cn } from "@/lib/utils";
 
 /**
- * One box for a client's list, and then what Awardley understood of it, with the lines
- * that need somebody first. Nothing is saved from here: the form around it does that, and
+ * One box for a client's list, and then what Awardley understood of it, in the client's
+ * own order. Nothing is saved from here: the form around it does that, and
  * while it is `saving` the lines can be read and not changed. What was sent is what is on
  * the screen, and a success clears it.
  */
@@ -27,7 +29,11 @@ export function ItemListBox({
   domId,
   saving,
   focusedAtSave,
+  offset = 0,
+  inPanel = false,
 }: {
+  offset?: number;
+  inPanel?: boolean;
   list: ItemList;
   domId: string;
   saving: boolean;
@@ -35,6 +41,8 @@ export function ItemListBox({
   focusedAtSave: RefObject<Element | null>;
 }) {
   const t = useTranslations("tenders.list");
+  const items = useTranslations("tenders.item");
+  const root = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLParagraphElement>(null);
   const boxWasShown = useRef(list.showBox);
 
@@ -42,6 +50,12 @@ export function ItemListBox({
   // here afterwards, it goes back; or to what is said of the list, if the button now waits.
   useEffect(() => {
     const focused = focusedAtSave.current;
+
+    const invalid = root.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (!saving && focused && invalid) {
+      invalid.focus();
+      return;
+    }
 
     if (saving || !(focused instanceof HTMLElement) || focused === document.body) return;
     if (document.activeElement !== document.body) return;
@@ -53,8 +67,11 @@ export function ItemListBox({
   // The box somebody was in has gone, and focus with it: put them at what replaced it.
   // Going the other way puts them back in the box to edit or paste again.
   useEffect(() => {
-    if (boxWasShown.current && !list.showBox) summary.current?.focus();
-    else if (!boxWasShown.current && list.showBox) {
+    if (boxWasShown.current && !list.showBox) {
+      const first = root.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const client = domId === "new-tender" ? document.getElementById("clientName") : null;
+      (first ?? client ?? summary.current)?.focus();
+    } else if (!boxWasShown.current && list.showBox) {
       document.getElementById(`${domId}-list`)?.focus();
     }
 
@@ -78,24 +95,35 @@ export function ItemListBox({
   }, []);
 
   return (
-    <div className="flex min-w-0 flex-col gap-field">
-      {list.showBox ? <Box list={list} domId={domId} /> : null}
+    <div ref={root} className="relative flex min-w-0 flex-col gap-2">
+      {list.showBox ? <Box list={list} domId={domId} inPanel={inPanel} /> : null}
 
       {/* Always in the document, so that a screen reader hears it fill. */}
       <div role="status" className="flex min-w-0 flex-col gap-1 empty:hidden">
         {list.showBox ? null : (
-          <p ref={summary} tabIndex={-1} className="type-subhead outline-none">
-            {list.lines.length === 0 ? t("empty") : t("found", { count: list.lines.length })}
-          </p>
+          <div
+            className={cn(
+              "flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5",
+              !inPanel && "bg-muted/50",
+            )}
+          >
+            {!inPanel && <h2 className="type-subhead">{items("plural")}</h2>}
+            <p ref={summary} tabIndex={-1} className="type-quiet min-w-0 break-words outline-none">
+              {list.lines.length === 0 ? t("empty") : t("found", { count: list.lines.length })}
+            </p>
+            {list.file ? (
+              <span className="type-quiet min-w-0 break-words">{list.file.name}</span>
+            ) : null}
+          </div>
         )}
         {!list.showBox && list.lines.length > 0 ? (
           <>
             {list.markedCount > 0 ? (
-              <p className="type-quiet">{t("needLook", { count: list.markedCount })}</p>
+              <p className="sr-only">{t("needLook", { count: list.markedCount })}</p>
             ) : null}
             {list.tooLong ? <p className="type-quiet">{t("unread.list_too_long")}</p> : null}
             {list.markedCount === 0 && !list.tooLong ? (
-              <p className="type-quiet">{t("ready")}</p>
+              <p className="sr-only">{t("ready")}</p>
             ) : null}
           </>
         ) : null}
@@ -121,10 +149,12 @@ export function ItemListBox({
 
       {list.showBox ? null : (
         <Lines
+          offset={offset}
+          inPanel={inPanel}
           list={list}
           domId={domId}
           saving={saving}
-          // A line put away or removed takes the focused button with it.
+          // Removing the last row takes the focused button with it.
           onSettled={() => summary.current?.focus({ preventScroll: true })}
         />
       )}
@@ -132,31 +162,46 @@ export function ItemListBox({
   );
 }
 
-function Box({ list, domId }: { list: ItemList; domId: string }) {
+function Box({ list, domId, inPanel }: { list: ItemList; domId: string; inPanel: boolean }) {
   const t = useTranslations("tenders.list");
+  const live = useIsLive();
   const picker = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState("");
+
+  function readFile(file: File) {
+    setFileName(file.name);
+    void list.readFile(file);
+  }
+
+  useEffect(() => {
+    if (list.problem) document.getElementById(`${domId}-list`)?.focus();
+  }, [domId, list.problem]);
 
   return (
     <div
-      className="flex min-w-0 flex-col gap-label"
+      className="flex min-w-0 flex-col gap-label lg:max-w-[40.5rem]"
       onDrop={(event) => {
         const [file] = event.dataTransfer.files;
 
         if (!file) return;
 
         event.preventDefault();
-        void list.readFile(file);
+        readFile(file);
       }}
     >
       <Label htmlFor={`${domId}-list`}>{t("label")}</Label>
       <Textarea
         id={`${domId}-list`}
         value={list.text}
-        rows={5}
+        readOnly={!live}
+        data-first=""
+        rows={10}
         placeholder={t("placeholder")}
-        aria-describedby={`${domId}-list-hint`}
-        className="max-h-80 min-h-32"
+        aria-describedby={`${domId}-list-${list.problem ? "error" : "hint"}`}
+        aria-invalid={list.problem ? true : undefined}
+        className="max-h-80 min-h-56 lg:min-h-58"
         onChange={(event) => {
+          setFileName("");
           list.setText(event.target.value);
 
           // Pasted is finished; typed is not, and has the button.
@@ -165,35 +210,35 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
           }
         }}
       />
-      {/* One row for both, so nothing underneath jumps when a file starts being read. */}
-      <p id={`${domId}-list-hint`} role="status" className="type-quiet min-w-0 break-words">
-        {list.reading ? t("reading") : t("hint")}
-      </p>
-
-      {list.problem ? (
-        <p
-          role="alert"
-          className="border-destructive/40 bg-destructive/10 text-destructive rounded-surface border px-3 py-2 text-sm"
+      {/* Keep the hint’s height when it wraps on a phone. */}
+      <p id={`${domId}-list-hint`} role="status" className="type-quiet grid min-w-0 break-words">
+        <span
+          aria-hidden={list.reading}
+          className={cn("col-start-1 row-start-1", list.reading && "invisible")}
         >
-          {t(`unread.${list.problem}`)}
-        </p>
-      ) : null}
+          {t("hint")}
+        </span>
+        {list.reading && <span className="col-start-1 row-start-1">{t("reading")}</span>}
+      </p>
 
       <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
-          disabled={list.reading || list.text.trim() === ""}
-          onClick={() => list.read(list.text)}
+          variant={domId === "new-tender" || inPanel ? "default" : "outline"}
+          disabled={!live || list.reading || list.text.trim() === ""}
+          onClick={() => {
+            setFileName("");
+            list.read(list.text);
+          }}
         >
           {t("read")}
         </Button>
         <Button
           type="button"
           variant="outline"
-          disabled={list.reading}
+          disabled={!live || list.reading}
           onClick={() => picker.current?.click()}
         >
-          <FileSpreadsheet aria-hidden="true" />
           {t("chooseFile")}
         </Button>
         {list.lines.length > 0 || list.unreadRows.length > 0 ? (
@@ -203,6 +248,7 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
         ) : null}
         <input
           ref={picker}
+          disabled={!live}
           type="file"
           hidden
           aria-label={t("chooseFile")}
@@ -210,13 +256,19 @@ function Box({ list, domId }: { list: ItemList; domId: string }) {
           onChange={(event) => {
             const [file] = event.target.files ?? [];
 
-            if (file) void list.readFile(file);
+            if (file) readFile(file);
 
             // Or picking the same file again, corrected and saved, fires nothing.
             event.target.value = "";
           }}
         />
       </div>
+      {list.problem ? (
+        <p role="alert" id={`${domId}-list-error`} className="text-destructive text-sm">
+          {fileName && <span className="break-all">{fileName} · </span>}
+          {t(`unread.${list.problem}`)}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -242,11 +294,7 @@ function UnreadRows({ rows }: { rows: string[] }) {
         ))}
       </ul>
       {rows.length > shown ? (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setShown(shown + unreadStep)}
-        >
+        <Button type="button" variant="outline" onClick={() => setShown(shown + unreadStep)}>
           {t("moreUnread", { count: Math.min(unreadStep, rows.length - shown) })}
         </Button>
       ) : null}
@@ -270,10 +318,9 @@ function UnreadRow({ row }: { row: string }) {
   );
 }
 
-/** Ready lines drawn before somebody asks for the rest, so the button stays in reach. */
-const readyShown = 10;
-
 function Lines({
+  offset,
+  inPanel,
   list,
   domId,
   saving,
@@ -282,22 +329,20 @@ function Lines({
   list: ItemList;
   domId: string;
   saving: boolean;
+  offset: number;
+  inPanel: boolean;
   onSettled: () => void;
 }) {
   const t = useTranslations("tenders.list");
-  const [showAll, setShowAll] = useState(false);
+  const item = useTranslations("tenders.item");
   const container = useRef<HTMLDivElement>(null);
-  const marked = list.entries.filter((entry) => entry.place === "marked");
-  const ready = list.entries.filter((entry) => entry.place === "ready");
-  const visibleReady = showAll ? ready : ready.slice(0, readyShown);
-
   // Focus goes to the next line in view, else the one before, else what is said of no lines.
   const focusAfterRemove = (removedId: number) => {
-    const buttons = [
-      ...(container.current?.querySelectorAll<HTMLButtonElement>("[data-line-toggle]") ?? []),
-    ];
-    const index = buttons.findIndex(
-      (button) => button.id === `${domId}-line-${removedId}-toggle`,
+    const buttons = [...(container.current?.querySelectorAll("li") ?? [])].map((row) =>
+      row.querySelector<HTMLElement>("[data-line-toggle], input"),
+    );
+    const index = buttons.findIndex((button) =>
+      button?.id.startsWith(`${domId}-line-${removedId}-`),
     );
     const next = buttons[index + 1] ?? buttons[index - 1];
 
@@ -306,148 +351,64 @@ function Lines({
   };
 
   return (
-    <div ref={container} className="flex min-w-0 flex-col gap-field">
-      {[marked, visibleReady].map((entries, half) =>
-        entries.length === 0 ? null : (
-          <ul
-            key={half}
-            className="bg-card rounded-surface shadow-surface min-w-0 overflow-hidden"
+    <div ref={container} className="@container min-w-0">
+      {list.lines.length > 0 && (
+        <>
+          {!inPanel && (
+            <p className="type-quiet ml-7 lg:@min-[41rem]:hidden">
+              {[
+                item("productName"),
+                item("description"),
+                item("quantity"),
+                item("materialCode"),
+                item("clientRequestNumber"),
+              ].join(" · ")}
+            </p>
+          )}
+          <div
+            aria-hidden
+            className={cn(
+              columns,
+              "text-muted-foreground hidden py-1 text-xs lg:@min-[41rem]:grid",
+            )}
           >
-            {entries.map((entry) => (
+            <span className="col-span-2">{item("productName")}</span>
+            <span>{item("description")}</span>
+            <span>{item("quantity")}</span>
+            <span>{item("materialCode")}</span>
+            <span>{item("clientRequestNumber")}</span>
+          </div>
+          <ol>
+            {list.entries.map((entry, index) => (
               <Line
                 key={entry.line.id}
+                number={offset + index + 1}
                 domId={`${domId}-line-${entry.line.id}`}
                 entry={entry}
                 list={list}
                 saving={saving}
-                onSettled={onSettled}
                 onRemoved={focusAfterRemove}
               />
             ))}
-          </ul>
-        ),
+          </ol>
+        </>
       )}
-      <div className="flex flex-wrap items-center gap-3">
-        {!showAll && ready.length > readyShown ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowAll(true)}
-          >
-            {t("showAll", { count: ready.length })}
-          </Button>
-        ) : null}
-        <Button
+      {!inPanel && (
+        <button
           type="button"
-          variant={list.lines.length === 0 ? "outline" : "ghost"}
-          // The only way to the box, so nothing is pasted or picked over a list being saved.
+          className="text-muted-foreground ml-7 min-h-11 text-sm underline underline-offset-3 lg:min-h-8"
           disabled={saving}
           onClick={list.openBox}
         >
           {t("change")}
-        </Button>
-      </div>
+        </button>
+      )}
     </div>
   );
 }
 
-/**
- * One line, shut or open. Redrawn only when it changed, or a keystroke is 500 rows of work
- * on a phone. The functions are not compared: each works on the state as it then is.
- */
-const Line = memo(
-  function Line({
-    domId,
-    entry: { line, problems: wrong, open, place },
-    list,
-    saving,
-    onSettled,
-    onRemoved,
-  }: {
-    domId: string;
-    entry: Entry;
-    list: ItemList;
-    saving: boolean;
-    onSettled: () => void;
-    onRemoved: (id: number) => void;
-  }) {
-    const t = useTranslations("tenders");
-    const quantity = parseQuantity(line.quantity);
-    const amount =
-      quantity === null || line.unit === ""
-        ? [line.quantity, line.unit].filter(Boolean).join(" ")
-        : t("item.quantified", { quantity, unit: line.unit });
-    const codes = [line.materialCode, line.clientRequestNumber].filter(Boolean);
-
-    return (
-      <li className="border-hairline-soft min-w-0 not-first:border-t">
-        <button
-          id={`${domId}-toggle`}
-          data-line-toggle=""
-          type="button"
-          aria-expanded={open}
-          onClick={() => list.toggle(line.id, place)}
-          className="hover:bg-muted/50 flex min-h-11 lg:min-h-8 w-full min-w-0 cursor-pointer flex-col items-start justify-center gap-0.5 px-4 py-2 text-left transition-colors focus-visible:-outline-offset-2"
-        >
-          <span className="max-w-full min-w-0 text-sm font-medium break-words">
-            {line.productName || t("list.noName")}
-          </span>
-          {amount || codes.length > 0 ? (
-            <span className="text-muted-foreground max-w-full min-w-0 text-xs break-words">
-              {[amount, ...codes].filter(Boolean).join(" · ")}
-            </span>
-          ) : null}
-          {wrong.length > 0 ? (
-            <span
-              data-line-problems=""
-              className="text-destructive flex max-w-full min-w-0 items-start gap-1.5 text-xs font-medium break-words"
-            >
-              <CircleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-              <span className="min-w-0 break-words">
-                {wrong.map((problem) => t(`list.problem.${problem}`)).join(" · ")}
-              </span>
-            </span>
-          ) : null}
-        </button>
-
-        {open ? (
-          <div className="border-hairline-soft flex min-w-0 flex-col gap-field border-t p-4">
-            <LineInputs domId={domId} line={line} wrong={wrong} list={list} saving={saving} />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  list.toggle(line.id, place);
-                  onSettled();
-                }}
-              >
-                {t("list.done")}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={saving}
-                onClick={() => {
-                  list.remove(line.id);
-                  onRemoved(line.id);
-                }}
-              >
-                {t("item.remove")}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </li>
-    );
-  },
-  ({ entry: before, saving: wasSaving }, { entry: after, saving }) =>
-    wasSaving === saving &&
-    before.line === after.line &&
-    before.problems.join() === after.problems.join() &&
-    before.open === after.open &&
-    before.place === after.place,
-);
+const columns =
+  "lg:@min-[41rem]:grid-cols-[1.75rem_minmax(0,1.6fr)_minmax(0,1fr)_7rem_7rem_10rem_2rem]";
 
 const atFault: Partial<Record<keyof LineFields, LineProblem[]>> = {
   productName: ["no_name"],
@@ -456,59 +417,232 @@ const atFault: Partial<Record<keyof LineFields, LineProblem[]>> = {
   materialCode: ["code_on_tender", "repeated_line"],
 };
 
-function LineInputs({
-  domId,
-  line,
-  wrong,
-  list,
-  saving,
-}: {
-  domId: string;
-  line: ItemLine;
-  wrong: LineProblem[];
-  list: ItemList;
-  saving: boolean;
-}) {
-  const t = useTranslations("tenders.item");
+/** A keystroke redraws one row, and any whose code it now shares. The callbacks all
+ * work on the current list, even when the row itself has stayed the same. */
+const Line = memo(
+  function Line({
+    number,
+    domId,
+    entry: { line, problems, open, marked },
+    list,
+    saving,
+    onRemoved,
+  }: {
+    number: number;
+    domId: string;
+    entry: Entry;
+    list: ItemList;
+    saving: boolean;
+    onRemoved: (id: number) => void;
+  }) {
+    const t = useTranslations("tenders");
+    const format = useFormatter();
+    const [menu, setMenu] = useState(false);
+    const [editing, setEditing] = useState<keyof LineFields | null>(null);
+    const quantity = parseQuantity(line.quantity);
+    const name = t("request.itemNumber", { number });
+    const toggle = () => list.toggle(line.id);
+    const remove = () => {
+      if (saving) return;
+      list.remove(line.id);
+      onRemoved(line.id);
+    };
 
-  const field = (name: keyof LineFields): ReactNode => (
-    <div className="flex min-w-0 flex-col gap-label">
-      <Label htmlFor={`${domId}-${name}`}>{t(name)}</Label>
-      {/* Text and not `type="number"`, which throws away a "10-20" it cannot parse and
-          leaves an empty box where the thing to correct was. */}
-      <Input
-        id={`${domId}-${name}`}
-        value={line[name]}
-        // Not `disabled`, which would take the focus out of it.
-        readOnly={saving}
-        inputMode={name === "quantity" ? "decimal" : undefined}
-        placeholder={name === "unit" ? t("unitPlaceholder") : undefined}
-        aria-invalid={atFault[name]?.some((problem) => wrong.includes(problem)) || undefined}
-        // The primitive's invalid ring takes the place of the focus ring and its border is
-        // under 3:1 in the dark. Here the border says invalid and the ring says focus.
-        onChange={(event) => list.change(line.id, { [name]: event.target.value })}
-        onKeyDown={(event) => {
-          // Enter in here means "done with this field". In a form it means "save it all".
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
-        }}
-      />
-    </div>
-  );
+    function field(key: keyof LineFields, shown: ReactNode = line[key]) {
+      const label = t(`item.${key}`);
+      const id = `${domId}-${key}`;
+      const problem =
+        line[key].length > fieldLimits[key]
+          ? "too_long"
+          : atFault[key]?.find((one) => problems.includes(one));
+      const correct =
+        problem || editing === key || atFault[key]?.some((one) => marked.includes(one));
+
+      if (!open && !correct) return shown;
+
+      return (
+        <span
+          className={cn(
+            "flex min-w-0 flex-col gap-1",
+            !open && key === "quantity" && "w-20 lg:w-14",
+          )}
+        >
+          <Label className={open ? undefined : "sr-only"} htmlFor={id}>
+            {label}
+          </Label>
+          <Input
+            id={id}
+            value={line[key]}
+            readOnly={saving}
+            inputMode={key === "quantity" ? "decimal" : undefined}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${id}-error` : undefined}
+            className="scroll-my-40 text-foreground"
+            onFocus={() => setEditing(key)}
+            onBlur={() => setEditing(null)}
+            onChange={(event) => list.change(line.id, { [key]: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault();
+            }}
+          />
+          {problem && (
+            <span id={`${id}-error`} data-line-problems="" className="text-destructive text-xs">
+              {t(`list.problem.${problem}`)}
+            </span>
+          )}
+        </span>
+      );
+    }
+
+    const product = (
+      <button
+        type="button"
+        id={`${domId}-toggle`}
+        data-line-toggle=""
+        aria-expanded={open}
+        aria-label={`${name} · ${line.productName || t("list.noName")}`}
+        className="min-h-11 w-full min-w-0 scroll-my-40 text-left font-medium [overflow-wrap:anywhere] lg:min-h-8"
+        onClick={toggle}
+      >
+        {line.productName || t("list.noName")}
+      </button>
+    );
+
+    return (
+      <li
+        aria-label={name}
+        className="border-hairline-soft hover:bg-hover min-w-0 break-words not-first:border-t lg:@min-[41rem]:not-first:border-0"
+      >
+        <div
+          className={cn(
+            columns,
+            "grid min-h-10 grid-cols-[1.75rem_minmax(0,1fr)_2.75rem] items-center py-1 text-sm",
+          )}
+        >
+          <span className="text-muted-foreground text-xs tabular-nums">{number}</span>
+          <div className="min-w-0 pr-2">{open ? product : field("productName", product)}</div>
+          {!open && (
+            <>
+              <div className="text-muted-foreground col-start-2 min-w-0 pr-2 [overflow-wrap:anywhere] lg:@min-[41rem]:col-start-3">
+                {field("description")}
+              </div>
+              <div className="text-muted-foreground col-start-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 tabular-nums lg:@min-[41rem]:col-span-3 lg:@min-[41rem]:col-start-4 lg:@min-[41rem]:grid lg:@min-[41rem]:grid-cols-subgrid lg:@min-[41rem]:gap-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-1 pr-2 [overflow-wrap:anywhere]">
+                  {field(
+                    "quantity",
+                    <span>
+                      {quantity === null ? line.quantity : format.number(quantity)}
+                    </span>,
+                  )}
+                  {field("unit", <span>{line.unit}</span>)}
+                </div>
+                <div className="min-w-0 pr-2 [overflow-wrap:anywhere] empty:p-0">
+                  {field("materialCode")}
+                </div>
+                <div className="min-w-0 pr-2 [overflow-wrap:anywhere] empty:p-0">
+                  {field("clientRequestNumber")}
+                </div>
+              </div>
+            </>
+          )}
+          <div className="col-start-3 row-start-1 self-start justify-self-end lg:@min-[41rem]:col-start-7">
+            <Pop
+              open={menu}
+              onOpenChange={setMenu}
+              label={name}
+              trigger={<MoreTrigger label={t("request.moreItem", { number })} />}
+            >
+              <button
+                type="button"
+                className={menuRow}
+                onClick={() => {
+                  setMenu(false);
+                  if (!open) toggle();
+                  requestAnimationFrame(() =>
+                    document.getElementById(`${domId}-productName`)?.focus(),
+                  );
+                }}
+              >
+                {t("request.editItem")}
+              </button>
+              <button
+                type="button"
+                className={cn(menuRow, "text-destructive")}
+                disabled={saving}
+                onClick={remove}
+              >
+                {t("item.remove")}
+              </button>
+            </Pop>
+          </div>
+        </div>
+        {open && (
+          <div className="grid min-w-0 grid-cols-2 gap-3 pb-3">
+            <div className="col-span-2">{field("productName")}</div>
+            <div className="col-span-2">{field("description")}</div>
+            {field("quantity")}
+            {field("unit")}
+            {field("materialCode")}
+            {field("clientRequestNumber")}
+            <div className="col-span-2 flex flex-wrap justify-between gap-2">
+              <Button type="button" variant="ghost" disabled={saving} onClick={remove}>
+                {t("item.remove")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  toggle();
+                  document.getElementById(`${domId}-toggle`)?.focus();
+                }}
+              >
+                {t("list.done")}
+              </Button>
+            </div>
+          </div>
+        )}
+      </li>
+    );
+  },
+  (before, after) =>
+    before.number === after.number &&
+    before.saving === after.saving &&
+    before.entry.line === after.entry.line &&
+    before.entry.problems.join() === after.entry.problems.join() &&
+    before.entry.open === after.entry.open,
+);
+
+export function WaitingForLine({
+  list,
+  offset = 0,
+  domId,
+}: {
+  list: ItemList;
+  offset?: number;
+  domId: string;
+}) {
+  const t = useTranslations("tenders");
+  const at = list.entries.findIndex((entry) => entry.problems.length > 0);
+  const entry = list.entries[at];
+  if (!entry) return null;
 
   return (
-    <>
-      <div className="grid gap-field sm:grid-cols-2">
-        {field("productName")}
-        {field("description")}
-      </div>
-      <div className="grid grid-cols-2 gap-field">
-        {field("quantity")}
-        {field("unit")}
-      </div>
-      <div className="grid grid-cols-2 items-end gap-field">
-        {field("materialCode")}
-        {field("clientRequestNumber")}
-      </div>
-    </>
+    <button
+      type="button"
+      className="min-h-11 text-left underline underline-offset-3 lg:min-h-7"
+      onClick={() =>
+        document
+          .querySelector<HTMLElement>(
+            `[id^="${domId}-line-${entry.line.id}-"][aria-invalid="true"]`,
+          )
+          ?.focus()
+      }
+    >
+      {entry.problems[0] === "no_quantity"
+        ? t("list.needsQuantity", { number: offset + at + 1 })
+        : t("request.itemNumber", { number: offset + at + 1 }) +
+          " · " +
+          t(`list.problem.${entry.problems[0]}`)}
+    </button>
   );
 }

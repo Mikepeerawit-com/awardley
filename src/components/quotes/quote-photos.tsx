@@ -11,6 +11,7 @@ import { QuotePhotoPicker, useRemoveHandsOn } from "@/components/quotes/quote-ph
 import { quotePhotoDestination } from "@/components/quotes/quote-photo-uploads";
 import { quietKey } from "@/components/request/looks";
 import { PictureKey } from "@/components/request/pictures";
+import { Question, useAsking } from "@/components/ui/ask-first";
 import { whileBusy } from "@/components/ui/keeps-focus";
 import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
@@ -25,7 +26,7 @@ import { lostReply } from "@/lib/lost-reply";
  *
  * This is the *afterwards* path. Photos are also picked while the price is being added, and
  * they do arrive later as well: by email, from a supplier who rang back. **They are saved as
- * they are picked and removed as they are pressed**, not with the correction they stand in,
+ * they are picked, and removed once that is confirmed**, not with the correction they stand in,
  * because they are not part of what is being corrected.
  *
  * Neither starts while the price is being saved, which closes the panel: nobody would read that
@@ -73,19 +74,16 @@ export function QuotePhotoControls({
       {photos.length > 0 ? (
         <ul className="flex flex-col gap-1">
           {photos.map((photo, index) => (
-            <li key={photo.id} className="flex flex-wrap items-center justify-between gap-x-3">
-              <PictureKey
-                picture={{ ...photo, name: t("alt", { position: index + 1 }) }}
-                onPress={() => setOpenAt(index)}
-              />
-              <RemovePhoto
-                tenderId={tenderId}
-                photoId={photo.id}
-                position={index + 1}
-                isSaving={isSaving}
-                onActing={onActing}
-              />
-            </li>
+            <PhotoRow
+              key={photo.id}
+              tenderId={tenderId}
+              photo={photo}
+              position={index + 1}
+              isOnly={photos.length === 1}
+              isSaving={isSaving}
+              onOpen={() => setOpenAt(index)}
+              onActing={onActing}
+            />
           ))}
         </ul>
       ) : null}
@@ -130,24 +128,31 @@ function useActing(isActing: boolean, onActing?: (change: 1 | -1) => void) {
 }
 
 /**
- * Taking one photo back off a Quote. A button that runs the action itself and not a form of
- * its own, because it stands inside the form of the price. The accessible name carries the
- * position, so a screen reader hears four distinct buttons rather than "Remove" four times.
+ * One photo, and taking it back off the Quote, which asks first. Buttons that run the action
+ * themselves and not a form of their own, because they stand inside the form of the price. The
+ * accessible name carries the position, so a screen reader hears four distinct buttons rather
+ * than "Remove" four times.
  */
-function RemovePhoto({
+function PhotoRow({
   tenderId,
-  photoId,
+  photo,
   position,
+  isOnly,
   isSaving,
+  onOpen,
   onActing,
 }: {
   tenderId: string;
-  photoId: string;
+  photo: QuotePhoto;
   position: number;
+  /** The only photo there is. Of several, each question says which one it is about. */
+  isOnly: boolean;
   isSaving: boolean;
+  onOpen: () => void;
   onActing?: (change: 1 | -1) => void;
 }) {
   const t = useTranslations("quotes.photos");
+  const words = useTranslations("ask");
   const reason = useTranslations("images.error");
   const [state, remove, isPending] = useActionState<QuotePhotoFormState, FormData>(
     // Caught here: thrown on, a dropped connection would replace the panel and what is typed in it.
@@ -157,39 +162,64 @@ function RemovePhoto({
       })),
     {},
   );
-  const button = useRemoveHandsOn();
+  const { isAsking, ask, keep, opener, back } = useAsking(`${photo.id} ${position}`);
+  const row = useRemoveHandsOn<HTMLLIElement>();
 
   useActing(isPending, onActing);
   useUnfoldsWhenRefused(state);
 
-  function press() {
+  function confirm() {
     if (isPending || isSaving) return;
 
     const formData = new FormData();
 
     formData.set("tenderId", tenderId);
-    formData.set("photoId", photoId);
+    formData.set("photoId", photo.id);
     startTransition(() => remove(formData));
   }
 
+  const problem =
+    state.error === undefined || isPending ? null : (
+      <PanelNotice className="text-destructive w-full">{reason(state.error)}</PanelNotice>
+    );
+
   return (
-    <>
-      <button
-        ref={button}
-        data-remove
-        type="button"
-        className={quietKey}
-        {...whileBusy(isPending || isSaving)}
-        aria-label={
-          isPending ? t("removingNumbered", { position }) : t("removeNumbered", { position })
-        }
-        onClick={press}
-      >
-        {isPending ? t("removing") : t("remove")}
-      </button>
-      {state.error === undefined || isPending ? null : (
-        <PanelNotice className="text-destructive w-full">{reason(state.error)}</PanelNotice>
+    <li ref={row} className="flex flex-wrap items-center justify-between gap-x-3">
+      <PictureKey picture={{ ...photo, name: t("alt", { position }) }} onPress={onOpen} />
+      {isAsking ? (
+        <Question
+          ask={isOnly ? t("removePrompt") : t("removeThisOne", { position })}
+          says={[t("removedAtOnce"), words("undone")]}
+          confirm={t("removeConfirm")}
+          pending={t("removing")}
+          isPending={isPending}
+          keep={words("keep")}
+          onKeep={keep}
+          onConfirm={confirm}
+          back={back}
+          problem={problem}
+          className="w-full py-2"
+        />
+      ) : (
+        <>
+          <button
+            ref={opener}
+            data-remove
+            type="button"
+            className={quietKey}
+            {...whileBusy(isPending || isSaving)}
+            aria-label={
+              isPending ? t("removingNumbered", { position }) : t("removeNumbered", { position })
+            }
+            onClick={() => {
+              if (!isPending && !isSaving) ask();
+            }}
+          >
+            {isPending ? t("removing") : t("remove")}
+          </button>
+          {problem}
+        </>
       )}
-    </>
+    </li>
   );
 }

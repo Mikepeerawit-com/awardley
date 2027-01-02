@@ -6,7 +6,7 @@ import { useFormatter, useTranslations } from "next-intl";
 
 import { removeTenderFileAction, type TenderFileFormState } from "@/app/actions/tender-files";
 import { useFileUpload, type FileUploadRefusal } from "@/components/files/use-file-upload";
-import { Button } from "@/components/ui/button";
+import { Question, useAsking } from "@/components/ui/ask-first";
 import { whileBusy } from "@/components/ui/keeps-focus";
 import { useUnfoldsWhenRefused } from "@/components/ui/unfolds";
 import { addKey, quietKey } from "@/components/request/looks";
@@ -282,40 +282,20 @@ function Remove({
     {},
   );
   useUnfoldsWhenRefused(state);
-  const [confirming, setConfirming] = useState(defaultConfirming);
-  const removeButtonRef = useRef<HTMLButtonElement>(null);
-  const cancelButtonRef = useRef<HTMLButtonElement>(null);
-  const focusAfterToggleRef = useRef<"cancel" | "remove" | null>(null);
-
-  useEffect(() => {
-    const target = focusAfterToggleRef.current;
-
-    if (!target) return;
-
-    focusAfterToggleRef.current = null;
-
-    if (target === "cancel" && confirming) {
-      cancelButtonRef.current?.focus();
-    } else if (target === "remove" && !confirming) {
-      removeButtonRef.current?.focus();
-    }
-  }, [confirming]);
+  const { isAsking, ask, keep, opener, back } = useAsking(file.name, defaultConfirming);
 
   useEffect(() => {
     if (state.error) onRemoveError();
   }, [state.error, onRemoveError]);
 
-  if (!confirming) {
+  if (!isAsking) {
     return (
       <button
-        ref={removeButtonRef}
+        ref={opener}
         type="button"
         className={cn(quietKey, "max-lg:col-start-2 max-lg:row-start-1")}
         aria-label={t("removeNamed", { name: file.name })}
-        onClick={() => {
-          focusAfterToggleRef.current = "cancel";
-          setConfirming(true);
-        }}
+        onClick={ask}
       >
         {t("remove")}
       </button>
@@ -323,45 +303,24 @@ function Remove({
   }
 
   return (
-    <div className="col-span-full flex min-w-0 flex-col gap-label py-2">
-      <p role="alert" className="min-w-0 text-sm font-medium break-words">
-        {t("removePrompt", { name: file.name })}
-      </p>
-      <form
-        action={formAction}
-        onSubmit={onRemoveStart}
-        className="flex flex-wrap items-center gap-2"
-      >
-        <input type="hidden" name="tenderId" value={tenderId} />
-        <input type="hidden" name="fileId" value={file.id} />
-        <Button
-          type="submit"
-          variant="destructive"
-          size="sm"
-          className="min-w-11 lg:min-w-7"
-          focusableWhenDisabled
-          disabled={isPending}
-        >
-          {isPending ? t("removing") : t("removeConfirm")}
-        </Button>
-        {isPending ? null : (
-          <Button
-            ref={cancelButtonRef}
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="min-w-11 lg:min-w-7"
-            onClick={() => {
-              focusAfterToggleRef.current = "remove";
-              setConfirming(false);
-            }}
-          >
-            {t("removeCancel")}
-          </Button>
-        )}
-      </form>
-      <Refusal refusal={state.error ? { reason: state.error, names: [] } : null} />
-    </div>
+    <form
+      action={formAction}
+      onSubmit={onRemoveStart}
+      className="col-span-full min-w-0 py-2"
+    >
+      <input type="hidden" name="tenderId" value={tenderId} />
+      <input type="hidden" name="fileId" value={file.id} />
+      <Question
+        ask={t("removePrompt", { name: file.name })}
+        confirm={t("removeConfirm")}
+        pending={t("removing")}
+        isPending={isPending}
+        keep={t("removeCancel")}
+        onKeep={keep}
+        back={back}
+        problem={<Refusal refusal={state.error ? { reason: state.error, names: [] } : null} />}
+      />
+    </form>
   );
 }
 

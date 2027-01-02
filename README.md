@@ -259,6 +259,13 @@ PR check red — for a real fault, but not the one the reader is looking for. Pr
 value is the right one to give both: the origin is what a *message* points at, and no
 message is ever sent from a preview.
 
+Two more switch on the private WeChat bot, which asks over MCP at `/api/mcp` (ADR-0046),
+and **an app without them is complete**: leave both out and nobody sees the section in
+Settings. **`CHAT_BOT_KEY`** is the key the bot shows, at least 32 bytes, made with
+`openssl rand -hex 32`; a shorter one counts as none. **`CHAT_LINK_USER_IDS`** is the
+ids of the people it may answer, separated by commas. Set them for **Production only**.
+A preview that needs them gets a key of its own.
+
 Environment variables added after the first build do not trigger a rebuild — redeploy
 once, or `/api/health` keeps reporting the state from before they landed.
 

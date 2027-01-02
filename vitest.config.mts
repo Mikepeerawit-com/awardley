@@ -24,9 +24,10 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  *
  * **`.exclusive.test.ts` — the server seam again, alone.** A handful of tests can only
  * prove their point by breaking the shared database — revoking a grant every screen
- * needs, withholding a migration. Those faults are database-wide, not worker-wide, so
- * they would fail whichever unrelated suite happened to be mid-query. This project runs
- * them in a later `groupOrder`, when nothing else is running.
+ * needs, withholding a migration — or by running the morning for every org in it. Either
+ * is database-wide, not worker-wide, so it would fail whichever unrelated suite happened
+ * to be mid-query. This project runs them in a later `groupOrder`, when nothing else is
+ * running.
  *
  * **`.github/scripts/*.test.ts` — the checks themselves.** The deployment probes are
  * shell, and ADR-0016 says a check is only reviewed by breaking what it watches. These
@@ -70,6 +71,10 @@ import { captureWindow, phone } from "./src/test/phone.mts";
  */
 const supabaseEnv = localSupabaseEnv();
 
+// Under the `module` condition below, `@opentelemetry/api` answers with files written for a
+// bundler, which Node cannot load by itself. So it, and what imports it, goes through Vite.
+const forBundlers = [/@opentelemetry\/api/, /@modelcontextprotocol\/server/, /mcp-handler/];
+
 // Vitest 4.1.x evaluates multiple `--project=!…` flags with `.some()` and only applies
 // `isExcludedByProjectFilter` to `browser.enabled` projects — so `contact-sheet` and
 // `measure` are dropped by `--project=!contact-sheet --project=!measure --project=!journeys`
@@ -97,6 +102,7 @@ export default defineConfig({
         test: {
           name: "server",
           environment: "node",
+          server: { deps: { inline: forBundlers } },
           include: ["src/**/*.test.ts"],
           exclude: ["src/**/*.exclusive.test.ts"],
           env: supabaseEnv,
@@ -112,6 +118,7 @@ export default defineConfig({
         test: {
           name: "exclusive",
           environment: "node",
+          server: { deps: { inline: forBundlers } },
           include: ["src/**/*.exclusive.test.ts"],
           env: supabaseEnv,
           // Everything else has finished by the time this group starts, which is the

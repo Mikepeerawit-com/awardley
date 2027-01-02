@@ -1,8 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
-
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { appOrigin, type AppOrigin } from "@/lib/app-links";
+import { carriesCronSecret } from "@/lib/cron/secret";
 import { databaseKind } from "@/lib/deploy/live-project.mts";
 import { emailConfig, type EmailConfig } from "@/lib/email/send";
 import { InvalidRunInstantError, runInstantFrom } from "@/lib/run-instant";
@@ -200,32 +199,16 @@ async function fullAnswer(request: Request): Promise<Response> {
  *
  * **Never a `401` or a `403`.** The endpoint is public by design, and `probe-health.sh`
  * reads either one as Deployment Protection standing in front of it. A missing or wrong
- * secret gets the same answer, under the same status code, as a caller who sent none.
+ * secret gets the same answer, under the same status code, as a caller who sent none. With
+ * none configured nobody holds it, so a deployment that lacks it says too little rather
+ * than too much.
  */
 export async function GET(request: Request): Promise<Response> {
   const answer = await fullAnswer(request);
 
-  if (mayReadDetail(request)) return answer;
+  if (carriesCronSecret(request)) return answer;
 
   return Response.json(publicAnswer(await answer.json()), { status: answer.status });
-}
-
-/**
- * Whether the caller sent `Authorization: Bearer $CRON_SECRET`, the secret the deployment
- * already holds for its scheduled job. With none configured nobody may, so a deployment
- * that lacks it says too little rather than too much.
- *
- * Compared in constant time, as the Beta Code is in `@/lib/auth/signup`.
- */
-function mayReadDetail(request: Request): boolean {
-  const secret = process.env.CRON_SECRET;
-
-  if (secret === undefined || secret.trim() === "") return false;
-
-  const given = Buffer.from(request.headers.get("authorization") ?? "");
-  const expected = Buffer.from(`Bearer ${secret}`);
-
-  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 /**

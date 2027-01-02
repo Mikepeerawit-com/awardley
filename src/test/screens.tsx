@@ -10,6 +10,7 @@ import { BillingTrialForm } from "@/components/admin/billing-trial-form";
 import { CurrencyConversionForm } from "@/components/admin/currency-conversion-form";
 import { GroupRobotForm, GroupRobotStatus } from "@/components/admin/group-robot-form";
 import { InviteForm } from "@/components/admin/invite-form";
+import { PlanFacts } from "@/components/admin/plan-facts";
 import { MembershipList } from "@/components/admin/membership-list";
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { ChooseLanguageOptions } from "@/components/auth/choose-language-options";
@@ -37,6 +38,7 @@ import {
 import { EditTenderForm } from "@/components/tenders/edit-tender-form";
 import { ListScreen } from "@/components/tenders/list-screen";
 import { MyWorkList } from "@/components/tenders/my-work-list";
+import { PriceSheetScreen } from "@/components/price-sheet/price-sheet-screen";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
@@ -154,16 +156,14 @@ export function screens(m: Messages) {
         heading: true,
       }}
     >
-      <Measure>
-        <NewTenderForm
-          orgId="org-example"
-          company="Example Trading"
-          members={ownerChoices}
-          defaultOwnerId="user-somchai"
-          today="2026-08-12"
-          {...list}
-        />
-      </Measure>
+      <NewTenderForm
+        orgId="org-example"
+        company="Example Trading"
+        members={ownerChoices}
+        defaultOwnerId="user-somchai"
+        today="2026-08-12"
+        {...list}
+      />
     </Body>
   );
 
@@ -221,6 +221,8 @@ export function screens(m: Messages) {
               members={members}
               callerId={tender.ownerUserId}
               isOwner
+              prices={unbrokenMembers.map(({ id, name }, at) => ({ userId: id, name, count: at + 1, hasPhotos: true }))}
+              pictureCount={referenceImages.filter(({ tenderItemId }) => tenderItemId === item.id).length}
               removable
               defaultOpen={openingItems}
             />
@@ -228,6 +230,7 @@ export function screens(m: Messages) {
 
           <AddTenderItemsForm
             tenderId={tender.id}
+            offset={tender.items.length}
             takenCodes={tender.items.flatMap((item) => item.materialCode ?? [])}
             defaultOpen={addingItem}
             initialText={addingList}
@@ -338,19 +341,36 @@ export function screens(m: Messages) {
     // lesson: a contrast claim, a focus ring, a tap floor and a region width are each a
     // claim about a *list of surfaces*, and the list is only as long as the screens
     // somebody measured.
-    "recording a tender": { measure: 768, at: "new", body: recordingATender() },
+    "recording a tender": { measure: null, at: "new", body: recordingATender() },
     // One paste away, and most of the screen: what was understood, the client, the date
     // and the button.
     "recording a tender, with a list read": {
-      measure: 768,
+      measure: null,
       at: "new",
       body: recordingATender({ initialText: cleanList, moreOpen: true }),
     },
     // Lines that need somebody, open on their inputs, and the button waiting for them.
     "recording a tender, with lines to fix": {
-      measure: 768,
+      measure: null,
       at: "new",
       body: recordingATender({ initialText: markedList }),
+    },
+    "recording a tender, list not read": {
+      measure: null,
+      at: "new",
+      body: recordingATender({ initialText: "Product\tQty\tUnit" }),
+    },
+    "recording a tender, with rows and columns left out": {
+      measure: null,
+      at: "new",
+      body: recordingATender({
+        initialText: "No.\tItem\tQty\tUnit\tTarget price\n1\tApron\t99999999999.999\tbox\t12\nAlso 20 boxes of wipes\nTotal\t\t50",
+      }),
+    },
+    "recording a tender, correcting one item": {
+      measure: null,
+      at: "new",
+      body: <Pressed first="[data-line-toggle]">{recordingATender({ initialText: cleanList })}</Pressed>,
     },
     // ── One client request, as `RequestScreen` draws it for whoever reads it ──────────
     //
@@ -383,6 +403,18 @@ export function screens(m: Messages) {
       flush: true,
       at: "requests",
       body: requestScreen(ownersView, { people: "item-gloves" }),
+    },
+    "a tender, picking people for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(unaskedView, { people: "all" }),
+    },
+    "a tender, everybody picked for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen(allAskedView, { people: "all" }),
     },
     "a tender, a price's menu open": {
       measure: null,
@@ -424,11 +456,25 @@ export function screens(m: Messages) {
       measure: null,
       flush: true,
       at: "requests",
-      body: (
-        <Pressed first="section[aria-labelledby=next-step] button[aria-haspopup]">
-          {requestScreen(readyView)}
-        </Pressed>
-      ),
+      body: <PriceSheetScreen view={readyView} today={fixtureToday} />,
+    },
+    "price sheet, large and provisional": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <PriceSheetScreen view={sheetExample(false)} today={fixtureToday} />,
+    },
+    "price sheet, nothing offered": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <PriceSheetScreen view={sheetExample(true)} today={fixtureToday} />,
+    },
+    "price sheet, unreadable": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <PriceSheetScreen view={{ ...readyView, priceSheet: "unreadable" }} today={fixtureToday} />,
     },
     // Sent, and answered for by the client in part: the Outcome comes first in an opened Item.
     "a tender, with the client": {
@@ -463,6 +509,27 @@ export function screens(m: Messages) {
       at: "requests",
       body: <Pressed all={foldedAway}>{requestScreen(unbrokenSentView)}</Pressed>,
     },
+    // What is said before a win or a loss is told to people, with nowhere to break in any name.
+    "a tender, asked before an item is lost": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Pressed all={foldedAway} pick={["select[name=outcome]", "lost"]}>
+          {requestScreen(unbrokenSentView)}
+        </Pressed>
+      ),
+    },
+    "a tender, asked before a client picture goes": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Pressed all="details > summary" first="[data-remove]">
+          {requestScreen(ownersView)}
+        </Pressed>
+      ),
+    },
     "a tender, prices found by an unbroken name, in an unbroken unit": {
       measure: null,
       flush: true,
@@ -474,6 +541,18 @@ export function screens(m: Messages) {
       flush: true,
       at: "requests",
       body: requestScreen(unbrokenView, { people: "item-gloves" }),
+    },
+    "a tender, picking among fifteen people for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen({ ...unaskedView, members: fifteen }, { people: "all" }),
+    },
+    "a tender, picking people with unbroken names for every item": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: requestScreen({ ...unaskedView, members: unbrokenView.members }, { people: "all" }),
     },
     "a tender somebody else owns, in an unbroken unit": {
       measure: null,
@@ -548,6 +627,17 @@ export function screens(m: Messages) {
     // ADR-0026 gives: a shut `<details>` fails `checkVisibility()`, so with the fold down
     // the contrast walk, the tap floor and the 390px measure all stop at its summary bar
     // and four inputs and a submit go unwalked.
+    // What goes with an Item is said before it goes, and so is that a picture does.
+    "editing a tender, asked before an item goes": {
+      measure: 768,
+      at: "requests",
+      body: <Pressed first="[id^=edit-item] [data-remove]">{editingATender({ openingItems: true })}</Pressed>,
+    },
+    "editing a tender, asked before a picture goes": {
+      measure: 768,
+      at: "requests",
+      body: <Pressed first="li [data-remove]">{editingATender()}</Pressed>,
+    },
     "editing a tender, adding an item": {
       measure: 768,
       at: "requests",
@@ -566,6 +656,39 @@ export function screens(m: Messages) {
       measure: 768,
       at: "requests",
       body: editingATender({ openingItems: true }),
+    },
+    "adding items from the request": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(ownersView)}>
+          <AddTenderItemsForm
+            tenderId={tender.id}
+            takenCodes={[]}
+            panel={{ reference: tender.reference, client: tender.clientName, number: tender.items.length }}
+            initialText={markedList}
+          />
+        </Over>
+      ),
+    },
+    "editing one item from the request": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: (
+        <Over page={requestScreen(ownersView)}>
+          <EditTenderItemForm
+            tenderId={tender.id}
+            item={tender.items[0]}
+            members={[]}
+            callerId={tender.ownerUserId}
+            isOwner
+            removable
+            panel={{ reference: tender.reference, client: tender.clientName, number: 1 }}
+          />
+        </Over>
+      ),
     },
     // ── Adding and correcting a price: a panel over the page it was opened from ──────
     //
@@ -757,11 +880,34 @@ export function screens(m: Messages) {
       body: (
         <SettingsBody at="people">
           <h1 className="sr-only">{m.people.title}</h1>
-          <MembershipList members={memberships} />
-          <section className="border-hairline-soft flex flex-col gap-field border-t px-4 pt-4 lg:mt-4 lg:px-12">
-            <h2 className="type-subhead">{m.people.invite.title}</h2>
-            <InviteForm />
-          </section>
+          <MembershipList members={memberships} readerId="user-somchai" />
+          <InviteForm />
+        </SettingsBody>
+      ),
+    },
+    "People with one long name and address": {
+      measure: null,
+      at: "settings",
+      body: (
+        <SettingsBody at="people">
+          <h1 className="sr-only">{m.people.title}</h1>
+          <MembershipList
+            readerId="user-somchai"
+            members={[{ ...memberships[0], name: "A".repeat(90), email: "a".repeat(64) + "@example.test" }]}
+          />
+          <InviteForm />
+        </SettingsBody>
+      ),
+    },
+    "the WeCom group before an address is saved": {
+      measure: 672,
+      at: "settings",
+      body: (
+        <SettingsBody at="group-robot">
+          <SettingsHead title={m.groupRobot.title} company={company}>
+            <GroupRobotStatus configured={false} updatedAt={null} timezone="Asia/Bangkok" />
+          </SettingsHead>
+          <GroupRobotForm configured={false} />
         </SettingsBody>
       ),
     },
@@ -774,8 +920,11 @@ export function screens(m: Messages) {
             {/* Set up, which is the fuller of the two shapes: it draws the sentence saying
                 when it was last changed and the control that removes it, neither of which
                 exists on an org that has never saved one. */}
-            <GroupRobotStatus configured updatedAt="2026-08-20T09:15:00Z" />
-            <p className="text-muted-foreground">{m.groupRobot.description}</p>
+            <GroupRobotStatus
+              configured
+              updatedAt="2026-08-20T09:15:00Z"
+              timezone="Asia/Bangkok"
+            />
           </SettingsHead>
           <GroupRobotForm configured />
         </SettingsBody>
@@ -798,11 +947,17 @@ export function screens(m: Messages) {
     // has never paid is offered two things and told one; one whose card has just stopped
     // working is offered one thing and told four, including the two longest sentences here.
     "the plan and payment screen": {
-      measure: null,
+      measure: 672,
       at: "settings",
       body: (
-        <SettingsBody at="billing">
-          <SettingsHead title={m.billing.plan.free} company={company} />
+        <SettingsBody at="billing" moneyLayer={false}>
+          <SettingsHead title={m.billing.plan.free} company={company}>
+            <BillingFacts
+              plan={{ id: "free", openTenderCap: 1, membershipCap: 3, photosPerItemCap: 5, moneyLayer: false }}
+              live={4}
+              paid={null}
+            />
+          </SettingsHead>
           <Ways>
             <BillingTrialForm />
             {/* Four, which is the org the People screen above is drawn for: two fixtures
@@ -820,7 +975,11 @@ export function screens(m: Messages) {
           <SettingsHead title={m.billing.plan.paid} company={company}>
             {/* Paying for fewer people than are in the org, which is the gap the two
                 numbers exist to show and the widest this sentence gets. */}
-            <BillingPaidFor paid={3} live={4} />
+            <BillingFacts
+              plan={{ id: "paid", openTenderCap: null, membershipCap: null, photosPerItemCap: null, moneyLayer: true }}
+              paid={3}
+              live={4}
+            />
             {/* The trial this organisation converted from, still said: the date is kept
                 after it lapses precisely so this line can exist. */}
             <BillingTrialEnded endedAt="2026-08-20T09:15:00Z" />
@@ -1104,17 +1263,19 @@ export function Body({ top = itemTop, children }: { top?: Top; children: React.R
 
 /**
  * One of an Org Admin's pages in **Settings**, in the frame its page draws. The money layer
- * is on because the widest row of pages is the one worth measuring.
+ * is on for the widest row of pages, except on the free plan itself.
  */
 export function SettingsBody({
+  moneyLayer = true,
   at,
   children,
 }: {
   at: SettingsPageName;
+  moneyLayer?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <SettingsScreen at={at} moneyLayer orgId="org-example">
+    <SettingsScreen at={at} moneyLayer={moneyLayer} orgId="org-example">
       {children}
     </SettingsScreen>
   );
@@ -1125,6 +1286,13 @@ function ConvertedInto({ currency }: { currency: string }) {
   const t = useTranslations("currencyConversion");
 
   return <p className="text-muted-foreground">{t("description", { currency })}</p>;
+}
+
+/** The page gets these words on the server. Here they come from the screen's locale. */
+function BillingFacts(props: Omit<React.ComponentProps<typeof PlanFacts>, "t">) {
+  const t = useTranslations("billing");
+
+  return <PlanFacts t={t} {...props} />;
 }
 
 /**
@@ -1149,18 +1317,6 @@ function BillingTrialEnded({ endedAt }: { endedAt: string }) {
   );
 }
 
-/** How many people the plan pays for against how many are here, the same way. */
-function BillingPaidFor({ paid, live }: { paid: number; live: number }) {
-  const t = useTranslations("billing");
-
-  return (
-    <dl>
-      <dt className="field-label">{t("peopleLabel")}</dt>
-      <dd>{t("people", { paid, live })}</dd>
-    </dl>
-  );
-}
-
 /** The rows an Item folds away and the Details band, all of them shut. */
 const foldedAway = "details > summary, .item-row button[aria-expanded=false]";
 
@@ -1171,12 +1327,15 @@ const foldedAway = "details > summary, .item-row button[aria-expanded=false]";
 function Pressed({
   all,
   first,
+  pick,
   children,
 }: {
   /** Everything this matches, at once. */
   all?: string;
   /** Then the first thing this matches. */
   first?: string;
+  /** And then the choice made in the first `<select>` this matches. */
+  pick?: [select: string, value: string];
   children: React.ReactNode;
 }) {
   const ground = useRef<HTMLDivElement>(null);
@@ -1195,6 +1354,18 @@ function Pressed({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the second press waits for what the first one drew
     setOpened(true);
   }, [all, first, opened]);
+
+  const [select, value] = pick ?? [];
+
+  useEffect(() => {
+    if (!opened || select === undefined || value === undefined) return;
+
+    const picked = ground.current!.querySelector<HTMLSelectElement>(select);
+
+    if (picked === null) throw new Error(`nothing to pick in matches ${select}`);
+    picked.value = value;
+    picked.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [opened, select, value]);
 
   return (
     <div ref={ground} className="contents">
@@ -2645,7 +2816,50 @@ const ownersView: Extract<RequestView, { screen: "comparison" }> = {
   moneyLayer: true,
   sheet: { reportingCurrency: "THB", items: sheetItems, photos: quotePhotos },
   priceSheet,
+  groupMark: "a-group",
 };
+
+/** The same Items before any price, with one colleague on the first of them alone. */
+const unaskedView = beforeAnyPrice((index) => (index === 0 ? members.slice(0, 2) : []));
+
+/** The reader and one other under the longest names, on the first Item alone and so on "1 of 4". */
+const fifteen: Member[] = [
+  { id: "user-somchai", name: unbrokenMembers[1].name },
+  { id: "user-nok", name: "ณัฐวุฒิพงศ์พิพัฒน์ศรีสุวรรณเกษตรสมบูรณ์รุ่งเรืองกิจ" },
+  ...Array.from({ length: 13 }, (_, index) => ({
+    id: `user-more-${index}`,
+    name: `Colleague number ${index + 1}`,
+  })),
+];
+
+/** And with everybody on all of them. */
+const allAskedView = beforeAnyPrice(() => members);
+
+function beforeAnyPrice(
+  assignees: (index: number) => typeof members,
+): Extract<RequestView, { screen: "comparison" }> {
+  return {
+    ...ownersView,
+    tender: {
+      ...tender,
+      items: tender.items.map((item, index) => ({
+        ...item,
+        outcome: null,
+        outcomeAt: null,
+        assignees: assignees(index),
+      })),
+    },
+    sheet: {
+      ...ownersView.sheet,
+      items: sheetItems.map((item) => ({
+        ...item,
+        quotes: [],
+        selectedQuoteId: null,
+        sourcing: { ...item.sourcing, quoteCount: 0, noSupplierFound: [] },
+      })),
+    },
+  };
+}
 
 /** The same Items, each with the Owner on it and no price of theirs. */
 const ownPricesOwedView: Extract<RequestView, { screen: "comparison" }> = {
@@ -2666,6 +2880,13 @@ const ownPricesOwedView: Extract<RequestView, { screen: "comparison" }> = {
       sourcing: { ...item.sourcing, noSupplierFound: [] },
     })),
   },
+};
+
+/** What the client wrote of an item, which the price sheet says as it was written. */
+const askedFor = (index: number) => {
+  const { description: specification, materialCode, clientRequestNumber } = tender.items[index];
+
+  return { specification, materialCode, clientRequestNumber };
 };
 
 const readyItems = sheetItems.map((item) => {
@@ -2712,8 +2933,10 @@ const readyView: Extract<RequestView, { screen: "comparison" }> = {
   },
   sheet: { ...ownersView.sheet, items: readyItems },
   priceSheet: priceSheetSummary(
+    tender.clientName,
     readyItems.map((item, index) => ({
       ...item,
+      ...askedFor(index),
       outcome: readyOutcome(index),
       offeredInstead: offeredInstead(
         item.quotes.find(({ id }) => id === item.selectedQuoteId) ?? null,
@@ -2721,6 +2944,30 @@ const readyView: Extract<RequestView, { screen: "comparison" }> = {
     })),
   ),
 };
+
+function sheetExample(empty: boolean): typeof readyView {
+  const items = readyItems.map((item, index) => ({
+    ...item,
+    sellingPricePerUnit: index === 1 ? null : 2075000,
+    landedCostPerUnit: 2075001,
+    landedCostConfirmedAt: index === 0 ? null : item.landedCostConfirmedAt,
+  }));
+  const outcome = (index: number) => empty ? "no_bid" as const : readyOutcome(index);
+  return {
+    ...readyView,
+    tender: {
+      ...tender,
+      items: tender.items.map((item, i) => ({ ...item, outcome: outcome(i) })),
+    },
+    sheet: { ...readyView.sheet, items },
+    priceSheet: priceSheetSummary(tender.clientName, items.map((item, i) => ({
+      ...item,
+      ...askedFor(i),
+      outcome: outcome(i),
+      offeredInstead: offeredInstead(item.quotes.find((q) => q.id === item.selectedQuoteId) ?? null),
+    }))),
+  };
+}
 
 const sentView: RequestView = {
   ...readyView,

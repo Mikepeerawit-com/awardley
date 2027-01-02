@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { TenderFile } from "@/lib/files/files";
-import { priceSheetSummary, type PriceSheetItem } from "@/lib/price-sheet/price-sheet";
+import { priceSheetSummary, type PriceSheetSource } from "@/lib/price-sheet/price-sheet";
 import type { RequestView } from "@/lib/tenders/request-items";
 import messages from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
@@ -469,10 +469,13 @@ describe("an item folded while something in it is being saved", () => {
     const answer = hold({ error: "failed" });
 
     await userEvent.selectOptions(screen.getByLabelText("Client's answer for Gloves"), "lost");
+    await userEvent.click(button("Mark as lost"));
     await userEvent.click(opener());
     await answer();
     expect(isOpen()).toBe(true);
-    expect(row("one").getByRole("alert")).toBeDefined();
+    expect(row("one").getAllByRole("alert").at(-1)?.textContent).toBe(
+      messages.tenders.error.failed,
+    );
   });
 
   it.each([
@@ -498,9 +501,12 @@ describe("an item folded while something in it is being saved", () => {
 
 /** What is left once every price is chosen: the price sheet only when it can be made. */
 describe("the next step when every item has a price chosen", () => {
-  const line = (sellingPricePerUnit: number | null, outcome: PriceSheetItem["outcome"] = null) =>
+  const line = (sellingPricePerUnit: number | null, outcome: PriceSheetSource["outcome"] = null) =>
     ({
       productName: "Gauze",
+      specification: null,
+      materialCode: null,
+      clientRequestNumber: null,
       quantity: 10,
       unit: "piece",
       outcome,
@@ -581,7 +587,7 @@ describe("the next step when every item has a price chosen", () => {
     );
     const view = ownersView(items, {
       moneyLayer: lines !== null && lines !== "unknown",
-      priceSheet: Array.isArray(lines) ? priceSheetSummary(lines) : lines,
+      priceSheet: Array.isArray(lines) ? priceSheetSummary("Rayong Refinery", lines) : lines,
     });
 
     for (const locale of ["en", "zh-Hans"] as const) {
@@ -590,12 +596,13 @@ describe("the next step when every item has a price chosen", () => {
 
       expect(step.textContent).toBe(says[locale]);
       // Where there is no price sheet to make, nothing on the page offers one.
-      if (says !== makeIt) {
-        expect(
-          screen.queryByRole("button", {
-            name: (locale === "en" ? messages : zhHans).priceSheet.open,
-          }),
-        ).toBeNull();
+      const link = screen.queryByRole("link", {
+        name: (locale === "en" ? messages : zhHans).priceSheet.open,
+      });
+      if (says === makeIt) {
+        expect(link?.getAttribute("href")).toBe("/tenders/a-tender/price-sheet/edit");
+      } else {
+        expect(link).toBeNull();
       }
       // And only where the prices are known to be all there is it said to send them.
       if (says === unread) {
@@ -676,7 +683,12 @@ describe("the next step's button leads to where the step is done", () => {
     anItem({ id, quotes: [aPrice({ id: `${id}-price`, tenderItemId: id })], ...over });
 
   it("opens the box of people where nobody was asked yet", async () => {
-    draw(ownersView([anItem({ id: "one" }), anItem({ id: "two", assignees: [] })]));
+    draw(
+      ownersView([
+        anItem({ id: "one", noSupplierFound: [gaveUp(anan)] }),
+        anItem({ id: "two", assignees: [] }),
+      ]),
+    );
 
     expect(nextStep()).toContain("Nobody is finding a price for item 2 yet.");
     await userEvent.click(button("Ask colleagues"));
@@ -850,8 +862,10 @@ describe("the next step's button leads to where the step is done", () => {
       await userEvent.click(button("Fill in answer"));
     }
     await userEvent.selectOptions(screen.getByLabelText("Client's answer for Product a"), "lost");
+    expect(posted.calls).toEqual([]);
+    await userEvent.click(button("Mark as lost"));
     expect(posted.calls).toEqual([
-      ["answer", { tenderId: "a-tender", itemId: "a", outcome: "lost" }],
+      ["answer", { tenderId: "a-tender", itemId: "a", outcome: "lost", shown: "", told: expect.any(String) }],
     ]);
   });
 });
@@ -1149,7 +1163,9 @@ describe("the owner's keys", () => {
     );
 
     expect(nextStep()).toContain("Nobody is finding a price for item 1 yet.");
-    await userEvent.click(button("Ask colleagues"));
+    // The box for both Items only adds people. Taking off is in the Item's own.
+    const more = await menu("More for item 1");
+    await userEvent.click(more.getByRole("button", { name: "People finding prices" }));
     await userEvent.click(await screen.findByRole("checkbox", { name: "Somchai Dee" }));
     expect(posted.calls).toEqual([
       ["remove person", { tenderId: "a-tender", itemId: "one", userId: "somchai" }],
@@ -1174,7 +1190,7 @@ describe("the owner's keys", () => {
 
     await userEvent.selectOptions(screen.getByLabelText("Client's answer for Product one"), "no_bid");
     expect(posted.calls).toEqual([
-      ["answer", { tenderId: "a-tender", itemId: "one", outcome: "no_bid" }],
+      ["answer", { tenderId: "a-tender", itemId: "one", outcome: "no_bid", shown: "" }],
     ]);
   });
 });

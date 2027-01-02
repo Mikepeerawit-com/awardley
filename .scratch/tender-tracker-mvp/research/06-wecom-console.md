@@ -42,10 +42,10 @@ format variant to the same group and observed which produced a real notification
 
 | Format sent | Notified? |
 |---|---|
-| `+66933555055` — **E.164 with `+`** | ✅ **yes** |
-| `66933555055` — country code, no `+` | ❌ no |
-| `0933555055` — Thai local format | ❌ no |
-| `933555055` — bare national number | ❌ no |
+| `+66800000000` — **E.164 with `+`** | ✅ **yes** |
+| `66800000000` — country code, no `+` | ❌ no |
+| `0800000000` — Thai local format | ❌ no |
+| `800000000` — bare national number | ❌ no |
 | `@all` | ❌ no |
 
 **`mentioned_mobile_list` works and ticket 08's targeting design stands.** Targeted
@@ -55,7 +55,7 @@ per-Assignee outcome notifications are all deliverable as specified.
 Working payload:
 
 ```json
-{"msgtype":"text","text":{"content":"…","mentioned_mobile_list":["+66933555055"]}}
+{"msgtype":"text","text":{"content":"…","mentioned_mobile_list":["+66800000000"]}}
 ```
 
 ### ⚠️ Two traps for the implementation
@@ -80,7 +80,7 @@ every member's number explicitly.
 
 ## 3. Mention test B — non-member — INVALID
 
-- **Number sent:** `0933555055` — which is *the same person's own number in local
+- **Number sent:** `0800000000` — which is *the same person's own number in local
   format*, not a non-member's
 - **Response:** `{"errcode":0,"errmsg":"ok"}`
 

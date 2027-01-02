@@ -7,6 +7,7 @@ import "server-only";
 import { createTranslator } from "use-intl/core";
 
 import { type Locale } from "@/i18n/config";
+import { calendarDate, calendarDateFormat } from "@/lib/calendar-date";
 import type { ReminderMilestone } from "@/lib/reminders/schedule";
 import type { GroupMessage } from "@/lib/wecom/robot";
 import en from "@/messages/en.json";
@@ -752,4 +753,127 @@ function outcomeSubject(
     item,
     verdict: t(`outcome.verdict.${outcome}`),
   });
+}
+
+/** One private WeChat answer: the text and nothing else, for the one person who asked. */
+export type ChatAnswer = { text: string };
+
+/** A Tender this person still owes prices on: how many Items, and by which day. */
+export type OwedLine = { reference: string; count: number; date: string };
+
+/**
+ * A Tender this person owns, and the Milestone it is heading for. None when the Bid is out and
+ * no expected decision date is set.
+ */
+export type OwnedLine = { reference: string } & (
+  | { milestone: ReminderMilestone; date: string }
+  | { milestone: null; date: null }
+);
+
+/** How many Tenders one answer lists, over both parts of it. */
+const listedAtMost = 20;
+
+/** Sorts after every date there is, as in the Digest: nobody can act on these today. */
+const noDay = "~";
+
+const inOrder = (a: string, b: string): number => (a === b ? 0 : a < b ? -1 : 1);
+
+/** The most one answer may weigh, in bytes of UTF-8. The bot counts on it. */
+const chatBudget = 3_000;
+
+/**
+ * A person's own open work, as their private answer in WeChat (ADR-0046).
+ *
+ * **Narrower than every message above.** They may name a client, a title and an Item; this one
+ * names a Tender by its reference, and says how many Items, what is due and when. It carries no
+ * link either: the last line says to open the app in plain words.
+ *
+ * Which Tenders are listed is decided over both parts together, soonest first, so that a long
+ * list of prices cannot push out a Bid that is already late. What is left out is counted.
+ */
+export function chatListMessage({
+  locale,
+  today,
+  owed,
+  owned,
+}: {
+  locale: Locale;
+  /** The day it is for the company, `yyyy-mm-dd`. */
+  today: string;
+  owed: OwedLine[];
+  owned: OwnedLine[];
+}): ChatAnswer {
+  const t = createTranslator({
+    locale,
+    messages: catalogues[locale],
+    namespace: "email.chatList",
+  }) as unknown as EmailTranslator;
+  const day = (date: string) => shortDay(locale, date);
+
+  const due = (date: string) =>
+    date === today
+      ? t("dueToday")
+      : t(date < today ? "wasDue" : "due", { date: day(date) });
+
+  const all = [
+    ...owed.map(({ reference, count, date }) => ({
+      part: "owed",
+      reference,
+      date,
+      line: [reference, t("items", { count }), due(date)].join(" · "),
+    })),
+    ...owned.map(({ reference, milestone, date }) => ({
+      part: "owned",
+      reference,
+      date,
+      line: (date === null
+        ? [reference, t("undated")]
+        : [reference, t(`next.${milestone}`), date === today ? t("today") : day(date)]
+      ).join(" · "),
+    })),
+  ].sort((a, b) => inOrder(a.date ?? noDay, b.date ?? noDay) || inOrder(a.reference, b.reference));
+
+  if (all.length === 0) return { text: t("empty") };
+
+  const listing = (count: number): string => {
+    const listed = all.slice(0, count);
+    const parts = ["owed", "owned"].flatMap((part) => {
+      const lines = listed.filter((entry) => entry.part === part).map(({ line }) => line);
+
+      return lines.length === 0 ? [] : [[t(part), ...lines].join("\n")];
+    });
+
+    return [
+      t("title", { today: day(today) }),
+      ...parts,
+      ...(all.length > count ? [t("more", { count: all.length - count })] : []),
+      t("open"),
+    ].join("\n\n");
+  };
+
+  let count = Math.min(all.length, listedAtMost);
+
+  while (count > 0 && utf8Bytes(listing(count)) > chatBudget) count -= 1;
+
+  return { text: listing(count) };
+}
+
+/**
+ * `Fri 8 Jan`, or `1月8日周五`. Put together from the parts in English, because the order and
+ * the comma between them differ from one version of the date library to the next.
+ */
+function shortDay(locale: Locale, date: string): string {
+  const format = new Intl.DateTimeFormat(locale, {
+    timeZone: calendarDateFormat.timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+
+  if (locale !== "en") return format.format(calendarDate(date));
+
+  const parts = format.formatToParts(calendarDate(date));
+  const part = (type: string) => parts.find((found) => found.type === type)?.value;
+
+  return `${part("weekday")} ${part("day")} ${part("month")}`;
 }

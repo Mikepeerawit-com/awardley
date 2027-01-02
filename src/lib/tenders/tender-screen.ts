@@ -17,6 +17,7 @@ import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 import { getTender, type Tender } from "@/lib/tenders/tenders";
 import { ownsTender, yourQuotes } from "@/lib/tenders/viewer";
+import { groupMark } from "@/lib/wecom/group-robot";
 
 /** Everything screen 5 draws whoever is reading it. */
 type TenderScreenFacts = {
@@ -97,6 +98,11 @@ export type TenderScreenData =
        * without it, but nobody may be told that there are no prices to wait for.
        */
       priceSheet: PriceSheetSummary | "unreadable" | "unknown" | null;
+      /**
+       * Which WeCom group of the company's a win or a loss is also posted in, as
+       * {@link groupMark} has it. Null where there is none.
+       */
+      groupMark: string | null;
     })
   | (TenderScreenFacts & {
       screen: "sourcing";
@@ -180,7 +186,7 @@ export type SourcingItem = {
  * settings these are.
  *
  * **The viewer decides the shape, not the reads** (ADR-0020, #92). The same six queries
- * run for everybody, and the price sheet's Items are the one read that does not: only the
+ * run for everybody, and the price sheet's Items are the one large read that does not: only the
  * Owner on a plan with the money layer has a use for them, so that read waits for the
  * Tender and the plan, beside the others and not after them. What changes is what is
  * assembled out of them, and a non-Owner is handed an object with no comparison sheet and
@@ -204,7 +210,7 @@ export async function loadTenderScreen(
 ): Promise<TenderScreenData> {
   const tenderRead = getTender(tenderId, orgId, store);
   const settingsRead = orgSettingsOf(orgId);
-  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems] = await Promise.all([
+  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems, toGroup] = await Promise.all([
     tenderRead,
     listMembers(orgId),
     settingsRead,
@@ -215,6 +221,9 @@ export async function loadTenderScreen(
       ownsTender({ ownerUserId: read?.ownerUserId ?? null, callerId }) && plan.moneyLayer
         ? readPriceSheetItems(tenderId, store)
         : null,
+    ),
+    tenderRead.then((read) =>
+      ownsTender({ ownerUserId: read?.ownerUserId ?? null, callerId }) ? groupMark(orgId) : null,
     ),
   ]);
 
@@ -265,7 +274,8 @@ export async function loadTenderScreen(
           ? null
           : sheetItems === null
             ? "unreadable"
-            : priceSheetSummary(sheetItems),
+            : priceSheetSummary(tender?.clientName ?? "", sheetItems),
+    groupMark: toGroup,
   };
 }
 

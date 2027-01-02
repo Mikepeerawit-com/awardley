@@ -1,15 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
+import Link from "next/link";
 import { useFormStatus } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { setGroupRobotAction, type GroupRobotState } from "@/app/actions/admin";
-import { Way, Ways } from "@/components/settings/settings-parts";
-import { ShownOrgField, useTyped } from "@/components/shown-org";
+import { useSettingsAction } from "@/components/admin/use-settings-action";
+import { Fact, Way, Ways } from "@/components/settings/settings-parts";
+import { ShownOrgField } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { instantDayFormat } from "@/lib/calendar-date";
 
 const initialState: GroupRobotState = {};
 
@@ -29,25 +31,37 @@ const initialState: GroupRobotState = {};
  */
 export function GroupRobotForm({ configured }: { configured: boolean }) {
   const t = useTranslations("groupRobot");
-  const [state, formAction] = useActionState(setGroupRobotAction, initialState);
-  const { keep, typed } = useTyped(state.status);
+  const { state, formAction, problem, intent, form } = useSettingsAction(
+    setGroupRobotAction,
+    initialState,
+  );
+
+  const byRemove = configured && intent === "clear";
+  const saved = state.status === "saved" || state.status === "cleared";
+  const reply = problem ? (
+    <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
+  ) : state.status ? (
+    <p role="status" className={saved ? "text-muted-foreground mt-1" : "text-destructive mt-1"}>
+      {t(`status.${state.status}`)}
+    </p>
+  ) : null;
 
   return (
-    <form action={formAction} onSubmit={keep}>
+    <form action={formAction} ref={form}>
       <ShownOrgField />
-      <Ways>
+      <Ways wide>
         <Way title={configured ? t("replace") : t("label")}>
           <p id="webhook-help">{configured ? t("replaceHelp") : t("help")}</p>
           <Label htmlFor="webhook" className="sr-only">
             {t("label")}
           </Label>
-          <div className="mt-2 flex flex-col items-start gap-2">
+          <div className="mt-2 flex flex-col items-start gap-3">
             <Input
               id="webhook"
               aria-describedby="webhook-help"
               name="webhook"
               type="url"
-              defaultValue={typed("webhook", "")}
+              defaultValue=""
               placeholder={t("placeholder")}
               autoCapitalize="none"
               autoCorrect="off"
@@ -56,18 +70,7 @@ export function GroupRobotForm({ configured }: { configured: boolean }) {
             />
             <Save main={!configured} />
           </div>
-          {state.status ? (
-            <p
-              role="status"
-              className={
-                state.status === "saved" || state.status === "cleared"
-                  ? "text-muted-foreground mt-1"
-                  : "text-destructive mt-1"
-              }
-            >
-              {t(`status.${state.status}`)}
-            </p>
-          ) : null}
+          {byRemove ? null : reply}
         </Way>
         {configured ? (
           <Way title={t("remove")}>
@@ -75,6 +78,7 @@ export function GroupRobotForm({ configured }: { configured: boolean }) {
             <div className="mt-2">
               <Remove />
             </div>
+            {byRemove ? reply : null}
           </Way>
         ) : null}
       </Ways>
@@ -86,24 +90,51 @@ export function GroupRobotForm({ configured }: { configured: boolean }) {
 export function GroupRobotStatus({
   configured,
   updatedAt,
+  timezone,
 }: {
   configured: boolean;
   updatedAt: string | null;
+  /** The organisation's, which is what decides the day it was saved on. */
+  timezone: string;
 }) {
   const t = useTranslations("groupRobot");
   const format = useFormatter();
 
   return (
-    <dl>
-      <dt className="field-label">{t("label")}</dt>
-      <dd>
-        {configured
-          ? t("configured", {
-              when: updatedAt ? format.dateTime(new Date(updatedAt)) : "",
-            })
-          : t("notConfigured")}
-      </dd>
-    </dl>
+    <>
+      {configured ? (
+        <dl>
+          <Fact label={t("label")}>
+            {updatedAt
+              ? t("configured", {
+                  when: format.dateTime(new Date(updatedAt), instantDayFormat(timezone)),
+                })
+              : t("saved")}
+          </Fact>
+        </dl>
+      ) : (
+        <p>{t("notConfigured")}</p>
+      )}
+      <p className="text-muted-foreground">
+        {t("description")}
+        {configured ? (
+          <>
+            {" "}
+            {t.rich("check", {
+              people: (words) => (
+                <Link
+                  href="/settings/people"
+                  prefetch={false}
+                  className="text-foreground inline-flex min-h-11 min-w-11 items-center justify-center underline underline-offset-4 lg:min-h-0 lg:min-w-0"
+                >
+                  {words}
+                </Link>
+              ),
+            })}
+          </>
+        ) : null}
+      </p>
+    </>
   );
 }
 

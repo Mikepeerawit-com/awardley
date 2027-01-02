@@ -115,3 +115,30 @@ describe("the Stripe webhook in particular", () => {
     expect(location).toContain("/login");
   });
 });
+
+describe("the private assistant's two addresses in particular", () => {
+  it.each(["/api/chat/link", "/api/mcp"])(
+    "lets its POST through to %s, where its key is checked",
+    async (path) => {
+      // The assistant holds a key and no cookie, so a redirect here is an answer it cannot read.
+      const { status, location } = await answerFor(path, "POST");
+
+      expect(location).toBeNull();
+      expect(status).toBe(200);
+    },
+  );
+
+  it.each([
+    "/api/chat",
+    "/api/chat/other",
+    "/api/chat/list",
+    "/api/mcp-x",
+    "/api/mcp/other",
+    "/api/chat/link/other",
+  ])("opens those two and not %s", async (path) => {
+    const { status, location } = await answerFor(path, "POST");
+
+    expect(status).toBe(307);
+    expect(location).toContain("/login");
+  });
+});

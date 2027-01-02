@@ -118,7 +118,7 @@ function facts(items: WholeItem[], over: Partial<Tender>) {
 
 type OwnersOwn = Pick<
   Extract<TenderScreenData, { screen: "comparison" }>,
-  "moneyLayer" | "priceSheet"
+  "moneyLayer" | "priceSheet" | "groupMark"
 >;
 
 export function ownersView(
@@ -128,13 +128,18 @@ export function ownersView(
     moneyLayer = true,
     // The loader's own count, over the same Items: what the two reads say when they agree.
     priceSheet = priceSheetSummary(
+      tender.clientName ?? "Rayong Refinery",
       items.map((item) => ({
         ...item,
+        specification: item.description,
+        materialCode: null,
+        clientRequestNumber: null,
         offeredInstead: offeredInstead(
           item.quotes.find(({ id }) => id === item.selectedQuoteId) ?? null,
         ),
       })),
     ),
+    groupMark = null,
   }: { tender?: Partial<Tender> } & Partial<OwnersOwn> = {},
 ): RequestView {
   return {
@@ -142,6 +147,7 @@ export function ownersView(
     screen: "comparison",
     moneyLayer,
     priceSheet,
+    groupMark,
     sheet: {
       reportingCurrency: "THB",
       photos: new Map(),

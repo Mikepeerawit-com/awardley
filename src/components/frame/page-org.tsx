@@ -7,6 +7,11 @@ const FrameOrg = createContext<string | null>(null);
 /** Which organisation the frame was read for: the one the menu names. */
 export const FrameOrgProvider = FrameOrg.Provider;
 
+/** The organisation the menu names. Null without a frame, where there is no menu to agree with. */
+export function useShownOrgId(): string | null {
+  return useContext(FrameOrg);
+}
+
 /**
  * **A page is of the organisation that the frame round it names.** Goes round what a page draws,
  * with the organisation it was read for.

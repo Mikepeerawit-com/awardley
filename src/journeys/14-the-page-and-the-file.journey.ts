@@ -203,8 +203,10 @@ describe.each<Locale>(["en", "zh-Hans"])(
         };
       }
 
-      const openSheet = (page: Page) =>
-        page.getByRole("button", { name: t.priceSheet.open, exact: true }).click();
+      async function openSheet(page: Page) {
+        await page.getByRole("link", { name: t.priceSheet.open, exact: true }).click();
+        await waitVisible(page.getByLabel(t.priceSheet.vat, { exact: true }));
+      }
 
       async function notOffered(page: Page, name: string) {
         const row = await open(page, name);
@@ -215,6 +217,20 @@ describe.each<Locale>(["en", "zh-Hans"])(
 
         return row;
       }
+
+      it("keeps the next field focused as the price reaches the file", async () => {
+        const { on } = await started("sheet-edit");
+        await on("first", async (page) => {
+          await openSheet(page);
+          const sale = page.locator("input[name=sellingPricePerUnit]").first();
+          const cost = page.locator("input[name=landedCostPerUnit]").first();
+          await sale.fill("2075000.00");
+          await sale.press("Tab");
+          await expect.poll(() => page.getByRole("button", { name: t.priceSheet.download }).isEnabled()).toBe(true);
+          expect(await cost.evaluate((box) => box === document.activeElement)).toBe(true);
+          expect((await fileFrom(page, t)).lines[0]).toEqual([gown, 2075000]);
+        });
+      });
 
       it("adds up what the client's file adds up", async () => {
         const { on } = await started("totals");
@@ -257,6 +273,27 @@ describe.each<Locale>(["en", "zh-Hans"])(
 
           await openSheet(page);
           expect((await fileFrom(page, t)).lines[2]).toEqual([swabs, Number(shown)]);
+        });
+      });
+
+      it("shows the other tab's price before accepting the retained draft", async () => {
+        const { on } = await started("retry");
+        await on("first", async (page) => {
+          await openSheet(page);
+          await on("second", async (other) => {
+            const selling = (await open(other, gown)).locator(sellingPrice);
+            await selling.fill("150");
+            await selling.press("Enter");
+            await expect.poll(() => total(other, bidTotal).innerText()).toBe("THB 1,056");
+          });
+
+          const box = page.locator(sellingPrice).first();
+          await box.fill("175");
+          await box.press("Enter");
+          await waitVisible(page.getByText(t.priceSheet.nowSaved.replace("{currency}", "THB").replace("{amount}", "150")));
+          expect(await box.inputValue()).toBe("175");
+          await box.press("Enter");
+          expect((await fileFrom(page, t)).lines[0]).toEqual([gown, 175]);
         });
       });
 

@@ -49,7 +49,6 @@ type ExistingReminder = {
    */
   days_before: number | null;
   due_date: string;
-  sent: boolean;
 };
 
 /**
@@ -82,7 +81,7 @@ export async function scheduleReminders(
  *
  * `today` is a `yyyy-mm-dd` day **already resolved in the org's timezone** and handed down
  * from the request boundary (ADR-0010). It decides one thing and one thing only: whether
- * a row that had been marked sent is un-sent by the move ({@link rearms}).
+ * the move leaves a row un-sent ({@link rearms}).
  */
 export async function rescheduleReminders(
   { tenderId, orgId, deadlines }: ReminderTarget,
@@ -91,7 +90,7 @@ export async function rescheduleReminders(
 ): Promise<boolean> {
   const { data, error } = await supabase
     .from("reminders")
-    .select("id, milestone, days_before, due_date, sent")
+    .select("id, milestone, days_before, due_date")
     .eq("tender_id", tenderId)
     .in("milestone", [...reminderMilestones])
     .overrideTypes<ExistingReminder[], { merge: false }>();
@@ -129,7 +128,9 @@ export async function rescheduleReminders(
     updates.push({
       id: row.id,
       planned,
-      unsend: row.sent && rearms(planned.dueDate, today),
+      // Never asked of the row as it was read: the morning run may be sending it at this
+      // moment, and would mark the old date sent between that read and the write below.
+      unsend: rearms(planned.dueDate, today),
     });
   }
 
@@ -177,7 +178,7 @@ export async function rescheduleReminders(
           // the day it fires. Written on every update rather than only that one, because
           // an offset row's `remind_on` is null and re-writing null is a no-op.
           remind_on: planned.remindOn,
-          // Left alone unless the move really un-sends it: writing `sent: false` on a
+          // Left alone unless the new day is still to come: writing `sent: false` on a
           // row that is staying sent would clear `sent_at` with it and lose the only
           // record of when anybody was told.
           ...(unsend ? { sent: false, sent_at: null } : {}),

@@ -16,7 +16,7 @@ export function SettingsHead({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-4 px-4 pt-4 pb-6 lg:px-12 lg:pt-5">
+    <header className="flex flex-col gap-4 px-4 pt-4 pb-5 lg:pr-5 lg:pl-12 lg:pt-5">
       <div>
         <h1 className="type-display break-words">{title}</h1>
         <p className="text-muted-foreground break-words">{company}</p>
@@ -26,10 +26,24 @@ export function SettingsHead({
   );
 }
 
-/** What can be done on the page, in at most two columns, one under the other on a phone. */
-export function Ways({ children }: { children: ReactNode }) {
+/** A column on a computer, a label beside its value on a phone. */
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="border-hairline-soft grid border-t px-4 lg:grid-cols-[repeat(2,minmax(0,340px))] lg:gap-x-12 lg:px-12 lg:pt-5">
+    <div className="grid min-h-7 grid-cols-[10.5rem_minmax(0,1fr)] items-center lg:block">
+      <dt className="text-ink-faint text-xs">{label}</dt>
+      <dd className="break-words tabular-nums lg:mt-1">{children}</dd>
+    </div>
+  );
+}
+
+/** Give a pasted address or a paragraph the wider first column. */
+export function Ways({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  const columns = wide
+    ? "lg:grid-cols-[minmax(0,520px)_minmax(0,340px)]"
+    : "lg:grid-cols-[repeat(2,minmax(0,340px))]";
+
+  return (
+    <div className={`border-hairline-soft grid border-t px-4 pt-1 lg:gap-x-12 lg:gap-y-5 lg:pt-5 lg:pr-5 lg:pl-12 ${columns}`}>
       {children}
     </div>
   );

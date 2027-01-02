@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { PageOrg } from "@/components/frame/page-org";
 import { SettingsIndex } from "@/components/settings/settings-screen";
+import { WechatSection } from "@/components/settings/wechat-section";
 import { currentUser } from "@/lib/auth/session";
 import { listHeldOrgs } from "@/lib/org/active-org";
 import { orgSettingsOf } from "@/lib/org/org";
@@ -45,7 +46,9 @@ export default async function SettingsPage() {
           theme,
         }}
         moneyLayer={settings.plan.moneyLayer}
-      />
+      >
+        <WechatSection />
+      </SettingsIndex>
     </PageOrg>
   );
 }

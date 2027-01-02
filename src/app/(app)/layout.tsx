@@ -2,7 +2,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { AppFrame } from "@/components/frame/app-frame";
+import { passwordPending } from "@/lib/auth/password";
 import { currentUser } from "@/lib/auth/session";
+import { isOnFor } from "@/lib/chat/connection";
 import { listHeldOrgs } from "@/lib/org/active-org";
 import { getThemeChoice } from "@/lib/theme/cookie";
 
@@ -28,6 +30,8 @@ export default async function AppLayout({ children, panel }: LayoutProps<"/">) {
   const user = await currentUser(store);
 
   if (!user) redirect("/login");
+  // Somebody who has joined and whose password is not saved yet could not come back.
+  if (passwordPending(user.id, store)) redirect("/set-password");
   if (!user.locale) redirect("/choose-language");
 
   // Which organisations this person holds is read here and nowhere else: one round trip
@@ -45,6 +49,7 @@ export default async function AppLayout({ children, panel }: LayoutProps<"/">) {
         activeOrgId: user.orgId,
         isOrgAdmin: user.isOrgAdmin,
         theme,
+        hasWechat: isOnFor(user.id),
       }}
     >
       {children}

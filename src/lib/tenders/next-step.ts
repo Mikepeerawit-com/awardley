@@ -31,6 +31,18 @@ export type StepItem = {
   sold?: boolean;
 };
 
+/**
+ * **No price yet**: nobody has given one or said that there is no supplier, the client has not
+ * answered for the Item, and the prices have not gone out. The one rule for it, asked by the
+ * next step, by the box that asks people for the whole list, and by the save behind that box.
+ */
+export function needsPrice(
+  submittedAt: string | null,
+  { outcome, priced, noSupplier }: Pick<StepItem, "outcome" | "priced" | "noSupplier">,
+): boolean {
+  return submittedAt === null && outcome === null && !priced && !noSupplier;
+}
+
 export type StepRequest = {
   submittedAt: string | null;
   /** Both `yyyy-mm-dd`, compared against a `today` in the same shape. */
@@ -71,8 +83,11 @@ export type RequestGroup = (typeof requestGroups)[number];
 
 /** Every `items` is a list of ids, in the order the client gave them. */
 export type NextStep =
-  /** The Owner's: nobody who is still here has been asked for these. */
-  | { kind: "ask"; items: string[] }
+  /**
+   * The Owner's: nobody who is still here has been asked for these. `several` where more than
+   * one Item has no price yet, whoever is on it: people are then picked once for all of them.
+   */
+  | { kind: "ask"; items: string[]; several: boolean }
   /** Anybody's: the reader still owes these a price or a "No supplier found". */
   | { kind: "add"; items: string[] }
   /** The Owner's: the day for prices has passed and these people have not answered. */
@@ -151,7 +166,7 @@ export function requestState(
   }
 
   const unanswered = live.filter(
-    (item) => !item.priced && !item.noSupplier && (reader.isOwner || mine(item)),
+    (item) => needsPrice(request.submittedAt, item) && (reader.isOwner || mine(item)),
   );
   const pricesLate = unanswered.length > 0 && request.internalQuoteDeadline < today;
   // One answer recorded means somebody has looked at it since: ADR-0007.
@@ -209,7 +224,9 @@ function ownersStep(
   priceSheet: PriceSheetRead,
 ): NextStep {
   const unasked = unanswered.filter((item) => item.finders.length === 0);
-  if (unasked.length > 0) return { kind: "ask", items: ids(unasked) };
+  if (unasked.length > 0) {
+    return { kind: "ask", items: ids(unasked), several: unanswered.length > 1 };
+  }
 
   const yours = unanswered.filter(mine);
   if (yours.length > 0) return { kind: "add", items: ids(yours) };

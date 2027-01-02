@@ -69,7 +69,7 @@ silent-failure class as ADR-0005's write-once `sent` flag and 06's E.164 trap.
 
 **What still separates the routes is blast radius, not loudness:**
 
-- **Mobile fails systematically.** `0933555055` — the format a Thai person naturally
+- **Mobile fails systematically.** `0800000000` — the format a Thai person naturally
   types — binds for nobody. Store the natural format and the whole org is silently
   unreachable at once.
 - **Userid fails per-person.** A typo drops one user. Same mode, one-hundredth the damage.

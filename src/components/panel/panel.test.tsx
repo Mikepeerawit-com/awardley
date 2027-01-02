@@ -313,8 +313,8 @@ it("says why nothing was saved in a browser whose scrolling answers with a promi
 describe("closing a panel that has an address", () => {
   const address = "/tenders/a-tender/items/an-item/quote";
 
-  function draw(beneath: string) {
-    window.history.replaceState(null, "", address);
+  function draw(beneath: string, path = address) {
+    window.history.replaceState(null, "", path);
     render(
       <NextIntlClientProvider locale="en" messages={en}>
         <BeneathProvider value={beneath}>
@@ -348,6 +348,23 @@ describe("closing a panel that has an address", () => {
     await user.keyboard("{Escape}");
 
     expect(router.back).not.toHaveBeenCalled();
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(
+      "/tenders/a-tender?item=an-item#item-an-item",
+    );
+  });
+
+  it.each(["add", "an-item/edit"])("closes a direct item link to the request (%s)", async (suffix) => {
+    const path = `/tenders/a-tender/items/${suffix}`;
+    draw(path, path);
+    await userEvent.keyboard("{Escape}");
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/tenders/a-tender");
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it("closes a direct panel when the address bar catches up after hydration", async () => {
+    draw(address, "/");
+    window.history.replaceState(null, "", address);
+    await userEvent.keyboard("{Escape}");
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(
       "/tenders/a-tender?item=an-item#item-an-item",
     );

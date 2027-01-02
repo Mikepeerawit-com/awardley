@@ -209,7 +209,8 @@ describe("the next step of the page", () => {
 
     expect(step(ownersView(items)).kind).toBe("price_sheet");
     // The mark aside, so that the count alone is enough.
-    const { mark } = shownPriceSheet(requestItems(ownersView(items), mali.id));
+    const page = ownersView(items);
+    const { mark } = shownPriceSheet(page.tender, requestItems(page, mali.id));
 
     expect(step(ownersView(items, { priceSheet: { ...sheet, alternatives: [], mark } }))).toEqual({
       kind: "unread",

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { currentUser, type SessionUser } from "@/lib/auth/session";
 import { shownElsewhere } from "@/lib/org/shown-org";
 import { createServiceClient } from "@/lib/supabase/service-client";
@@ -16,7 +18,7 @@ import type { SessionCookieStore } from "@/lib/supabase/session-client";
  *   cannot reach it at all (ADR-0013, proven in `src/lib/supabase/rls.test.ts`).
  * - It is **never returned to a page**. {@link groupRobotStatus} is what screens ask
  *   for, and it deliberately cannot carry the URL. Only {@link webhookFor} yields the
- *   value, and only the send path calls it.
+ *   value, and only the send path and {@link groupMark} call it.
  * - It is never put in an error message or a log line.
  */
 
@@ -178,7 +180,7 @@ export async function groupRobotStatus(
  * The org's webhook, or null if it has no usable Group Robot.
  *
  * Takes an org id rather than a session because the daily cron has no session — it runs
- * for every org, unattended. The only callers are send paths.
+ * for every org, unattended. The only callers are send paths and {@link groupMark}.
  *
  * **A blank row is reported as no robot rather than passed on.** `normaliseWebhook`
  * stops one being written through the app, but this is the read every send path stands
@@ -189,11 +191,41 @@ export async function groupRobotStatus(
  * Admin has a screen to fix this on".
  */
 export async function webhookFor(orgId: string): Promise<string | null> {
-  const { data } = await createServiceClient()
+  return readWebhook(orgId).catch(() => null);
+}
+
+/**
+ * {@link webhookFor}, for the morning run: a post it cannot make today is owed tomorrow, so
+ * it has to know an org with no robot from one whose robot could not be read.
+ *
+ * @throws when it could not be read.
+ */
+export async function readWebhook(orgId: string): Promise<string | null> {
+  const { data, error } = await createServiceClient()
     .from("group_robots")
     .select("webhook_url")
     .eq("org_id", orgId)
     .maybeSingle();
 
+  if (error !== null) {
+    throw new Error(`Could not read the Group Robot: ${error.message}`, { cause: error });
+  }
+
   return (data?.webhook_url ?? "").trim() || null;
+}
+
+/**
+ * Which WeCom group the org's news is posted to, for a screen that says so before it is, or null
+ * where there is none. Asked of what the send path itself asks, and answered with
+ * {@link markOfGroup}: the address stays here.
+ */
+export async function groupMark(orgId: string): Promise<string | null> {
+  const webhook = await webhookFor(orgId);
+
+  return webhook === null ? null : markOfGroup(orgId, webhook);
+}
+
+/** Tells one group from another, and the address cannot be read out of it. */
+export function markOfGroup(orgId: string, webhook: string): string {
+  return createHash("sha256").update(`${orgId} ${webhook}`).digest("hex");
 }

@@ -62,8 +62,11 @@ export function vatPercent(rate: VatRate): string {
   return String(rate / 100);
 }
 
-/** An Item as the sheet needs it, whichever read it came from. */
-export type PriceSheetItem = {
+/** Everything the file says of one Item, whichever read it came from. */
+export type PriceSheetSource = Pick<
+  PriceSheetLine,
+  "specification" | "materialCode" | "clientRequestNumber"
+> & {
   productName: string;
   quantity: number;
   unit: string;
@@ -72,14 +75,6 @@ export type PriceSheetItem = {
   /** See {@link offeredInstead}. */
   offeredInstead: string | null;
 };
-
-type SheetFields = Pick<
-  PriceSheetLine,
-  "specification" | "materialCode" | "clientRequestNumber"
->;
-
-/** Everything the file says of one Item. */
-export type PriceSheetSource = PriceSheetItem & SheetFields;
 
 /** What the Selected Quote offers in place of what was asked for, or null for the product itself. */
 export function offeredInstead(
@@ -99,7 +94,10 @@ export type PriceSheetSummary = {
   mark: string;
 };
 
-export function priceSheetSummary(items: PriceSheetItem[]): PriceSheetSummary {
+export function priceSheetSummary(
+  clientName: string,
+  items: PriceSheetSource[],
+): PriceSheetSummary {
   const onSheet = items.filter(isOffered);
 
   return {
@@ -109,28 +107,35 @@ export function priceSheetSummary(items: PriceSheetItem[]): PriceSheetSummary {
     alternatives: onSheet.flatMap(({ productName, offeredInstead }) =>
       offeredInstead === null ? [] : [{ productName, offeredInstead }],
     ),
-    mark: markOf(onSheet),
+    mark: markOf(clientName, onSheet),
   };
 }
 
 /**
- * **A short mark of what the client would be sent**: every line's name, quantity, unit, price
- * and what is offered instead, in order. Two reads with one mark say the same; the page sends
- * it with the download, so the file is made only of what was on the screen.
+ * **A short mark of what the client would be sent**: the client's name, and all that a line
+ * says, in order. Two reads with one mark say the same; the page sends it with the download, so
+ * the file is made only of what the page was made of.
+ *
+ * The reference and the currency are not in it, because a Tender keeps both for life, nor is
+ * the day, which is the day of the download.
  *
  * It travels in an address, so it is a digest and shows none of what it is of. FNV-1a in 64
  * bits: it tells an old page from a new one, and nothing is kept safe by it.
  */
-function markOf(lines: PriceSheetItem[]): string {
-  const said = JSON.stringify(
-    lines.map((line) => [
+function markOf(clientName: string, lines: PriceSheetSource[]): string {
+  const said = JSON.stringify([
+    clientName,
+    ...lines.map((line) => [
       line.productName,
+      line.specification,
+      line.materialCode,
+      line.clientRequestNumber,
       line.quantity,
       line.unit,
       line.sellingPricePerUnit,
       line.offeredInstead,
     ]),
-  );
+  ]);
   let mark = BigInt("0xcbf29ce484222325");
 
   for (const byte of new TextEncoder().encode(said)) {
@@ -187,17 +192,21 @@ export function priceSheet(
 type Cents = { net: bigint; vat: bigint };
 
 /**
+ * What a line comes to before VAT, in whole cents. **The one rule for the file and for every
+ * total on the screens**, which add up these and never what stands behind them.
+ *
  * In integers, because 1.005 × 100 is 100.49999999999999 in floating point and a client
  * checks these lines with a calculator.
  */
+export function netCents(perUnit: number, quantity: number): bigint {
+  // `numeric(14,4)` × `numeric(14,3)`: seven decimals, of which money keeps two.
+  return divided(scaled(perUnit, 4) * scaled(quantity, 3), 100_000);
+}
+
 function lineCents(item: PriceSheetSource, rate: VatRate): Cents | null {
   if (item.sellingPricePerUnit === null) return null;
 
-  // `numeric(14,4)` × `numeric(14,3)`: seven decimals, of which money keeps two.
-  const net = divided(
-    scaled(item.sellingPricePerUnit, 4) * scaled(item.quantity, 3),
-    100_000,
-  );
+  const net = netCents(item.sellingPricePerUnit, item.quantity);
 
   return { net, vat: divided(net * BigInt(rate), 10_000) };
 }
@@ -216,8 +225,10 @@ function asAmounts({ net, vat }: Cents): LineAmounts {
   return { net: asMoney(net), vat: asMoney(vat), gross: asMoney(net + vat) };
 }
 
-function asMoney(cents: bigint): Money {
-  const digits = cents.toString().padStart(3, "0");
+/** Below zero only for a loss, which no file has. */
+export function asMoney(cents: bigint): Money {
+  const isLoss = cents < BigInt(0);
+  const digits = (isLoss ? -cents : cents).toString().padStart(3, "0");
 
-  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+  return `${isLoss ? "-" : ""}${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }

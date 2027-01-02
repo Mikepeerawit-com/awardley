@@ -25,32 +25,43 @@ export function PanelRoute({
 }) {
   const router = useRouter();
   const { id, itemId } = useParams<{ id: string; itemId: string }>();
-  const address = `/tenders/${id}/items/${itemId}/quote`;
-  const isOver = !useBeneath()?.startsWith(address);
+  const beneath = useBeneath();
   const closing = useRef(false);
-  const isHere = useRef(false);
+  const openedAt = useRef<string | null>(null);
 
   useEffect(() => {
-    isHere.current = true;
+    // On a direct visit the page already names the panel, even if the address bar
+    // is still catching up. Over another page only the address bar names it.
+    openedAt.current = beneath?.startsWith(`/tenders/${id}/items/`)
+      ? beneath
+      : window.location.pathname;
 
     return () => {
-      isHere.current = false;
+      openedAt.current = null;
     };
-  }, []);
+  }, [beneath, id]);
 
   const close = useCallback(() => {
     // Left with the browser's own Back while something was on its way. Its answer comes to a
     // panel that is gone, and must not close another one, whose address may be the very same.
-    if (!isHere.current) return;
+    if (openedAt.current !== window.location.pathname) return;
 
     // Closed already, by the reader while the price was being saved: Back would now leave the
     // page beneath as well.
-    if (closing.current || !window.location.pathname.startsWith(address)) return;
-    if (!isOver) return router.replace(itemHref(id, itemId));
+    const path = window.location.pathname;
+    const items = `/tenders/${id}/items`;
+    const quote = `${items}/${itemId}/quote`;
+    const adding = path === `${items}/add`;
+    const editing = path === `${items}/${itemId}/edit`;
 
+    if (closing.current || (!adding && !editing && !path.startsWith(quote))) return;
     closing.current = true;
+    if (beneath?.startsWith(adding || editing ? path : quote)) {
+      return router.replace(adding || editing ? `/tenders/${id}` : itemHref(id, itemId));
+    }
+
     router.back();
-  }, [address, id, isOver, itemId, router]);
+  }, [beneath, id, itemId, router]);
 
   return (
     <PanelClose value={close}>

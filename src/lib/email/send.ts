@@ -49,6 +49,9 @@ export type EmailBoundary = {
  */
 export const emailPaceMs = 200;
 
+/** How long one send may take, for the reason the robot's post has a limit. */
+const timeoutMs = 10_000;
+
 const endpoint = "https://api.resend.com/emails";
 
 /**
@@ -150,6 +153,7 @@ async function send(
         "content-type": "application/json",
       },
       body: JSON.stringify({ from, to: email.to, subject: email.subject, text: email.text }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
     return failure(true, null, reasonFrom(cause));

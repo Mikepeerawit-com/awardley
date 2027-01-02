@@ -372,9 +372,9 @@ describe.each<Locale>(["en", "zh-Hans"])(
         // menu, where it can be made at any time.
         const sheet = await openRequestMenu(page, t);
 
-        await sheet.getByRole("button", { name: t.priceSheet.open, exact: true }).click();
+        await sheet.getByRole("link", { name: t.priceSheet.open, exact: true }).click();
         // The foot of the page says the same thing in the same words.
-        await waitVisible(sheet.getByRole("paragraph").filter({ hasText: data.priced }));
+        await waitVisible(page.getByRole("paragraph").filter({ hasText: data.priced }));
         await waitVisible(page.getByText(data.unpriced, { exact: true }));
         await waitVisible(
           page.getByText(t.priceSheet.offeredInstead.replace("{name}", data.tape.offered)),
@@ -491,6 +491,11 @@ describe.each<Locale>(["en", "zh-Hans"])(
         expect(await page.getByText(t.priceSheet.open, { exact: true }).count()).toBe(0);
         expect(await page.content()).not.toContain("/price-sheet");
         await assertNothingWithheld(`/tenders/${tender.id}`, data.suppliers.selected);
+
+        await page.goto(`${baseUrl}/tenders/${tender.id}/price-sheet/edit`);
+        expect(await page.locator("input[name=vat]").count()).toBe(0);
+        expect(await page.content()).not.toContain(data.suppliers.selected);
+        expect(await page.content()).not.toContain(data.suppliers.rival);
 
         // Nor one tap further in, on the Item whose Quote of theirs was selected.
         const sourcing = `/tenders/${tender.id}/items/${gowns.id}/quote`;

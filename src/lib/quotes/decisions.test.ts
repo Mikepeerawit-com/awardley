@@ -4,7 +4,7 @@ import { signIn } from "@/lib/auth/session";
 import { getComparisonSheet } from "@/lib/comparison/sheet";
 import { batchSize } from "@/lib/supabase/in-batches";
 import { createServiceClient } from "@/lib/supabase/service-client";
-import { memoryCookieStore } from "@/lib/supabase/session-client";
+import { createSessionClient, memoryCookieStore } from "@/lib/supabase/session-client";
 import { getTender } from "@/lib/tenders/tenders";
 import { listMyWork } from "@/lib/tenders/my-work";
 import { listWorklist } from "@/lib/tenders/worklist";
@@ -170,9 +170,12 @@ describe("a Tender too long for one answer", { timeout: 30_000 }, () => {
   });
 
   it("knows every Item one person has answered for, whichever way they answered", async () => {
-    expect((await answeredBy(itemIds, people[0], owner)).size).toBe(itemIds.length);
-    expect((await answeredBy(itemIds, people[1], assignee)).size).toBe(itemIds.length);
-    expect((await answeredBy(itemIds, people[2], newcomer)).size).toBe(0);
+    const answered = (who: number, store: typeof owner) =>
+      answeredBy(itemIds, { userId: people[who], orgId: org }, createSessionClient(store));
+
+    expect((await answered(0, owner)).size).toBe(itemIds.length);
+    expect((await answered(1, assignee)).size).toBe(itemIds.length);
+    expect((await answered(2, newcomer)).size).toBe(0);
   });
 
   it("is all on My work, in the Items' order, for somebody who owes the whole of it", async () => {

@@ -1,11 +1,21 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 
 import { joinWaitingList, type JoinState } from "@/app/actions/waiting-list";
 import { SubmitButton } from "@/components/submit-button";
+
+// Keep the real Server Action on the server so the form can submit before
+// hydration. Only the browser can tell us that its reply never arrived.
+async function joinFromBrowser(previous: JoinState, data: FormData): Promise<JoinState> {
+  try {
+    return await joinWaitingList(previous, data);
+  } catch {
+    return { status: "failed" };
+  }
+}
 
 /**
  * One email field, one submit, and a field nobody is meant to see.
@@ -31,9 +41,11 @@ import { SubmitButton } from "@/components/submit-button";
  */
 export function WaitingListForm() {
   const t = useTranslations("beta");
-  const [state, action] = useActionState<JoinState, FormData>(joinWaitingList, {
-    status: "idle",
-  });
+  const [email, setEmail] = useState("");
+  const [state, action, pending] = useActionState<JoinState, FormData>(
+    typeof window === "undefined" ? joinWaitingList : joinFromBrowser,
+    { status: "idle" },
+  );
 
   if (state.status === "sent") {
     return (
@@ -51,7 +63,7 @@ export function WaitingListForm() {
 
   return (
     <form action={action} className="flex flex-col gap-label">
-      <label htmlFor="waiting-list-email" className="sr-only">
+      <label htmlFor="waiting-list-email" className="text-sm font-medium">
         {t("emailLabel")}
       </label>
 
@@ -60,6 +72,9 @@ export function WaitingListForm() {
           id="waiting-list-email"
           name="email"
           type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          readOnly={pending}
           inputMode="email"
           autoComplete="email"
           required

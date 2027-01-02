@@ -4,11 +4,10 @@ import type { ReactNode } from "react";
 
 import { PanelLink } from "@/components/panel/panel-link";
 import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
-import { GoToItem } from "@/components/request/opened";
+import { AskForEveryItem, GoToItem } from "@/components/request/opened";
 import { RecordSubmissionButton } from "@/components/tenders/outcome-controls";
 import { together, type Names } from "@/components/tenders/request-step";
 import { Button } from "@/components/ui/button";
-import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 import type { NextStep } from "@/lib/tenders/next-step";
 import type { RequestItem } from "@/lib/tenders/request-items";
 
@@ -24,14 +23,11 @@ export function RequestNextStep({
   step,
   items,
   names,
-  priceSheet,
 }: {
   tenderId: string;
   step: NextStep;
   items: RequestItem[];
   names: Names;
-  /** What the price sheet would hold, where the plan has one and it could be read. */
-  priceSheet: PriceSheetSummary | "unreadable" | null;
 }) {
   const t = useTranslations("tenders.request");
   const list = useTranslations("tenders");
@@ -101,11 +97,11 @@ export function RequestNextStep({
         return names.size > 1
           ? {
               sentence: t("step.ask", which(step.items)),
-              action: go(step.items[0], list("step.ask"), "people"),
+              action: askPeople(step, list("step.ask")),
             }
           : {
               sentence: t("step.askSelf", which(step.items, "itemsFirst")),
-              action: go(step.items[0], list("step.askSelf"), "people"),
+              action: askPeople(step, list("step.askSelf")),
             };
       case "add":
         return {
@@ -154,7 +150,7 @@ export function RequestNextStep({
               sentence: t("step.priceSheet"),
               action: (
                 <>
-                  <PriceSheetStep tenderId={tenderId} summary={priceSheet ?? "unreadable"} main />
+                  <PriceSheetStep tenderId={tenderId} />
                   <RecordSubmissionButton tenderId={tenderId} variant="outline" />
                 </>
               ),
@@ -207,9 +203,20 @@ export function RequestNextStep({
     return { items: t(form, { count: ids.length, numbers }), count: ids.length };
   }
 
-  function go(id: string, words: string, what: "item" | "people" = "item") {
+  function go(id: string, words: string) {
     return (
-      <GoToItem tenderId={tenderId} itemId={id} what={what}>
+      <GoToItem tenderId={tenderId} itemId={id}>
+        {words}
+      </GoToItem>
+    );
+  }
+
+  /** The box of the one Item, or the box for all of them where more than one has no price. */
+  function askPeople({ items: [id], several }: Extract<NextStep, { kind: "ask" }>, words: string) {
+    return several ? (
+      <AskForEveryItem tenderId={tenderId}>{words}</AskForEveryItem>
+    ) : (
+      <GoToItem tenderId={tenderId} itemId={id} what="people">
         {words}
       </GoToItem>
     );

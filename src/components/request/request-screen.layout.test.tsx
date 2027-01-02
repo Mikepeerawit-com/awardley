@@ -30,6 +30,25 @@ describe.each(locales)("a client request, in %s", (locale, messages) => {
     );
   }
 
+  it("keeps a long name, \"you\" and how they stand apart in the box for every item, at 360 px", async () => {
+    await page.viewport(360, 780);
+    draw("a tender, picking among fifteen people for every item");
+    await expect.poll(() => document.querySelectorAll("[role=checkbox]").length).toBe(15);
+
+    const popup = document.querySelector("[role=dialog]")!;
+    const { left, right } = popup.getBoundingClientRect();
+
+    expect(popup.scrollWidth).toBeLessThanOrEqual(popup.clientWidth);
+    for (const row of document.querySelectorAll("[role=checkbox]")) {
+      const [, name, stands] = [...row.children].map((cell) => cell.getBoundingClientRect());
+
+      expect(name.left).toBeGreaterThan(left);
+      expect(name.right).toBeLessThanOrEqual(stands.left);
+      expect(stands.right).toBeLessThan(right);
+      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+    }
+  });
+
   it.each(widths)("keeps the decimal points in line at $width px", async ({ width, height }) => {
     await page.viewport(width, height);
     const { container } = draw("a tender, everything open");

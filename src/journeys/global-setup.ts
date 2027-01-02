@@ -101,6 +101,8 @@ export async function setup(project: TestProject): Promise<() => Promise<void>> 
     STRIPE_PRICE_ID: "",
     CRON_SECRET: "",
     SIGNUP_CODE: "",
+    CHAT_BOT_KEY: "",
+    CHAT_LINK_USER_IDS: "",
     VERCEL: "",
     VERCEL_ENV: "",
   };

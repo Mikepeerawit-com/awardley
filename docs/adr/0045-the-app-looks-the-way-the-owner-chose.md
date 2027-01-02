@@ -114,6 +114,11 @@ and not whose answer is missing.
 **Only somebody who is still in the company is waited for.** An Item whose finders have all left
 asks the Owner for somebody new, and the ones who left stay in its box of people to be taken off.
 
+**People are picked once for every Item with no price yet** (31 December 2026). "Ask colleagues"
+opens one box for all of them where there are two or more, and the page's "···" has it as long as
+there is one. It only adds people, and which Items it is for is read when it saves, by the next
+step's own rule: "No supplier found", an answered Item and a Tender that went out are not in it.
+
 **The Owner's count is everybody's work, and anybody else's is their own.** Somebody who is not
 the Owner reads how many of *their* Items have *their* price, and a Tender they have finished
 their part of says whose it is now. They cannot tell from the group, the ring, the count or the
@@ -335,3 +340,53 @@ they are on it, as before.
   the one after it.
 - **No name is cut short in My work**, and its links and buttons are read out with the reference,
   because two clients ask for the same product.
+
+## Asking before something is lost or sent
+
+_Added 31 December 2026._
+
+**What cannot be taken back is asked first, in one way everywhere** (`Question`): where the press
+was made, with what goes and who is told, and the keyboard on the answer that costs nothing. That
+is removing an Item, a photo of a price or a client's picture, and recording a win or a loss.
+
+- **A win and a loss name who gets the email**, by the rule the emails are sent by. Where nobody
+  would be told nothing is asked, and the other Outcomes save at once. The answer carries whom
+  the question named, and where that is not so any more nothing is saved and it is asked anew.
+  Whoever was looked up for that is also the most that is told: who comes after hears nothing.
+- **An Outcome is written only over the one the page showed.** Of two answers at once one is saved
+  and told of, and the other one reads what is saved now.
+- **An Item goes only with what the question named**, looked up again by what that reader may know.
+- **Going through a picker with the arrow keys saves nothing.** What it stops at has the question
+  or a Save button beside it.
+- **Whose prices go with an Item is said to the Owner alone.** Anybody else reads of their own.
+- **A question is shut when what it says has changed**, and the second half of a double-click is
+  not an answer. It names its photo or picture where there are several, and takes the keyboard
+  from nobody who has gone on to another field.
+- **The picker waits for its scripts**, because it could not ask before. A browser that runs none
+  has a plain form instead, which asks nothing.
+
+## Settings
+
+People now puts the test mention and Disable in each person's menu, replacing the earlier
+choice to keep them in the row. Restore and saving a WeCom ID stay in the row. Plan shows
+the limits already read for the company. Invitations still say when a limit is reached
+after the press, and removing a group address still takes one press.
+
+## Recording a client request and correcting its Items
+
+The client's list stays in its own order, with a box where a value needs correcting.
+The client, what the request is for and the day it is due stand above it. More holds
+the other dates, the Owner and notes. The first field that needs attention takes the
+keyboard. A refusal or a lost reply leaves the draft and its file in place.
+
+From the request, adding Items and editing one open in a panel. The edit page keeps
+its folds, people and pictures. Both ways in use the same actions and the same
+reader's view of what goes with an Item when it is removed.
+
+## The price sheet
+
+The Owner opens the same page from the next step and More. The client's columns come
+first, then the Owner's, with each supplier's own saved conversion. Enter saves and moves
+down the column. Leaving an untouched cost confirms nothing. Each box keeps its own draft
+until the reply and the redrawn amount agree, and the file waits for every box. The file
+still has its own read and checks the mark of the lines shown.

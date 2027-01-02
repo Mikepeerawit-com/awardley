@@ -4,7 +4,7 @@ import { locales, type Locale } from "@/i18n/config";
 import type { GroupMessage } from "@/lib/wecom/robot";
 
 import * as builders from "./messages";
-import type { EmailContent } from "./messages";
+import type { ChatAnswer, EmailContent } from "./messages";
 
 /**
  * What may and may not be said in the WeCom group.
@@ -73,6 +73,22 @@ const fixture = {
   // branch that carries a URL — the one that could smuggle an id, a query string or a
   // locale past these rules — would go unguarded. See `@/lib/app-links.ts`.
   link: "https://tenders.example.com/tenders/8f0e2d1c",
+  // Widened for a person's own list in WeChat (ADR-0046), which is the one message that may not
+  // name the client, the title or an Item either. They are on its lines to be reached for.
+  today: "2026-08-24",
+  owed: [
+    {
+      ...{ reference: "1042", count: 2, date: "2026-08-25" },
+      ...{ client: "Bangkok Hospital", title: "Surgical consumables Q3" },
+      ...{ items: ["PICC catheter 4Fr", "Infusion set"] },
+    },
+  ],
+  owned: [
+    {
+      ...{ reference: "1043", milestone: "client_submission", date: "2026-09-01" },
+      ...{ client: "Chiang Mai Clinic", title: "Ward furniture" },
+    },
+  ],
   // None of these may ever leave the app.
   supplier: "SENTINEL-SUPPLIER-ACME",
   price: "SENTINEL-PRICE",
@@ -85,8 +101,8 @@ const sentinels: string[] = Object.values(fixture)
   .map(String)
   .filter((value) => value.startsWith("SENTINEL-"));
 
-/** Either transport's product: the robot's message, or an email's subject and body. */
-type Built = GroupMessage | EmailContent;
+/** The robot's message, an email's subject and body, or one person's answer in WeChat. */
+type Built = GroupMessage | EmailContent | ChatAnswer;
 
 type Rule = { name: string; offences: (message: Built) => string[] };
 
@@ -94,8 +110,14 @@ function isEmail(message: Built): message is EmailContent {
   return "subject" in message;
 }
 
+function isChat(message: Built): message is ChatAnswer {
+  return "text" in message && !isEmail(message);
+}
+
 /** Everything a message carries, mentions included — a sentinel hides just as well there. */
 function everything(message: Built): string {
+  if (isChat(message)) return message.text;
+
   return isEmail(message)
     ? [message.subject, message.text].join(" ")
     : [message.content, ...(message.mentions ?? [])].join(" ");
@@ -103,11 +125,13 @@ function everything(message: Built): string {
 
 /** What a reader reads, whichever shape carries it. */
 function body(message: Built): string {
+  if (isChat(message)) return message.text;
+
   return isEmail(message) ? [message.subject, message.text].join("\n") : message.content;
 }
 
 /**
- * The rules that hold on **both** transports, with no per-channel exemption — a guard
+ * The rules that hold on **every** transport, with no per-channel exemption — a guard
  * with a condition in it stops holding the first time somebody gets the condition wrong
  * (ADR-0034). A forwarded email is an uncontrolled surface just as the group is.
  */
@@ -166,7 +190,7 @@ const rules: Rule[] = [
     // mistake makes the whole org silently unreachable at once. Only group messages
     // reach this list, so only their mention list is asked.
     offences: (message) =>
-      (isEmail(message) ? [] : (message.mentions ?? [])).filter((mention) =>
+      ("mentions" in message ? (message.mentions ?? []) : []).filter((mention) =>
         /^[+\d][\d\s-]{6,}$/.test(mention),
       ),
   },
@@ -228,6 +252,46 @@ function emailRules(locale: Locale): Rule[] {
 }
 
 /**
+ * The rules for a person's own list in WeChat, per locale (ADR-0046).
+ *
+ * Narrower than the other two: a chat can be forwarded with one press, so it names a Tender
+ * by its reference and nothing else about it, and carries no address to open.
+ */
+function chatRules(locale: Locale): Rule[] {
+  const named = [
+    ...[fixture.client, fixture.title, fixture.item, ...fixture.items],
+    ...fixture.tenders.flatMap(({ client, title }) => [client, title]),
+    ...[fixture.name, fixture.wecomUserid, fixture.selectedBy],
+  ];
+
+  return [
+    ...sharedRules,
+    {
+      name: "names no client, title, Item or colleague",
+      offences: (message) => named.filter((name) => body(message).includes(name)),
+    },
+    {
+      name: "carries no address",
+      offences: (message) => body(message).match(/https?:|www\.|\w\.(com|co|app)\b/g) ?? [],
+    },
+    {
+      name: "speaks the reader's own locale",
+      offences: (message) =>
+        (locale === "zh-Hans") === /[一-鿿]/.test(body(message)) ? [] : [body(message)],
+    },
+    {
+      name: "uses no markdown, because a chat shows it as it is",
+      offences: (message) =>
+        body(message).match(/\*\*|__|\[.+\]\(.+\)|^#{1,6}\s|^[-*]\s/gm) ?? [],
+    },
+    {
+      name: "resolves every catalogue key it reached for",
+      offences: (message) => body(message).match(/\bemail\.[a-z][\w.]*/g) ?? [],
+    },
+  ];
+}
+
+/**
  * Builders differ in what they take, and every one of them is called with the same
  * over-wide fixture. The widening is the point, not a shortcut: a builder this cannot
  * call is a builder this guard cannot see.
@@ -249,13 +313,20 @@ const everyMessage = Object.entries(builders)
   );
 
 const groupMessages = everyMessage
-  .filter(([, locale, message]) => !isEmail(message) && locale === locales[0])
+  .filter(
+    ([, locale, message]) =>
+      !isEmail(message) && !isChat(message) && locale === locales[0],
+  )
   .map(([name, , message]) => [name, message] as const);
 
 const emailMessages = everyMessage
   .filter((entry): entry is readonly [string, Locale, EmailContent] =>
     isEmail(entry[2]),
   )
+  .map(([name, locale, message]) => [`${name} in ${locale}`, locale, message] as const);
+
+const chatAnswers = everyMessage
+  .filter(([, , message]) => isChat(message))
   .map(([name, locale, message]) => [`${name} in ${locale}`, locale, message] as const);
 
 describe("the messages the group robot posts", () => {
@@ -284,6 +355,32 @@ describe("the emails", () => {
   });
 });
 
+describe("the answers one person gets in WeChat", () => {
+  it("has some, in both locales", () => {
+    expect(chatAnswers.length).toBeGreaterThan(0);
+    expect(chatAnswers.length % locales.length).toBe(0);
+  });
+
+  describe.each(chatAnswers)("%s", (_name, locale, message) => {
+    it.each(chatRules(locale))("$name", (rule) => {
+      expect(rule.offences(message)).toEqual([]);
+    });
+  });
+
+  it.each([
+    ["names no client, title, Item or colleague", `1042 · ${fixture.client}`],
+    ["names no client, title, Item or colleague", `1042 · ${fixture.items[1]}`],
+    ["names no client, title, Item or colleague", `1042 · ${fixture.title}`],
+    ["names no supplier, price, cost or margin", `1042 · ${fixture.supplier}`],
+    ["carries no address", `1042 · ${fixture.link}`],
+    ["resolves every catalogue key it reached for", "email.chatList.owed"],
+  ])("is held to %s", (name, text) => {
+    const rule = chatRules("en").find((candidate) => candidate.name === name);
+
+    expect(rule?.offences({ text }).length).toBeGreaterThan(0);
+  });
+});
+
 /**
  * Proof that the rules above bite.
  *
@@ -298,7 +395,7 @@ describe("the emails", () => {
 describe("the rules themselves", () => {
   const leaky: GroupMessage = {
     content: `**${fixture.client}** ${fixture.item} 中标 ${fixture.supplier} ฿1200 毛利 ${fixture.margin} 25%`,
-    mentions: ["0933555055"],
+    mentions: ["0800000000"],
   };
 
   it.each([
@@ -931,5 +1028,74 @@ describe("the link into the app", () => {
         link,
       ]);
     });
+  });
+});
+
+describe("chatListMessage", () => {
+  const owed = (index: number, date: string, reference = `P-${index}`) => ({
+    ...{ reference, date, count: 1 },
+  });
+  const owned = (index: number, date: string, reference = `O-${index}`) => ({
+    ...{ reference, date, milestone: "submission_missed" as const },
+  });
+  const day = (index: number) => `2027-01-${String(index + 1).padStart(2, "0")}`;
+  const twentyFive = Array.from({ length: 25 }, (_, index) => index);
+  const today = "2027-01-05";
+  const references = (text: string) => text.match(/^[PO]-\S+/gm) ?? [];
+
+  it("lists the twenty that come soonest over both parts, and counts the rest", () => {
+    const { text } = builders.chatListMessage({
+      ...{ locale: "en", today },
+      owed: twentyFive.map((index) => owed(index, day(index))),
+      owned: [owned(1, "2027-01-01"), owned(2, "2027-02-01")],
+    });
+
+    expect(references(text)).toHaveLength(20);
+    // The late Bid is listed although twenty-five prices could have filled the answer.
+    expect(references(text)).toContain("O-1");
+    expect(references(text)).not.toContain("O-2");
+    expect(text).toContain("\n\nand 7 more in Awardley\n\n");
+    // Nothing is said about a part that has nothing on it.
+    expect(text.match(/Requests you own/g)).toHaveLength(1);
+  });
+
+  it("lists what has no date after everything that has one, and counts it when it is left out", () => {
+    const { text } = builders.chatListMessage({
+      ...{ locale: "en", today },
+      owed: twentyFive.slice(0, 19).map((index) => owed(index, day(index))),
+      owned: [
+        { reference: "O-1", milestone: null, date: null },
+        { reference: "O-2", milestone: null, date: null },
+      ],
+    });
+
+    expect(references(text).at(-1)).toBe("O-1");
+    expect(text).toContain("\nO-1 · awaiting the client's decision\n");
+    expect(text).toContain("and 1 more in Awardley");
+  });
+
+  it("says nothing of more when everything is there", () => {
+    const { text } = builders.chatListMessage({
+      ...{ locale: "en", today, owned: [] },
+      owed: twentyFive.slice(0, 20).map((index) => owed(index, day(index))),
+    });
+
+    expect(references(text)).toHaveLength(20);
+    expect(text).not.toContain("more");
+    expect(text).not.toContain("Requests you own");
+  });
+
+  it.each(locales)("stays inside 3,000 bytes in %s, still saying how many it left out", (locale) => {
+    const long = "标".repeat(60);
+    const { text } = builders.chatListMessage({
+      ...{ locale, today, owed: [] },
+      owned: twentyFive.map((index) => owned(index, day(index), `O-${index}-${long}`)),
+    });
+    const listed = references(text).length;
+
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(3_000);
+    expect(listed).toBeGreaterThan(5);
+    expect(listed).toBeLessThan(20);
+    expect(text).toContain(String(25 - listed));
   });
 });

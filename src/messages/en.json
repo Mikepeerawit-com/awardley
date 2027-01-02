@@ -64,7 +64,8 @@
     "error": {
       "too_short": "Use at least 8 characters.",
       "mismatch": "Those two passwords are not the same.",
-      "no_session": "That invitation link has expired or has already been used. Ask your Administrator for a new one."
+      "no_session": "That invitation link has expired or has already been used. Ask your Administrator for a new one.",
+      "not_saved": "Your password was not saved. Try again, or choose another one."
     }
   },
   "signup": {
@@ -287,7 +288,16 @@
       "materialCode": "Material code",
       "clientRequestNumber": "Client's request number",
       "materialCodeLine": "Material code: {code}",
-      "clientRequestNumberLine": "Client's request number: {number}"
+      "clientRequestNumberLine": "Client's request number: {number}",
+      "removePrompt": "Remove “{item}”?",
+      "yourPricesGo": "{count, plural, =1 {Your price goes with it.} other {Your # prices go with it.}}",
+      "pricesOfOneGo": "{count, plural, =1 {# price from {name} goes with it.} other {# prices from {name} go with it.}}",
+      "pricesGo": "{count} prices go with it: {list}.",
+      "pricesFrom": "{count} from {name}",
+      "pricesFromYou": "{count} from you",
+      "pricesUnread": "If it has prices, they go with it, with any supplier photos.",
+      "photosGo": "Supplier photos go too.",
+      "picturesStay": "{count, plural, =1 {Its client picture stays} other {Its # client pictures stay}} on the client request, not linked to an item."
     },
     "form": {
       "create": "Save client request",
@@ -321,7 +331,10 @@
       "assignTo": "Item this picture is of",
       "remove": "Remove",
       "removing": "Removing…",
-      "altOf": "Client picture: {label}"
+      "altOf": "Client picture: {label}",
+      "removePrompt": "Remove {name}?",
+      "removeThis": "Remove this picture?",
+      "numbered": "Picture {number} ({label})"
     },
     "error": {
       "forbidden": "You are not signed in, or this is the owner's to change.",
@@ -330,6 +343,9 @@
       "not_owner": "Only the owner of a client request can hand it to somebody else. If the owner has been disabled, an Administrator can.",
       "not_owner_outcome": "Only the owner of a client request can mark it as sent, or fill in the client's answer on an item.",
       "unassignable": "That person cannot be given this client request — they may have left the team.",
+      "nobody_picked": "Tick at least one person first.",
+      "someone_unassignable": "Nothing was saved: somebody you ticked can no longer be asked, and may have left the team. Reload the page to see who is here.",
+      "nothing_to_price": "Nothing was saved: no item is waiting for a price any more. Reload the page.",
       "incomplete": "Fill in the client, what it is for, and every field on each item.",
       "invalid_date": "Check the dates — one of them is not a real day.",
       "deadlines_out_of_order": "“Prices needed by” has to be on or before “To the client by”.",
@@ -337,6 +353,9 @@
       "invalid_quantity": "Give each item a quantity above zero, with 3 decimals at most.",
       "last_item": "This is the only item, so it cannot be removed.",
       "invalid_outcome": "That is not an answer that can be saved for an item.",
+      "news_changed": "The item or who is told has changed since this page was opened, so nothing was saved. Look again, then answer.",
+      "outcome_changed": "The client's answer on this item was changed since this page was opened. Nothing was saved or sent now; the picker shows the newest answer.",
+      "losses_changed": "What goes with this item has changed since this page was opened, so nothing was removed. Look again, then answer.",
       "plan_limit": "Your plan's limit of open client requests is reached. Fill in the client's answers on one, or upgrade.",
       "failed": "That could not be saved. Try again.",
       "connection_lost": "Connection lost. Check the list of client requests before saving again.",
@@ -373,12 +392,29 @@
         "partial": "Some items won, some lost."
       },
       "save": "Save",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "ask": {
+        "won": "Mark “{item}” as won?",
+        "lost": "Mark “{item}” as lost?"
+      },
+      "mark": {
+        "won": "Mark as won",
+        "lost": "Mark as lost"
+      },
+      "tells": "An email goes out at once to {people}.",
+      "tellsUnread": "Who gets an email could not be read just now. Nothing is saved or sent before it is.",
+      "you": "you",
+      "group": "The news is also posted in your WeCom group.",
+      "groupOnly": "The news is posted at once in your WeCom group.",
+      "cancel": "Cancel"
     },
     "list": {
       "label": "The client's list",
       "placeholder": "Nitrile gloves M, 50 boxes",
-      "hint": "Paste text or Excel rows, or choose an .xlsx file.",
+      "hint": "Paste text or rows copied from Excel, or choose an .xlsx file of up to 5 MB.",
+      "needsQuantity": "Item {number} needs a quantity.",
+      "soFar": "{count, plural, =1 {# item so far} other {# items so far}}",
+      "optional": "optional",
       "read": "Read the list",
       "chooseFile": "Choose a file",
       "reading": "Reading…",
@@ -576,6 +612,28 @@
         "saved": "Saved.",
         "savedAdded": "Saved. Awardley does not tell {name}."
       },
+      "askAll": {
+        "open": "Ask colleagues for {count, plural, =1 {the item} other {items}} with no price yet",
+        "openSelf": "Find {count, plural, =1 {a price for the item} other {prices for items}} with no price yet",
+        "title": "{count, plural, =1 {Ask for the item with no price yet} other {Ask for the # items with no price yet}}",
+        "titleSelf": "{count, plural, =1 {Find a price for the item with no price yet} other {Find prices for the # items with no price yet}}",
+        "onNone": "Not asked yet",
+        "onSome": "Asked for {on, number} of {total, number}",
+        "onAll": "{total, plural, =1 {Asked already} other {Asked for all #}}",
+        "askNobody": "Ask for {items, plural, =1 {# item} other {# items}}",
+        "ask": "Ask {people, plural, =1 {# person} other {# people}} for {items, plural, =1 {# item} other {# items}}",
+        "askSelf": "{items, plural, =1 {Find a price for # item yourself} other {Find prices for # items yourself}}",
+        "asking": "Saving…",
+        "note": "This only adds people. The items appear in My work for the people you tick, and no message is sent now.",
+        "noteSelf": "This only adds you. The items appear in your My work, and no message is sent now.",
+        "unread": "Awardley could not read who is in the company just now. Reload the page to try again.",
+        "saved": "Saved. {people, plural, =1 {# person was} other {# people were}} added just now, to {items, plural, =1 {# item} other {# items}}.",
+        "savedSelf": "Saved. You were added just now, to {items, plural, =1 {# item} other {# items}}.",
+        "savedNone": "Nobody new was added: the people you ticked were on these items already.",
+        "savedNoneSelf": "Nothing changed: you were on these items already.",
+        "full": "{total, plural, =1 {Everybody here is asked for this item already.} other {Everybody here is asked for all # items already.}}",
+        "fullSelf": "{total, plural, =1 {You are finding a price for this item already.} other {You are finding prices for all # items already.}}"
+      },
       "editItem": "Edit item",
       "noneFromYou": "You have not added a price for this item yet.",
       "notSaved": {
@@ -658,7 +716,11 @@
       "savedWithout": "The price from {supplier} is saved. These photos did not upload: {names}",
       "savedUnsure": "The price from {supplier} is saved. These photos may be saved with it already: {names}",
       "mayBeTwice": "The connection was lost before Awardley answered. Trying again may save them twice; you can remove the extra ones under Correct price.",
-      "retry": "Try those photos again"
+      "retry": "Try those photos again",
+      "removePrompt": "Remove this photo?",
+      "removeThisOne": "Remove photo {position}?",
+      "removedAtOnce": "It goes at once, not when you save the price.",
+      "removeConfirm": "Remove it"
     },
     "noSupplier": {
       "title": "No supplier found",
@@ -707,6 +769,7 @@
       "save": "Save",
       "saving": "Saving…",
       "error": {
+        "changed": "This figure has changed. Check the request before trying again.",
         "forbidden": "You are not signed in.",
         "not_owner": "Only the owner of this client request can set the cost and the selling price.",
         "not_found": "That item is no longer in this client request.",
@@ -759,6 +822,26 @@
     }
   },
   "priceSheet": {
+    "back": "Back to request",
+    "client": "The client sees",
+    "private": "Only you see",
+    "supplierPrice": "Supplier price, each",
+    "nowSaved": "{currency} {amount} saved. Press Enter to replace it.",
+    "nowEmpty": "The saved amount is now empty. Press Enter to save your figure.",
+    "saveMine": "Save my figure",
+    "confirmCost": "Confirm",
+    "confirmFor": "Confirm cost for {item}",
+    "costLeavesOutUnpriced": "The cost total leaves out items without a selling price.",
+    "supplierOnly": "Supplier price only",
+    "loss": "The selling price is below cost.",
+    "missing": "It goes on the price sheet without a selling price.",
+    "no_bid": "We did not offer this item",
+    "cancelled": "The client cancelled this item",
+    "confirm": "Add shipping, duty and handling to the cost. Press Enter to confirm an unchanged cost.",
+    "waiting": "Finish saving the prices before downloading.",
+    "lost": "No reply. This figure may have been saved. Check the request in another tab.",
+    "before": "Totals before VAT, {currency}",
+    "privacy": "The client sees the item, quantity and selling price. Only you see cost, profit and supplier. Amounts are in {currency}.",
     "open": "Price sheet",
     "close": "Close",
     "priced": "{priced, plural, =1 {# of {total} items has a selling price} other {# of {total} items have a selling price}}",
@@ -850,7 +933,8 @@
           "send_failed": "WeCom would not take the message. Nobody was notified — try again.",
           "no_robot": "No WeCom group is set up yet, so nothing can be sent."
         }
-      }
+      },
+      "forPerson": "WeCom ID of {name}"
     },
     "membership": {
       "disable": "Disable",
@@ -867,35 +951,39 @@
         "plan_limit": "Your plan's limit of people is reached, so they cannot be restored. Disable somebody else, or upgrade.",
         "failed": "That did not save. Try again."
       }
-    }
+    },
+    "you": "you",
+    "more": "More for {name}"
   },
   "groupRobot": {
     "title": "WeCom group",
     "description": "Awardley posts reminders, the clients' answers and a daily summary to one WeCom group: in Chinese, without prices or suppliers' names.",
-    "configured": "Saved. Last changed {when}.",
+    "configured": "Saved on {when}",
     "notConfigured": "None yet. Nothing is posted to a group.",
     "label": "Group address",
-    "placeholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
+    "placeholder": "https://qyapi.weixin.qq.com/…?key=…",
     "help": "Copy it from the robot's settings in the WeCom group. It is not shown again once saved: anyone who has it can post to the group.",
     "save": "Save",
     "saving": "Saving…",
     "remove": "Remove",
     "removing": "Removing…",
     "status": {
-      "saved": "Saved. Send a test @mention from People to check that it reaches someone.",
+      "saved": "Saved.",
       "cleared": "Removed. Nothing is posted to the group until a new address is saved.",
       "not_admin": "Only an Administrator can change this.",
       "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
-      "not_a_wecom_webhook": "That is not a WeCom group address. It should start https://qyapi.weixin.qq.com/ and carry a key.",
+      "not_a_wecom_webhook": "Not saved: this is not a WeCom group address. It starts with https://qyapi.weixin.qq.com/ and ends with a key.",
       "save_failed": "That could not be saved. The address is unchanged — try again."
     },
     "replace": "New group address",
     "replaceHelp": "Replaces the one that is saved. It is not shown again once saved: anyone who has it can post to the group.",
-    "removeHelp": "Awardley posts nothing to the group until a new address is saved."
+    "removeHelp": "Awardley posts nothing to the group until a new address is saved.",
+    "saved": "Saved",
+    "check": "To check that it reaches someone, send a test @mention from <people>People</people>."
   },
   "currencyConversion": {
     "title": "Foreign prices",
-    "description": "A supplier's price in another currency is turned into {currency} at the market rate plus this much, because a bank charges more than the market rate.",
+    "description": "A supplier's price in another currency is turned into {currency} at the market rate for the date of the price plus this much, because a bank charges more than the market rate.",
     "label": "Added to the market rate",
     "field": "Added to the market rate, in percent",
     "help": "From 0 to 10 percent. It counts for prices added from now on. A price already added keeps its rate, unless its date is corrected.",
@@ -907,7 +995,7 @@
       "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
       "not_on_plan": "Prices and profit are not part of your plan.",
       "not_a_percentage": "That is not a number. Enter a percentage, such as 2 or 2.5.",
-      "out_of_range": "Enter a percentage between 0 and 10. A 2 typed as 200 would treble every foreign price.",
+      "out_of_range": "Not saved: type a percentage from 0 to 10, like 2 or 2.5.",
       "too_precise": "Two decimal places at most — 2.25, not 2.255.",
       "save_failed": "That could not be saved. The figure is unchanged — try again."
     },
@@ -956,7 +1044,12 @@
       "no_customer": "Nothing has been paid for this company yet, so there is nothing to manage.",
       "stripe_failed": "Stripe could not be reached. Nothing has been charged — try again."
     },
-    "peopleLabel": "People"
+    "peopleLabel": "People",
+    "requests": "Open client requests",
+    "pictures": "Pictures for one item",
+    "limit": "{count} at most",
+    "unlimited": "No limit",
+    "excluded": "This plan does not include cost to us, selling price, profit or the price sheet."
   },
   "email": {
     "reminder": {
@@ -1006,10 +1099,52 @@
     "signup": {
       "subject": "[Awardley] Confirm your email address",
       "body": "Please open the link below to choose a password and create your organisation. It works for 24 hours. If you did not ask for this, ignore this email."
+    },
+    "chatList": {
+      "title": "Your Awardley list, {today}",
+      "owed": "Prices you owe",
+      "owned": "Requests you own",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "dueToday": "due today",
+      "due": "due {date}",
+      "wasDue": "was due {date}",
+      "next": {
+        "internal_quote": "prices due from the team",
+        "client_submission": "bid due to the client",
+        "submission_missed": "not marked as sent, past the client's date",
+        "decision_chase": "ask the client for their decision"
+      },
+      "undated": "awaiting the client's decision",
+      "today": "today",
+      "more": "and {count} more in Awardley",
+      "open": "Open Awardley to work on these.",
+      "empty": "Nothing is waiting for you in Awardley."
     }
+  },
+  "wechat": {
+    "title": "WeChat",
+    "notConnected": "Not connected",
+    "connected": "Connected {date}",
+    "connect": "Connect WeChat",
+    "connecting": "Getting a code…",
+    "newCode": "Get a new code",
+    "send": "Send this to the bot in WeChat. It works once, until {time}.",
+    "disconnect": "Disconnect",
+    "disconnecting": "Disconnecting…",
+    "failed": "That did not work. Reload the page and try again.",
+    "outOfDate": "This page is out of date. Reload the page."
   },
   "day": {
     "short": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}}",
     "full": "{day} {month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {year}"
+  },
+  "ask": {
+    "undone": "This cannot be undone.",
+    "keep": "Keep it",
+    "remove": "Remove it"
+  },
+  "settingsReply": {
+    "failed": "Something went wrong. Check the page before trying again.",
+    "unanswered": "The connection was lost before Awardley answered. Check whether the change went through before trying again."
   }
 }

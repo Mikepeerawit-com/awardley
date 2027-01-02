@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 
 import "@/app/globals.css";
 
@@ -87,4 +88,102 @@ describe.each(["en", "zh-Hans"] as const)(`the home page at %s, ${phone.width}px
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
     expect(document.querySelector('input[name="website"]')).not.toBeNull();
   });
+});
+
+describe.each(["en", "zh-Hans"] as const)("the example in %s", (locale) => {
+  it.each([320, 360, 390])("keeps selling prices inside one line at %i px", async (width) => {
+    await page.viewport(width, phone.height);
+    try {
+      draw(locale);
+      document.querySelector<HTMLButtonElement>(".caption button")!.click();
+      const prices = document.querySelectorAll(".offer .sale");
+      expect(prices).toHaveLength(6);
+      for (const price of prices) {
+        const text = document.createRange();
+        text.selectNodeContents(price);
+        expect(getComputedStyle(price).whiteSpace).toBe("nowrap");
+        expect(text.getClientRects()).toHaveLength(1);
+        const box = price.getBoundingClientRect();
+        expect(text.getBoundingClientRect().left).toBeGreaterThan(box.left);
+        expect(text.getBoundingClientRect().right).toBeLessThan(box.right);
+      }
+      expectNoSidewaysScroll();
+    } finally {
+      await page.viewport(phone.width, phone.height);
+    }
+  });
+
+  it.each([1024, 1440])("aligns the internal headings at %i px", async (width) => {
+    await page.viewport(width, 900);
+    try {
+      draw(locale);
+      const [head, ...rows] = document.querySelectorAll(".internal > div:not(.between)");
+      const [title, cost, profit, supplier] = head.children;
+      const box = (cell: Element) => cell.getBoundingClientRect();
+      expect((cost as HTMLElement).innerText.includes("THB")).toBe(width === 1440);
+      expect(box(title).left).toBeCloseTo(box(width === 1440 ? cost : rows[0].children[0]).left);
+      expect(drawn(supplier as HTMLElement)).toBe(width === 1440);
+      for (const row of rows) {
+        const [item, amount, margin, name] = row.children;
+        expect(box(cost).right).toBeCloseTo(box(amount).right);
+        expect(box(profit).right).toBeCloseTo(box(margin).right);
+        expect(box(name).left).toBeCloseTo(box(width === 1440 ? supplier : item).left);
+      }
+    } finally {
+      await page.viewport(phone.width, phone.height);
+    }
+  });
+
+  it.each([320, 390, 768])("ends the blue band above the form at %i px", async (width) => {
+    await page.viewport(width, phone.height);
+    try {
+      draw(locale);
+      const section = document.querySelector("#waiting-list")!;
+      const band = getComputedStyle(section, "::before");
+      // The absolutely positioned background needs an explicit end line.
+      // With an auto end it stretches to the bottom even on a two-row grid.
+      expect(band.gridRowStart).toBe("1");
+      expect(band.gridRowEnd).toBe("2");
+      expect(section.lastElementChild!.getBoundingClientRect().top).toBeCloseTo(
+        section.firstElementChild!.getBoundingClientRect().bottom, 0,
+      );
+      const button = section.querySelector("button")!;
+      button.disabled = true;
+      for (const animation of button.getAnimations()) animation.finish();
+      expect(getComputedStyle(button).opacity).toBe("1");
+    } finally {
+      await page.viewport(phone.width, phone.height);
+    }
+  });
+
+  it("shows the same six items and total on both sheets", () => {
+    draw(locale);
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.textContent).toContain(locale === "en" ? "Messy list in." : "清单再乱，");
+    expect(document.querySelectorAll("[data-item]")).toHaveLength(6);
+    const client = document.querySelector("[data-client]")!;
+    expect(client.querySelectorAll("[data-line]")).toHaveLength(6);
+    expect(client.textContent).not.toMatch(/Supplier|供应商|28,030|7,010/);
+    expect(screen.getAllByText("37,492.80")).toHaveLength(2);
+    expect(document.querySelector('a[href="#waiting-list"]')).toBeTruthy();
+    expect(document.querySelector("#waiting-list input[type=email]")).toBeTruthy();
+  });
+});
+
+it("leaves the finished example in place when motion is reduced", () => {
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const media = vi.spyOn(window, "matchMedia");
+  Object.defineProperty(reduced, "matches", { value: true });
+  media.mockReturnValue(reduced);
+  try {
+    draw("en");
+    const offer = document.querySelector("[data-example]")!;
+    expect(offer.querySelector("button")!.hidden).toBe(true);
+    expect(document.querySelector<HTMLElement>("[data-client]")!.style.transform).toBe("");
+    expect(offer.getAnimations({ subtree: true })).toHaveLength(0);
+    expect(getComputedStyle(screen.getByText(en.home.ready)).opacity).toBe("1");
+    expect(getComputedStyle(screen.getAllByText("37,492.80")[0]).visibility).toBe("visible");
+  } finally {
+    media.mockRestore();
+  }
 });

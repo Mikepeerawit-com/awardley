@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -920,6 +922,28 @@ describe("the rows themselves", () => {
     expect(await remove("owner", "tenders", tender)).toEqual([tender]);
   });
 
+  it("removes an Item as it was seen for a member, and for nobody else", async () => {
+    const { items } = await stagedTender(org, "owner", 2);
+    const own = await stagedQuote(org, items[0], "winner");
+    const file = await photo(org, own, "winner");
+    const mark = (ids: string[]) =>
+      createHash("sha256").update(`${ids.toSorted().join(",")}\nGloves`).digest("hex");
+    const removal = (who: Role, item: string, ids: string[]) =>
+      ask(clients[who], "remove_item_as_seen", { item, seen: mark(ids) });
+
+    expect(await removal("disabled", items[0], [own, file])).toBe("not_found");
+    expect(await removal("owner", theirs.items[0], [elsewhere])).toBe("not_found");
+    expect(await rowOf("tender_items", items[0])).not.toBeNull();
+    expect(await rowOf("tender_items", theirs.items[0])).not.toBeNull();
+
+    // The Owner is asked about the price. Somebody who may not see it is told of none.
+    expect(await removal("owner", items[0], [])).toBe("changed");
+    expect(await removal("bystander", items[0], [own, file])).toBe("changed");
+    expect(await removal("bystander", items[1], [])).toBe("removed");
+    expect(await removal("owner", items[0], [own, file])).toBe("removed");
+    expect(await rowOf("quotes", own)).toBeNull();
+  });
+
   it("still go with their Item, and free it when an Assignee deletes the Selected one", async () => {
     const { items } = await stagedTender(org, "owner", 2);
     const own = await stagedQuote(org, items[0], "winner");
@@ -1221,7 +1245,10 @@ describe("the functions themselves", () => {
     quote_photo_count: { item: id },
     find_or_create_supplier: { supplier_name: "Ace Medical" },
     supplier_is_ours: { supplier: id },
+    remove_item_as_seen: { item: id, seen: "" },
   };
+  /** What these do is held to the caller's own rights, so they do not run as their owner. */
+  const asTheCaller = ["remove_item_as_seen"];
 
   it.each(Object.entries(calls))("%s refuses somebody signed out", async (name, args) => {
     expect((await anonClient().rpc(name, args)).error?.code).toBe("42501");
@@ -1240,11 +1267,11 @@ describe("the functions themselves", () => {
         where p.pronamespace = 'public'::regnamespace
           and p.proname in ${sql(Object.keys(calls))}`;
 
-      expect(found).toHaveLength(7);
+      expect(found).toHaveLength(8);
 
       for (const { name, ...rest } of found) {
         expect(rest, name).toEqual({
-          definer: true,
+          definer: !asTheCaller.includes(name),
           config: ["search_path=public, pg_temp"],
           callers: ["authenticated"],
         });

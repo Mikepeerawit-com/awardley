@@ -6,7 +6,13 @@ import {
   type PriceSheetSummary,
 } from "@/lib/price-sheet/price-sheet";
 import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
-import { requestState, type PriceSheetRead, type RequestState } from "@/lib/tenders/next-step";
+import {
+  needsPrice,
+  requestState,
+  type PriceSheetRead,
+  type RequestState,
+} from "@/lib/tenders/next-step";
+import { newsMark, toldOfOutcome } from "@/lib/tenders/outcome";
 import type { SourcingItem, TenderScreenData } from "@/lib/tenders/tender-screen";
 import type { Tender, TenderItem } from "@/lib/tenders/tenders";
 
@@ -97,6 +103,73 @@ export function requestItems(view: RequestView, readerId: string): RequestItem[]
   });
 }
 
+/** Who is told of a win or a loss of an Item, for the question asked before it is recorded. */
+export type OutcomeNews = {
+  /** The colleagues who get an email, without the reader. Null when they could not be read. */
+  people: string[] | null;
+  /** Whether the reader gets one too. */
+  you: boolean;
+  /** Whether it is posted in the WeCom group. */
+  group: boolean;
+  /** Whether anybody gave a price for the Item: without one there is no news. */
+  any: boolean;
+  /**
+   * All of that in short, sent back with the answer. {@link unreadMark} when there are prices and
+   * the people could not be read.
+   */
+  mark: string;
+};
+
+/**
+ * What a page says that does not know who is told. It is never who the server finds, so nothing
+ * is saved on it: the page is read again and asks with the names.
+ */
+const unreadMark = "unread";
+
+/**
+ * By the rule the emails are sent by, out of what the Owner was handed. Anybody else was handed
+ * no comparison, and there is nothing to say to them. `names` are the organisation's people
+ * without the disabled ones, whom nothing is sent to.
+ */
+export function outcomeNews(
+  { sheet, productName }: Pick<RequestItem, "sheet" | "productName">,
+  {
+    names,
+    readerId,
+    groupMark,
+  }: { names: ReadonlyMap<string, string>; readerId: string; groupMark: string | null },
+): OutcomeNews {
+  const quotes = sheet?.quotes ?? [];
+  const told = toldOfOutcome(
+    quotes.map((quote) => quote.sourcedByUserId),
+    names,
+  );
+
+  // The reader is one of these people. Not among them, they were not read.
+  const isRead = names.has(readerId);
+  const group = quotes.length > 0 ? groupMark : null;
+
+  return {
+    people: isRead
+      ? told
+          .flatMap(([id, name]) => (id === readerId ? [] : [name]))
+          .sort((a, b) => a.localeCompare(b))
+      : null,
+    you: told.some(([id]) => id === readerId),
+    group: group !== null,
+    any: quotes.length > 0,
+    // Without a price nobody is told, whoever the people are.
+    mark:
+      isRead || quotes.length === 0
+        ? newsMark(
+            told.map(([id]) => id),
+            group,
+            productName,
+          )
+        : unreadMark,
+  };
+}
+
 /** Whether this reader has given a price or said that nobody has it. */
 function hasAnswered(row: SheetItem | SourcingItem, readerId: string): boolean {
   return "sourcing" in row
@@ -184,8 +257,7 @@ export function requestPageState(
         id: item.id,
         outcome: item.outcome,
         finders: item.assignees.map((person) => person.id),
-        priced: item.prices.length > 0,
-        noSupplier: item.noSupplier.length > 0,
+        ...answers(item),
         ...(item.sheet === null
           ? {}
           : {
@@ -201,11 +273,23 @@ export function requestPageState(
       priceSheet: !isOwner
         ? "no"
         : readsAgree(view, items)
-          ? sheetRead(view.priceSheet, items)
+          ? sheetRead(view.priceSheet, tender, items)
           : "unread",
       members: new Set(view.members.map(({ id }) => id)),
     },
     today,
+  );
+}
+
+/** What the Items this reader sees have by way of an answer. */
+function answers({ prices, noSupplier }: RequestItem) {
+  return { priced: prices.length > 0, noSupplier: noSupplier.length > 0 };
+}
+
+/** The Items with no price yet, by the next step's own rule. The Owner's question. */
+export function withoutPrice(tender: Tender, items: RequestItem[]): RequestItem[] {
+  return items.filter((item) =>
+    needsPrice(tender.submittedAt, { outcome: item.outcome, ...answers(item) }),
   );
 }
 
@@ -234,10 +318,16 @@ function readsAgree({ tender, ...view }: RequestView, items: RequestItem[]): boo
  * What the price sheet would say by this page's own figures: what the reader has in front of
  * them when they press Download, and so what the download carries the mark of.
  */
-export function shownPriceSheet(items: RequestItem[]): PriceSheetSummary {
+export function shownPriceSheet(tender: Tender, items: RequestItem[]): PriceSheetSummary {
+  const asked = new Map(tender.items.map((item) => [item.id, item]));
+
   return priceSheetSummary(
-    items.map(({ productName, quantity, unit, outcome, chosen, sheet }) => ({
+    tender.clientName,
+    items.map(({ id, productName, quantity, unit, outcome, chosen, sheet }) => ({
       productName,
+      specification: asked.get(id)?.description ?? null,
+      materialCode: asked.get(id)?.materialCode ?? null,
+      clientRequestNumber: asked.get(id)?.clientRequestNumber ?? null,
       quantity,
       unit,
       outcome,
@@ -254,12 +344,13 @@ export function shownPriceSheet(items: RequestItem[]): PriceSheetSummary {
  */
 function sheetRead(
   sheet: Extract<RequestView, { screen: "comparison" }>["priceSheet"],
+  tender: Tender,
   items: RequestItem[],
 ): PriceSheetRead {
   if (sheet === null) return "no";
   if (sheet === "unreadable" || sheet === "unknown") return "unread";
 
-  const shown = shownPriceSheet(items);
+  const shown = shownPriceSheet(tender, items);
 
   return (["mark", "total", "priced", "leftOut"] as const).every(
     (fact) => sheet[fact] === shown[fact],

@@ -18,6 +18,7 @@ import {
 } from "@/lib/tenders/tender-form";
 import {
   addAssignee,
+  addAssigneesToUnpriced,
   addTenderItems,
   createTender,
   recordSubmission,
@@ -127,9 +128,20 @@ export async function removeTenderItemAction(
   _previous: TenderFormState,
   formData: FormData,
 ): Promise<TenderFormState> {
-  const result = await removeTenderItem(text(formData, "itemId"), await cookies());
+  const tenderId = text(formData, "tenderId");
+  const named = formData.get("named");
+  const result = await removeTenderItem(
+    text(formData, "itemId"),
+    await cookies(),
+    typeof named === "string" ? named : null,
+  );
 
-  return afterTenderWrite(result, text(formData, "tenderId"));
+  // The page is read again, so that the question stands there with what goes now.
+  if (!result.ok && result.reason === "losses_changed") {
+    revalidatePath(`/tenders/${tenderId}`, "layout");
+  }
+
+  return afterTenderWrite(result, tenderId);
 }
 
 /**
@@ -148,6 +160,21 @@ export async function addAssigneeAction(
   );
 
   return afterTenderWrite(result, text(formData, "tenderId"));
+}
+
+/** The people ticked, on every Item with no price yet. Which Items those are is not posted. */
+export async function addAssigneesToUnpricedAction(
+  _previous: { error?: TenderProblem },
+  formData: FormData,
+): Promise<{ error?: TenderProblem; added?: { people: number; items: number } }> {
+  const tenderId = text(formData, "tenderId");
+  const result = await addAssigneesToUnpriced(
+    { tenderId, userIds: formData.getAll("userId").map(String) },
+    await cookies(),
+  );
+  const { error } = afterTenderWrite(result, tenderId);
+
+  return result.ok ? { added: result.added } : { error };
 }
 
 export async function removeAssigneeAction(
@@ -213,14 +240,24 @@ export async function setItemOutcomeAction(
 ): Promise<TenderFormState> {
   const tenderId = text(formData, "tenderId");
   const posted = text(formData, "outcome");
+  const told = formData.get("told");
+  const shown = formData.get("shown");
   const result = await setItemOutcome(
     {
       itemId: text(formData, "itemId"),
       outcome: posted === "" ? null : posted,
       decidedAt: runInstantFromHeaders(await headers()),
+      told: typeof told === "string" ? told : null,
+      shown: typeof shown === "string" ? shown || null : undefined,
     },
     await cookies(),
   );
+
+  // The page is read again, so that the question stands there with today's names, or the picker
+  // with what is saved.
+  if (!result.ok && (result.reason === "news_changed" || result.reason === "outcome_changed")) {
+    revalidatePath(`/tenders/${tenderId}`, "layout");
+  }
 
   return afterTenderWrite(result, tenderId);
 }

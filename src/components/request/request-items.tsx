@@ -1,5 +1,4 @@
 import { Plus } from "lucide-react";
-import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import type { CSSProperties, ReactNode } from "react";
 
@@ -23,7 +22,7 @@ import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { Member } from "@/lib/org/members";
 import { itemOutcomes } from "@/lib/tenders/outcome";
 import type { RequestState } from "@/lib/tenders/next-step";
-import { otherUnit, type RequestItem } from "@/lib/tenders/request-items";
+import { otherUnit, outcomeNews, type RequestItem } from "@/lib/tenders/request-items";
 import { cn } from "@/lib/utils";
 
 /**
@@ -40,6 +39,7 @@ export function RequestItems({
   isOwner,
   isSent,
   moneyLayer,
+  groupMark,
   readerId,
   members,
   names,
@@ -56,6 +56,8 @@ export function RequestItems({
   isSent: boolean;
   /** Whether the plan has costs and selling prices, and the reader may see them. */
   moneyLayer: boolean;
+  /** Which WeCom group a win or a loss is also posted in, if any. Null for a colleague. */
+  groupMark: string | null;
   readerId: string;
   members: Member[];
   names: Names;
@@ -127,14 +129,13 @@ export function RequestItems({
           ))}
         </ul>
       </div>
-      <Link
-        href={`/tenders/${tenderId}/edit#add-items`}
-        prefetch={false}
+      <PanelLink
+        href={`/tenders/${tenderId}/items/add`}
         className={cn(addKey, "mb-3 ml-4 text-sm lg:ml-12 lg:h-8 lg:gap-3")}
       >
         <Plus aria-hidden className="text-icon size-4" />
         {t("item.add")}
-      </Link>
+      </PanelLink>
       {isOwner && moneyLayer ? (
         <Totals
           items={items}
@@ -265,7 +266,7 @@ export function RequestItems({
 
   function opened(item: RequestItem) {
     const answer = isOwner ? (
-      <div className="item-block flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="item-block flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <span aria-hidden className="field-label">
           {t("outcome.title")}
         </span>
@@ -274,6 +275,7 @@ export function RequestItems({
           itemId={item.id}
           productName={item.productName}
           outcome={item.outcome}
+          news={outcomeNews(item, { names, readerId, groupMark })}
         />
         {item.outcomeAt === null ? null : (
           <span className="field-label">

@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, useTransition } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { Check, Loader2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -19,6 +26,8 @@ export type Account = {
   activeOrgId: string;
   isOrgAdmin: boolean;
   theme: ThemeChoice;
+  /** Whether Settings has the WeChat row for them (ADR-0046). Only the menu asks. */
+  hasWechat?: boolean;
 };
 
 /**
@@ -32,9 +41,12 @@ export type Account = {
 export function AccountSettings({
   account,
   variant,
+  children,
 }: {
   account: Account;
   variant: "menu" | "page";
+  /** More rows of the same kind, above the way out. */
+  children?: ReactNode;
 }) {
   const t = useTranslations();
 
@@ -55,6 +67,7 @@ export function AccountSettings({
           </span>
           <ThemeSwitcher current={account.theme} size="sm" />
         </div>
+        {children}
         <Line />
         <form action={signOutAction}>
           <button type="submit" className={menuRow}>
@@ -76,6 +89,7 @@ export function AccountSettings({
         <span aria-hidden>{t("themeSwitcher.label")}</span>
         <ThemeSwitcher current={account.theme} />
       </div>
+      {children}
       <form action={signOutAction} className="border-hairline-soft border-t">
         <button type="submit" className={`${pageRow} hover:bg-hover w-full text-left`}>
           {t("nav.signOut")}
@@ -85,12 +99,13 @@ export function AccountSettings({
   );
 }
 
-const menuRow =
+/** A row of the menu that is pressed as a whole. */
+export const menuRow =
   "hover:bg-hover flex min-h-7 w-full min-w-0 items-center justify-between gap-2 rounded-[4px] px-2 text-left";
 
 /** A row of Settings: the full width of the page, and tall enough for a thumb. */
 export const pageRow =
-  "flex min-h-13 min-w-0 flex-wrap items-center justify-between gap-x-3 px-4 py-0.5 lg:min-h-10 lg:px-12";
+  "flex min-h-13 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-0.5 lg:min-h-10 lg:px-12";
 
 function Line() {
   return <div role="separator" className="bg-hairline-soft -mx-1 my-1 h-px" />;
@@ -132,7 +147,7 @@ function Companies({ account, variant }: { account: Account; variant: "menu" | "
         className={
           variant === "menu"
             ? "text-ink-faint px-2 py-1 text-xs"
-            : "text-ink-faint px-4 pt-3 text-xs lg:px-12"
+            : "text-ink-faint px-4 pt-3 text-xs leading-5 lg:px-12"
         }
       >
         {t("label")}
@@ -168,7 +183,7 @@ function Companies({ account, variant }: { account: Account; variant: "menu" | "
                   startTransition(() => switchOrg(org.id));
                 }}
               >
-                <span className={variant === "menu" ? "min-w-0 flex-1 break-words pl-6" : "min-w-0 break-words"}>
+                <span className={variant === "menu" ? "min-w-0 flex-1 break-words pl-6" : "min-w-0 flex-1 break-words"}>
                   {org.name}
                 </span>
                 {isPending && switchingTo === org.id ? (

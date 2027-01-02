@@ -1,7 +1,10 @@
 "use client";
 
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 
+import { TenderProblemNotice } from "@/components/tenders/tender-problem";
+import { requestField, type EditAnswer } from "@/components/tenders/use-edit-save";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -10,13 +13,13 @@ import type { OwnerOption } from "@/lib/org/members";
 import type { SubmittedTender } from "@/lib/tenders/tender-form";
 
 /**
- * The Tender's own fields, shared by the record and edit screens so the two cannot
- * drift into asking for different things.
+ * The Tender’s own fields on the edit page. A fixed Owner has no control to post.
  */
 export function TenderFieldInputs({
   members,
   fixedOwner,
   defaults,
+  state,
 }: {
   members: OwnerOption[];
   /**
@@ -25,8 +28,23 @@ export function TenderFieldInputs({
    */
   fixedOwner?: OwnerOption;
   defaults: SubmittedTender;
+  state: EditAnswer;
 }) {
   const t = useTranslations("tenders");
+  const field = requestField(state.error, state.submitted?.tender ?? defaults);
+  const fault = fixedOwner && field === "ownerUserId" ? undefined : field;
+  const identify = (name: keyof SubmittedTender) => ({
+    id: name,
+    name,
+    "aria-invalid": fault === name || undefined,
+    "aria-describedby": fault === name ? "edit-error" : undefined,
+  });
+
+  useEffect(() => {
+    if (state.error) document.getElementById(fault ?? "edit-error")?.focus();
+  }, [state, fault]);
+
+  const problem = <TenderProblemNotice id="edit-error" error={state.error} />;
   const named = (member: OwnerOption) =>
     member.former ? t("formerMember", { name: member.name }) : member.name;
 
@@ -35,22 +53,14 @@ export function TenderFieldInputs({
       <div className="grid gap-field sm:grid-cols-2">
         <div className="flex flex-col gap-label">
           <Label htmlFor="clientName">{t("client")}</Label>
-          <Input
-            id="clientName"
-            name="clientName"
-            defaultValue={defaults.clientName}
-            required
-          />
+          <Input {...identify("clientName")} defaultValue={defaults.clientName} required />
+          {fault === "clientName" && problem}
         </div>
 
         <div className="flex flex-col gap-label">
           <Label htmlFor="title">{t("tenderTitle")}</Label>
-          <Input
-            id="title"
-            name="title"
-            defaultValue={defaults.title}
-            required
-          />
+          <Input {...identify("title")} defaultValue={defaults.title} required />
+          {fault === "title" && problem}
         </div>
       </div>
 
@@ -58,12 +68,12 @@ export function TenderFieldInputs({
         <div className="flex flex-col gap-label">
           <Label htmlFor="dateReceived">{t("dateReceived")}</Label>
           <Input
-            id="dateReceived"
-            name="dateReceived"
+            {...identify("dateReceived")}
             type="date"
             defaultValue={defaults.dateReceived}
             required
           />
+          {fault === "dateReceived" && problem}
         </div>
 
         {fixedOwner ? (
@@ -76,8 +86,7 @@ export function TenderFieldInputs({
             <Label htmlFor="ownerUserId">{t("owner")}</Label>
             <NativeSelect
               key={defaults.ownerUserId}
-              id="ownerUserId"
-              name="ownerUserId"
+              {...identify("ownerUserId")}
               defaultValue={defaults.ownerUserId}
               required
             >
@@ -87,6 +96,7 @@ export function TenderFieldInputs({
                 </option>
               ))}
             </NativeSelect>
+            {fault === "ownerUserId" && problem}
           </div>
         )}
       </div>
@@ -95,46 +105,45 @@ export function TenderFieldInputs({
         <div className="flex flex-col gap-label">
           <Label htmlFor="internalQuoteDeadline">{t("internalQuoteDeadline")}</Label>
           <Input
-            id="internalQuoteDeadline"
-            name="internalQuoteDeadline"
+            {...identify("internalQuoteDeadline")}
             type="date"
             defaultValue={defaults.internalQuoteDeadline}
             required
           />
           <p className="type-quiet">{t("internalQuoteHint")}</p>
+          {fault === "internalQuoteDeadline" && problem}
         </div>
 
         <div className="flex flex-col gap-label">
-          <Label htmlFor="clientSubmissionDeadline">
-            {t("clientSubmissionDeadline")}
-          </Label>
+          <Label htmlFor="clientSubmissionDeadline">{t("clientSubmissionDeadline")}</Label>
           <Input
-            id="clientSubmissionDeadline"
-            name="clientSubmissionDeadline"
+            {...identify("clientSubmissionDeadline")}
             type="date"
             defaultValue={defaults.clientSubmissionDeadline}
             required
           />
           <p className="type-quiet">{t("clientSubmissionHint")}</p>
+          {fault === "clientSubmissionDeadline" && problem}
         </div>
       </div>
 
       <div className="flex flex-col gap-label">
         <Label htmlFor="expectedDecisionDate">{t("expectedDecisionDate")}</Label>
         <Input
-          id="expectedDecisionDate"
-          name="expectedDecisionDate"
+          {...identify("expectedDecisionDate")}
           type="date"
           defaultValue={defaults.expectedDecisionDate}
           className="sm:max-w-64"
         />
         <p className="type-quiet">{t("expectedDecisionHint")}</p>
+        {fault === "expectedDecisionDate" && problem}
       </div>
 
       <div className="flex flex-col gap-label">
         <Label htmlFor="notes">{t("notes")}</Label>
         <Textarea id="notes" name="notes" defaultValue={defaults.notes} rows={3} />
       </div>
+      {!fault && problem}
     </div>
   );
 }

@@ -32,6 +32,8 @@ export function useKeptChoice(saved: string, { error }: { error?: unknown }) {
 
   return {
     value: error === undefined ? saved : picked,
+    /** Remembers what was picked, and saves nothing. */
+    note: setPicked,
     pick(event: ChangeEvent<HTMLSelectElement>) {
       setPicked(event.currentTarget.value);
       event.currentTarget.form?.requestSubmit();

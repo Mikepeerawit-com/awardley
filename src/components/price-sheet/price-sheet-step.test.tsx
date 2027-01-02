@@ -7,7 +7,7 @@ import type { PriceSheetSummary } from "@/lib/price-sheet/price-sheet";
 import en from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
 
-import { PriceSheetStep } from "./price-sheet-step";
+import { PriceSheetFoot, PriceSheetStep } from "./price-sheet-step";
 
 /** One button, one short step, and what the Owner is told before the client is. */
 
@@ -19,7 +19,7 @@ async function opened(
 
   render(
     <NextIntlClientProvider locale={locale} messages={messages}>
-      <PriceSheetStep
+      <PriceSheetFoot
         tenderId="a-tender"
         summary={
           changes === "unreadable"
@@ -36,7 +36,6 @@ async function opened(
       />
     </NextIntlClientProvider>,
   );
-  await userEvent.click(screen.getByRole("button", { name: messages.priceSheet.open }));
 }
 
 const vat = () => screen.getByRole("textbox", { name: "VAT %" });
@@ -52,28 +51,13 @@ function submits(): boolean {
 }
 
 describe("the step", () => {
-  it("is one button until it is pressed, and again when it is pressed twice", async () => {
+  it("links to the sheet and back to the request", async () => {
+    render(<NextIntlClientProvider locale="en" messages={en}><PriceSheetStep tenderId="a-tender" /></NextIntlClientProvider>);
+    expect(screen.getByRole("link", { name: "Price sheet" }).getAttribute("href"))
+      .toBe("/tenders/a-tender/price-sheet/edit");
     await opened();
-
-    const button = screen.getByRole("button", { name: "Price sheet" });
-
-    expect(button.getAttribute("aria-expanded")).toBe("true");
-    await userEvent.click(button);
-    expect(screen.queryByText("15 of 18 items have a selling price")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
-  });
-
-  it("closes when Close is pressed and returns focus to the button", async () => {
-    await opened();
-
-    const toggle = screen.getByRole("button", { name: "Price sheet" });
-    const close = screen.getByRole("button", { name: "Close" });
-
-    await userEvent.click(close);
-
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
-    expect(document.activeElement).toBe(toggle);
+    expect(screen.getByRole("link", { name: en.priceSheet.back }).getAttribute("href"))
+      .toBe("/tenders/a-tender");
   });
 
   it("says how many Items have a price, and what becomes of the rest", async () => {
@@ -152,7 +136,7 @@ describe("empty and single-item states", () => {
 
     screen.getByText(sentence);
     expect(document.querySelector("form")).toBeNull();
-    screen.getByRole("button", { name: locale === "en" ? "Close" : "关闭" });
+    screen.getByRole("link", { name: locale === "en" ? en.priceSheet.back : zhHans.priceSheet.back });
   });
 
   it("shows its own sentence when every Item is marked No bid or Cancelled", async () => {
@@ -161,7 +145,7 @@ describe("empty and single-item states", () => {
     screen.getByText("Every item is either not offered or cancelled. There is nothing to put on a price sheet.");
     expect(screen.queryByText(/0 of 0/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
-    screen.getByRole("button", { name: "Close" });
+    screen.getByRole("link", { name: en.priceSheet.back });
   });
 
   it("shows its own sentence when every Item is marked No bid or Cancelled in Chinese", async () => {
@@ -169,7 +153,7 @@ describe("empty and single-item states", () => {
 
     screen.getByText("所有产品项不是未报价，就是已被客户取消，没有可以放进价格表的内容。");
     expect(screen.queryByRole("button", { name: "下载" })).toBeNull();
-    screen.getByRole("button", { name: "关闭" });
+    screen.getByRole("link", { name: zhHans.priceSheet.back });
   });
 
   it("shows its own sentence when there is exactly one Item", async () => {

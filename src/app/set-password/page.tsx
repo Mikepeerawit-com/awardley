@@ -7,9 +7,9 @@ import { SetPasswordForm } from "@/components/auth/set-password-form";
 import { currentUser } from "@/lib/auth/session";
 
 /**
- * Where an accepted invite lands. Reached with a session already in hand — /auth/confirm
- * exchanged the one-use token for one — so this only needs to turn that session into a
- * password the invitee can sign back in with.
+ * Where every emailed link but an Invite's lands, and where the app sends somebody whose
+ * password could not be saved on the Join page. Reached with a session already in hand, so this only needs to
+ * turn that session into a password the reader can sign back in with.
  */
 export default async function SetPasswordPage() {
   const user = await currentUser(await cookies());

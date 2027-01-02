@@ -64,7 +64,8 @@
     "error": {
       "too_short": "请至少使用 8 个字符。",
       "mismatch": "两次输入的密码不一致。",
-      "no_session": "该邀请链接已过期或已被使用。请联系组织管理员重新发送。"
+      "no_session": "该邀请链接已过期或已被使用。请联系组织管理员重新发送。",
+      "not_saved": "密码未能保存。请重试，或换一个密码。"
     }
   },
   "signup": {
@@ -287,7 +288,16 @@
       "materialCode": "物料编码",
       "clientRequestNumber": "客户申请编号",
       "materialCodeLine": "物料编码：{code}",
-      "clientRequestNumberLine": "客户申请编号：{number}"
+      "clientRequestNumberLine": "客户申请编号：{number}",
+      "removePrompt": "确定移除“{item}”吗？",
+      "yourPricesGo": "{count, plural, =1 {你填写的价格} other {你填写的 # 个价格}}会一并移除。",
+      "pricesOfOneGo": "{name} 填写的{count, plural, =1 {价格} other { # 个价格}}会一并移除。",
+      "pricesGo": "{count} 个价格会一并移除：{list}。",
+      "pricesFrom": "{name} {count} 个",
+      "pricesFromYou": "你 {count} 个",
+      "pricesUnread": "如果它有价格，价格和供应商照片也会一并移除。",
+      "photosGo": "供应商照片也会一并移除。",
+      "picturesStay": "{count, plural, =1 {这个产品项的客户参考图} other {这个产品项的 # 张客户参考图}}会留在客户询价中，但不再对应任何产品项。"
     },
     "form": {
       "create": "保存客户询价",
@@ -321,7 +331,10 @@
       "assignTo": "此图对应的产品项",
       "remove": "移除",
       "removing": "移除中…",
-      "altOf": "客户参考图：{label}"
+      "altOf": "客户参考图：{label}",
+      "removePrompt": "确定移除“{name}”吗？",
+      "removeThis": "确定移除这张图片吗？",
+      "numbered": "图片 {number}（{label}）"
     },
     "error": {
       "forbidden": "您尚未登录，或此项只有负责人可以更改。",
@@ -330,6 +343,9 @@
       "not_owner": "只有客户询价的负责人才能把它交给他人。若负责人已停用，可由组织管理员移交。",
       "not_owner_outcome": "只有客户询价的负责人才能标记是否已发给客户，以及填写各产品项的客户答复。",
       "unassignable": "无法将该客户询价交给此人，其账号可能已停用。",
+      "nobody_picked": "请先至少勾选一人。",
+      "someone_unassignable": "没有保存：您勾选的同事中有人已无法安排，其账号可能已停用。请刷新页面，查看现有的同事。",
+      "nothing_to_price": "没有保存：已经没有等待价格的产品项。请刷新页面。",
       "incomplete": "请填写客户、用途，以及每个产品项的全部字段。",
       "invalid_date": "请检查日期，其中有一个不是有效日期。",
       "deadlines_out_of_order": "“价格截止日”必须早于或等于“答复客户截止日”。",
@@ -337,6 +353,9 @@
       "invalid_quantity": "每个产品项的数量必须大于零，最多三位小数。",
       "last_item": "这是唯一的产品项，无法移除。",
       "invalid_outcome": "这不是可以记录在产品项上的答复。",
+      "news_changed": "打开此页面后，该产品项或会收到通知的人有变化，因此没有保存。请重新查看后再确认。",
+      "outcome_changed": "打开此页面后，该产品项的客户答复已有变化。这次没有保存，也没有发送通知；选择框中显示的是最新答复。",
+      "losses_changed": "打开此页面后，会随该产品项一并移除的内容有变化，因此没有移除。请重新查看后再确认。",
       "plan_limit": "当前套餐可同时进行的客户询价数量已满。请先为其中一份填写客户的答复，或升级套餐。",
       "failed": "保存失败，请重试。",
       "connection_lost": "连接中断。请先查看客户询价列表，再重新保存。",
@@ -373,12 +392,29 @@
         "partial": "有些产品项中标，有些未中标。"
       },
       "save": "保存",
-      "saving": "保存中…"
+      "saving": "保存中…",
+      "ask": {
+        "won": "确定将“{item}”标记为中标吗？",
+        "lost": "确定将“{item}”标记为未中标吗？"
+      },
+      "mark": {
+        "won": "标记为中标",
+        "lost": "标记为未中标"
+      },
+      "tells": "系统会立即发邮件通知{people}。",
+      "tellsUnread": "暂时无法读取会收到邮件的人员。读取到之前，不会保存，也不会发送。",
+      "you": "你",
+      "group": "消息也会发到企业微信群。",
+      "groupOnly": "消息会立即发到企业微信群。",
+      "cancel": "取消"
     },
     "list": {
       "label": "客户的清单",
       "placeholder": "丁腈手套 M 码，50 盒",
-      "hint": "粘贴文字或 Excel 行，或选择 .xlsx 文件。",
+      "hint": "粘贴文字或从 Excel 复制的行，或选择不超过 5 MB 的 .xlsx 文件。",
+      "needsQuantity": "第 {number} 项还缺数量。",
+      "soFar": "已有 {count} 个产品项",
+      "optional": "选填",
       "read": "读取清单",
       "chooseFile": "选择文件",
       "reading": "正在读取…",
@@ -576,6 +612,28 @@
         "saved": "已保存。",
         "savedAdded": "已保存。Awardley 不会通知 {name}。"
       },
+      "askAll": {
+        "open": "{count, plural, =1 {为还没有价格的产品项安排同事} other {为所有还没有价格的产品项安排同事}}",
+        "openSelf": "{count, plural, =1 {为还没有价格的产品项找价格} other {为所有还没有价格的产品项找价格}}",
+        "title": "请同事为 {count, number} 个还没有价格的产品项找价格",
+        "titleSelf": "为 {count, number} 个还没有价格的产品项找价格",
+        "onNone": "尚未安排",
+        "onSome": "已安排 {on, number} 项，共 {total, number} 项",
+        "onAll": "{total, plural, =1 {已安排} other {已安排全部 # 项}}",
+        "askNobody": "请同事为 {items, number} 个产品项找价格",
+        "ask": "请 {people, number} 位同事为 {items, number} 个产品项找价格",
+        "askSelf": "自己为 {items, number} 个产品项找价格",
+        "asking": "保存中…",
+        "note": "这里只会增加同事。产品项会出现在所选同事的“我的工作”中，现在不会发送消息。",
+        "noteSelf": "这里只会把你加上。产品项会出现在你的“我的工作”中，现在不会发送消息。",
+        "unread": "暂时无法读取公司的同事名单，请刷新页面重试。",
+        "saved": "已保存。刚刚为 {items, number} 个产品项安排了 {people, number} 位同事。",
+        "savedSelf": "已保存。刚刚安排你为 {items, number} 个产品项找价格。",
+        "savedNone": "没有新增同事：所选同事之前都已安排。",
+        "savedNoneSelf": "没有变动：你之前已经在为这些产品项找价格。",
+        "full": "{total, plural, =1 {这里的同事都已安排找这一项的价格。} other {这里的同事都已安排找全部 # 项的价格。}}",
+        "fullSelf": "{total, plural, =1 {你已经在为这一项找价格。} other {你已经在为全部 # 项找价格。}}"
+      },
       "editItem": "编辑产品项",
       "noneFromYou": "你还没有为这个产品项填写价格。",
       "notSaved": {
@@ -658,7 +716,11 @@
       "savedWithout": "{supplier} 的价格已保存。以下照片未能上传：{names}",
       "savedUnsure": "{supplier} 的价格已保存。以下照片可能也已经保存：{names}",
       "mayBeTwice": "Awardley 还没有回应，网络连接就中断了。重新上传可能会让照片重复保存；多余的照片可以在“更正价格”中删除。",
-      "retry": "重新上传这些照片"
+      "retry": "重新上传这些照片",
+      "removePrompt": "确定删除这张照片吗？",
+      "removeThisOne": "确定删除第 {position} 张照片吗？",
+      "removedAtOnce": "照片会立即删除，不会等到保存价格时。",
+      "removeConfirm": "确认删除"
     },
     "noSupplier": {
       "title": "找不到供应商",
@@ -707,6 +769,7 @@
       "save": "保存",
       "saving": "保存中…",
       "error": {
+        "changed": "这个金额已更改，请先核对客户询价再重试。",
         "forbidden": "你尚未登录。",
         "not_owner": "只有这份客户询价的负责人才能填写到岸成本和售价。",
         "not_found": "该产品项已不在这份客户询价中。",
@@ -759,6 +822,26 @@
     }
   },
   "priceSheet": {
+    "back": "返回客户询价",
+    "client": "客户能看到",
+    "private": "只有你能看到",
+    "supplierPrice": "供应商价格，每单位",
+    "nowSaved": "当前已保存的金额为 {currency} {amount}。按回车键可用你填写的金额替换。",
+    "nowEmpty": "当前金额已清空。按回车键可保存你填写的金额。",
+    "saveMine": "保存我填写的金额",
+    "confirmCost": "确认",
+    "confirmFor": "确认{item}的到岸成本",
+    "costLeavesOutUnpriced": "到岸成本合计不包括没有售价的产品项。",
+    "supplierOnly": "仅为供应商价格",
+    "loss": "售价低于到岸成本。",
+    "missing": "价格表中会保留此产品项，售价留空。",
+    "no_bid": "此产品项未报价",
+    "cancelled": "客户已取消此产品项",
+    "confirm": "请将运费、关税和手续费计入到岸成本。金额不变时，按回车键确认。",
+    "waiting": "请先保存所有金额再下载。",
+    "lost": "未收到回复，金额可能已保存。请在新标签页中核对客户询价。",
+    "before": "合计，{currency}，不含增值税",
+    "privacy": "客户能看到产品项、数量和售价。到岸成本、毛利和供应商只有你能看到。金额单位为 {currency}。",
     "open": "价格表",
     "close": "关闭",
     "priced": "{priced, plural, =1 {共 {total} 个产品项，1 个有售价} other {共 {total} 个产品项，# 个有售价}}",
@@ -850,7 +933,8 @@
           "send_failed": "企业微信没有接收这条消息。没有人收到通知，请重试。",
           "no_robot": "还没有设置企业微信群，无法发送。"
         }
-      }
+      },
+      "forPerson": "{name}的企业微信 ID"
     },
     "membership": {
       "disable": "停用",
@@ -867,35 +951,39 @@
         "plan_limit": "当前套餐可容纳的成员数量已满，无法恢复该同事。请先停用另一位同事，或升级套餐。",
         "failed": "保存失败，请重试。"
       }
-    }
+    },
+    "you": "你",
+    "more": "{name}的更多操作"
   },
   "groupRobot": {
     "title": "企业微信群",
     "description": "Awardley 会把提醒、客户的答复和每日摘要发到一个企业微信群：用中文，不含价格和供应商名称。",
-    "configured": "已保存。最近修改：{when}。",
+    "configured": "保存于{when}",
     "notConfigured": "尚未填写，不会向任何群发送消息。",
     "label": "群地址",
-    "placeholder": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…",
+    "placeholder": "https://qyapi.weixin.qq.com/…?key=…",
     "help": "在企业微信群的机器人设置中复制。保存后不会再次显示：拿到它的人都能在群里发言。",
     "save": "保存",
     "saving": "保存中…",
     "remove": "移除",
     "removing": "移除中…",
     "status": {
-      "saved": "已保存。请到“成员”页面发送一条测试 @ 提醒，确认能送达。",
+      "saved": "已保存。",
       "cleared": "已移除。在保存新的地址之前，不会向群里发送任何消息。",
       "not_admin": "只有组织管理员可以修改。",
       "other_org": "打开此页面后，您已切换到其他公司，因此没有保存：请切换回原来的公司后重试，或刷新页面。",
-      "not_a_wecom_webhook": "这不是企业微信群的地址。它应以 https://qyapi.weixin.qq.com/ 开头，并带有 key 参数。",
+      "not_a_wecom_webhook": "未保存。企业微信群地址应以 https://qyapi.weixin.qq.com/ 开头，以密钥结尾。",
       "save_failed": "保存失败。地址未被修改，请重试。"
     },
     "replace": "新的群地址",
     "replaceHelp": "会替换已保存的地址。保存后不会再次显示：拿到它的人都能在群里发言。",
-    "removeHelp": "在保存新地址之前，Awardley 不会向群里发送任何消息。"
+    "removeHelp": "在保存新地址之前，Awardley 不会向群里发送任何消息。",
+    "saved": "已保存",
+    "check": "如需确认对方能否收到消息，请到“<people>成员</people>”页面发送测试 @ 提醒。"
   },
   "currencyConversion": {
     "title": "外币价格",
-    "description": "供应商用其他币种给的价格，会按市场汇率再加上这里设置的比例换算成{currency}，因为银行的汇率比市场汇率贵。",
+    "description": "供应商用其他币种给的价格，会按该价格当日的市场汇率再加上这里设置的比例换算成{currency}，因为银行的汇率比市场汇率贵。",
     "label": "在市场汇率上增加",
     "field": "在市场汇率上增加的百分比",
     "help": "0 到 10 之间的百分比。只对从现在起填写的价格有效。已经填写的价格保留原来的汇率，除非更正了它的日期。",
@@ -907,7 +995,7 @@
       "other_org": "打开此页面后，您已切换到其他公司，因此没有保存：请切换回原来的公司后重试，或刷新页面。",
       "not_on_plan": "你的套餐不包含价格与毛利功能。",
       "not_a_percentage": "这不是一个数字。请填写百分比，例如 2 或 2.5。",
-      "out_of_range": "请填写 0 到 10 之间的百分比。把 2 写成 200 会让所有外币价格变成三倍。",
+      "out_of_range": "未保存。请填写 0 到 10 之间的百分比，例如 2 或 2.5。",
       "too_precise": "最多两位小数——填 2.25，而不是 2.255。",
       "save_failed": "保存失败。数值未被修改，请重试。"
     },
@@ -956,7 +1044,12 @@
       "no_customer": "还没有人为这家公司付过费，暂时没有可管理的内容。",
       "stripe_failed": "连不上 Stripe。没有产生任何扣款，请重试。"
     },
-    "peopleLabel": "成员"
+    "peopleLabel": "成员",
+    "requests": "进行中的客户询价",
+    "pictures": "每个产品项的图片",
+    "limit": "最多 {count}",
+    "unlimited": "不限",
+    "excluded": "此套餐不包含到岸成本、售价、毛利和价格表。"
   },
   "email": {
     "reminder": {
@@ -1006,10 +1099,52 @@
     "signup": {
       "subject": "【Awardley】确认您的邮箱",
       "body": "请打开以下链接，设置密码并创建组织。链接 24 小时内有效。如非本人操作，请忽略此邮件。"
+    },
+    "chatList": {
+      "title": "你的 Awardley 清单，{today}",
+      "owed": "等待你报价",
+      "owned": "你负责的招标",
+      "items": "{count} 个产品项",
+      "dueToday": "今天截止",
+      "due": "{date} 截止",
+      "wasDue": "已逾期，原定 {date} 截止",
+      "next": {
+        "internal_quote": "内部报价截止",
+        "client_submission": "客户投标截止",
+        "submission_missed": "没有标记为已发给客户，已过答复客户截止日",
+        "decision_chase": "向客户询问决标结果"
+      },
+      "undated": "等待客户决标",
+      "today": "今天",
+      "more": "另有 {count} 项，请在 Awardley 中查看",
+      "open": "请打开 Awardley 处理以上事项。",
+      "empty": "Awardley 中没有等待你处理的事项。"
     }
+  },
+  "wechat": {
+    "title": "微信",
+    "notConnected": "未连接",
+    "connected": "已于 {date} 连接",
+    "connect": "连接微信",
+    "connecting": "正在获取连接码…",
+    "newCode": "重新获取连接码",
+    "send": "请在微信中把它发给机器人。仅可使用一次，{time} 前有效。",
+    "disconnect": "断开连接",
+    "disconnecting": "正在断开…",
+    "failed": "操作未成功，请刷新页面后重试。",
+    "outOfDate": "此页面已过期，请刷新页面。"
   },
   "day": {
     "short": "{month}月{day}日",
     "full": "{year}年{month}月{day}日"
+  },
+  "ask": {
+    "undone": "此操作无法撤销。",
+    "keep": "保留",
+    "remove": "确认移除"
+  },
+  "settingsReply": {
+    "failed": "操作出错。请先查看页面，再重试。",
+    "unanswered": "连接已断开，未收到 Awardley 的答复。请先确认操作是否成功，再重试。"
   }
 }

@@ -63,15 +63,21 @@ export async function signTenderFileUploads(
 
   const uploads: FileUpload[] = [];
 
-  for (const file of files) {
-    // A name of our own. What the person called it is kept on the row and nowhere else.
-    const extension = fileKind(cleanFileName(file.name))!.extension;
-    const { data, error } = await supabase.storage
-      .from(filesBucket)
-      .createSignedUploadUrl(
-        `${folderOf(caller.orgId, tender.id)}${crypto.randomUUID()}.${extension}`,
-      );
+  // All asked for at once: none depends on another, and the answers keep the order given.
+  const signed = await Promise.all(
+    files.map((file) => {
+      // A name of our own. What the person called it is kept on the row and nowhere else.
+      const extension = fileKind(cleanFileName(file.name))!.extension;
 
+      return supabase.storage
+        .from(filesBucket)
+        .createSignedUploadUrl(
+          `${folderOf(caller.orgId, tender.id)}${crypto.randomUUID()}.${extension}`,
+        );
+    }),
+  );
+
+  for (const { data, error } of signed) {
     if (error !== null || !data) return { ok: false, reason: "failed" };
 
     uploads.push({ storagePath: data.path, token: data.token });

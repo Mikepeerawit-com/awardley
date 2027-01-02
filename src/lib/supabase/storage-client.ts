@@ -18,7 +18,7 @@ import { StorageClient } from "@supabase/storage-js";
  * It lives in `src/lib/supabase/` because that is where clients get built.
  *
  * Used for `uploadToSignedUrl()` only. Reads never come through it: they are signed URLs
- * rendered into an `<img>`, which needs no client at all.
+ * the browser shows or opens itself, which needs no client at all.
  *
  * The two variables are read as literals rather than through `requiredEnv`, because only
  * a literal `process.env.NEXT_PUBLIC_…` is inlined into the client bundle — a dynamic
@@ -26,9 +26,11 @@ import { StorageClient } from "@supabase/storage-js";
  */
 export function createStorageClient(): { storage: StorageClient } {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+  // A setting typed with a space or a slash at its end works everywhere else, so it does here.
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
 
   return {
-    storage: new StorageClient(`${process.env.NEXT_PUBLIC_SUPABASE_URL ?? ""}/storage/v1`, {
+    storage: new StorageClient(`${url}/storage/v1`, {
       apikey: key,
       Authorization: `Bearer ${key}`,
     }),

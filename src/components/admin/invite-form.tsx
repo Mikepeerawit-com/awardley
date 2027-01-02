@@ -8,11 +8,13 @@ import { ShownOrgField, useTyped } from "@/components/shown-org";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 
 const initialState: InviteState = {};
 
 export function InviteForm() {
   const t = useTranslations("people.invite");
+  const role = useTranslations("people.accountant");
   const { state, formAction, problem, isPending, form } = useSettingsAction(
     inviteAction,
     initialState,
@@ -50,10 +52,24 @@ export function InviteForm() {
           />
         </div>
 
+        <div className="flex flex-col gap-label lg:w-45">
+          <Label htmlFor="invite-role">{role("role")}</Label>
+          <NativeSelect
+            id="invite-role"
+            name="role"
+            defaultValue={typed("role", "member")}
+            aria-describedby="invite-role-help"
+          >
+            <option value="member">{role("member")}</option>
+            <option value="accountant">{role("label")}</option>
+          </NativeSelect>
+        </div>
+
         <Button type="submit" size="lg" disabled={isPending}>
           {isPending ? t("submitting") : t("submit")}
         </Button>
       </div>
+      <p id="invite-role-help" className="text-muted-foreground text-xs">{role("roleHelp")}</p>
       {problem ? (
         <p role="alert" className="text-destructive mt-1 text-xs">{problem}</p>
       ) : state.status ? (

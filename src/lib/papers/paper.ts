@@ -11,6 +11,15 @@ import { groupedMoney, type PaperFigures, type VatChoice } from "./figures";
  */
 export type Paper = {
   title: Words;
+  /** Which copies there are of it, as each says over its title. A file has them all, in order. */
+  copies?: Words[];
+  /**
+   * On every sheet but the last, where each has to say by itself what it is and who it is from
+   * and to. Such a paper has all of its head on each.
+   */
+  goesOn?: Words;
+  /** The words that every paper has, where this one has others. */
+  words?: typeof paperWords;
   number: string | null;
   facts: { label: Words; value: string }[];
   company: PaperCompany;
@@ -21,8 +30,13 @@ export type Paper = {
   /** The total in Thai words. Null for anything but baht. */
   inWords: string | null;
   note: string;
-  /** Left and right. The pictures, where there are any, go on the company's side. */
-  signers: [PaperSigner, PaperSigner];
+  /** Where to pay, as the company's details have it. */
+  payTo?: { label: Words; text: string };
+  /**
+   * From the left. The last signs for the company, and has the pictures where there are any. Two
+   * each sign on behalf of somebody. Of three, the last alone does.
+   */
+  signers: [PaperSigner, PaperSigner] | [PaperSigner, PaperSigner, PaperSigner];
   /** Made-up data, and said so across the page. Only a test asks for it. */
   sample: boolean;
 };
@@ -47,8 +61,11 @@ export type PaperCompany = {
 };
 
 export type PaperLine = {
-  number: number;
+  /** Its place on the paper, or what the client calls it. */
+  number: number | string;
   name: string;
+  /** The client's own name for it, small under ours. */
+  theirs?: string;
   /** The product offered in place of the one asked for. */
   instead: string | null;
   quantity: string;
@@ -66,10 +83,16 @@ export type PaperPictures<T> = {
   stamp: T | null;
 };
 
-export const paperWords = {
+export const paperWords: Record<
+  | "number" | "date" | "taxNumber" | "line" | "item" | "quantity" | "unit" | "price" | "amount"
+  | "instead" | "subtotal" | "discount" | "afterDiscount" | "total" | "note" | "onBehalfOf"
+  | "page" | "sample",
+  Words
+> = {
   number: { th: "เลขที่", en: "No." },
   date: { th: "วันที่", en: "Date" },
   taxNumber: { th: "เลขประจำตัวผู้เสียภาษี", en: "Tax number" },
+  line: { th: "#", en: "" },
   item: { th: "รายละเอียด", en: "Item" },
   quantity: { th: "จำนวน", en: "Quantity" },
   unit: { th: "หน่วย", en: "Unit" },
@@ -84,7 +107,7 @@ export const paperWords = {
   onBehalfOf: { th: "ในนาม", en: "" },
   page: { th: "หน้า", en: "" },
   sample: { th: "ตัวอย่าง", en: "SAMPLE" },
-} satisfies Record<string, Words>;
+};
 
 /** The lines, the totals and the total in words, which every paper has alike. */
 export function paperMoney(

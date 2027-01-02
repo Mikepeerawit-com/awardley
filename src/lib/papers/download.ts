@@ -34,7 +34,7 @@ export async function paperDownload(
 
   const file = await paperFile(paper, pictures).catch((cause: unknown) => {
     // Such as a logo that is no picture inside. What it was, and nothing of what the paper says.
-    console.error(`${paper.title.en}: the PDF could not be made.`, {
+    console.error(`${paper.title.en || paper.title.th}: the PDF could not be made.`, {
       cause: cause instanceof Error ? cause.message : cause,
     });
 
@@ -46,12 +46,15 @@ export async function paperDownload(
   return new Response(new Uint8Array(file), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${paper.number}.pdf"`,
+      "Content-Disposition": `attachment; filename="${nameOf(paper.number)}.pdf"`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });
 }
+
+/** A number may be typed by hand, with letters that a header cannot carry. */
+const nameOf = (number: string) => number.replaceAll(/[^\w.-]+/g, "-");
 
 /** One sentence, on a page with nothing else on it. */
 export function refusedDownload(status: number, sentence: string): Response {

@@ -32,6 +32,9 @@ export type QuotationOrg = {
   colleague: SessionCookieStore;
   colleagueId: string;
   stranger: SessionCookieStore;
+  otherOrgId: string;
+  /** One more member of the company, signed in. */
+  join: (name: string) => Promise<{ id: string; store: SessionCookieStore }>;
   clean: () => Promise<void>;
 };
 
@@ -122,7 +125,8 @@ export async function quotationOrg(): Promise<QuotationOrg> {
     orgId, tenderId, otherTenderId,
     owner: owner.store, ownerId: owner.id,
     colleague: colleague.store, colleagueId: colleague.id,
-    stranger: stranger.store,
+    stranger: stranger.store, otherOrgId,
+    join: (name) => person(orgId, name, false),
     clean: () => clean([orgId, otherOrgId], userIds),
   };
 }
@@ -142,6 +146,8 @@ async function makeAdministrator(userId: string) {
 }
 
 const papers = [
+  "tax_invoice_lines", "tax_invoices", "client_po_lines", "client_pos", "item_names",
+  "invoice_series", "org_bank_details",
   "purchase_lines", "purchase_orders",
   "quotation_lines", "quotations", "document_counters", "clients", "signatures", "org_stamps",
   "org_paper_details",

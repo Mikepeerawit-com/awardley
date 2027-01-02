@@ -28,6 +28,11 @@ export type Account = {
   theme: ThemeChoice;
   /** Whether Settings has the WeChat row for them (ADR-0046). Only the menu asks. */
   hasWechat?: boolean;
+  /**
+   * The way to the tax invoices for somebody who may use them, under its own name in Thai.
+   * `only` is the accountant, who has nothing else (ADR-0049).
+   */
+  invoices?: { label: string; only: boolean } | null;
 };
 
 /**

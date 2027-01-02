@@ -111,6 +111,7 @@ vi.mock("@/app/actions/admin", () => ({
   setWecomUseridAction: () => new Promise(() => {}),
   sendTestMentionAction: () => new Promise(() => {}),
   setMembershipDisabledAction: () => new Promise(() => {}),
+  setAccountantAction: () => new Promise(() => {}),
   setGroupRobotAction: () => new Promise(() => {}),
   setFxBufferAction: () => new Promise(() => {}),
 }));

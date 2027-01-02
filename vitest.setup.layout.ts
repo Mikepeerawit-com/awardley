@@ -47,6 +47,7 @@ vi.mock("@/app/actions/admin", () => ({
   setWecomUseridAction: async () => ({}),
   sendTestMentionAction: async () => ({}),
   setMembershipDisabledAction: async () => ({}),
+  setAccountantAction: async () => ({}),
   setGroupRobotAction: async () => ({}),
   setFxBufferAction: async () => ({}),
 }));
@@ -108,6 +109,19 @@ vi.mock("@/app/actions/orders", () => ({
   sendOrderAction: async () => ({}),
   deleteDraftOrderAction: async () => ({}),
   saveSupplierDetailsAction: async () => ({}),
+}));
+// The tax invoice pages go on to another one once something is saved. There is none here.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
+  useRouter: () => ({ push() {} }),
+}));
+vi.mock("@/app/actions/tax-invoices", () => ({
+  signPoUploadAction: async () => ({ error: "failed" }),
+  saveInvoiceClientAction: async () => ({}),
+  savePoAction: async () => ({ error: "failed" }),
+  saveInvoiceAction: async () => ({ id: "a-draft", version: 1 }),
+  issueInvoiceAction: async () => ({ error: "failed" }),
+  offeredNumberAction: async () => "INV-2701008",
 }));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: async () => ({}),

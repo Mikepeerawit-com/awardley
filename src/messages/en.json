@@ -908,6 +908,7 @@
         "plan_limit": "Your plan's limit of people is reached. Disable somebody who has left, or upgrade.",
         "rate_limit": "Your company has sent 20 invitations in the last 24 hours. Try again later.",
         "already_invited": "That address already has an account.",
+        "other_role": "That person is already in your company with the other role. Change it from their row above.",
         "send_failed": "The invitation could not be sent. Check the email settings.",
         "incomplete": "Enter both a name and an email address."
       }
@@ -956,7 +957,27 @@
       }
     },
     "you": "you",
-    "more": "More for {name}"
+    "more": "More for {name}",
+    "accountant": {
+      "label": "Accountant",
+      "role": "Role",
+      "member": "Member",
+      "roleHelp": "An accountant uses only the tax invoice pages, and never sees client requests, suppliers, supplier prices, costs or profit.",
+      "give": "Make accountant",
+      "giving": "Saving…",
+      "take": "Make a member again",
+      "taking": "Saving…",
+      "status": {
+        "given": "They are the accountant now, and see only the tax invoice pages.",
+        "taken": "They are an ordinary member again.",
+        "not_admin": "Only an Administrator can change this.",
+        "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
+        "not_found": "That person is not in your company.",
+        "is_admin": "An Administrator cannot also be the accountant.",
+        "has_work": "Give their work to somebody else first. They still own, or are finding prices for, {work}.",
+        "failed": "That did not save. Try again."
+      }
+    }
   },
   "groupRobot": {
     "title": "WeCom group",
@@ -1316,12 +1337,15 @@
     "addressEn": "Address in English",
     "taxNumber": "Tax number",
     "branch": "Branch",
+    "bankTh": "Bank account, in Thai",
+    "bankEn": "Bank account, in English",
     "save": "Save",
     "saving": "Saving…",
     "status": {
       "saved": "Saved.",
       "not_admin": "Only an Administrator can change this.",
       "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
+      "changed": "Not saved: these details have changed since you opened this page. Reload the page and make your change again.",
       "too_long": "One of these is too long.",
       "save_failed": "That could not be saved. Try again."
     },

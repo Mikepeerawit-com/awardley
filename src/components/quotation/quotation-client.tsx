@@ -5,10 +5,8 @@ import { useState } from "react";
 
 import { saveClientDetailsAction, type ClientDetailsState } from "@/app/actions/papers";
 import { useSettingsAction } from "@/components/admin/use-settings-action";
+import { ClientFields } from "@/components/papers/client-fields";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import type { PaperParty } from "@/lib/papers/paper";
 import type { KnownClient } from "@/lib/quotation/save";
 
@@ -123,35 +121,7 @@ function ClientDetailsForm({
       <input type="hidden" name="knownId" value={known.id ?? ""} />
       <input type="hidden" name="knownVersion" value={known.version ?? ""} />
       <p className="text-muted-foreground text-sm">{t("details.help")}</p>
-      <Labelled id="client-name" label={t("details.name")}>
-        <Input id="client-name" name="name" defaultValue={client.name} maxLength={200} />
-      </Labelled>
-      <Labelled id="client-address" label={t("details.address")}>
-        <Textarea
-          id="client-address"
-          name="address"
-          defaultValue={client.address}
-          maxLength={500}
-        />
-      </Labelled>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Labelled id="client-tax" label={t("details.taxNumber")}>
-          <Input
-            id="client-tax"
-            name="taxNumber"
-            defaultValue={client.taxNumber}
-            maxLength={40}
-          />
-        </Labelled>
-        <Labelled id="client-branch" label={t("details.branch")}>
-          <Input
-            id="client-branch"
-            name="branch"
-            defaultValue={client.branch}
-            maxLength={80}
-          />
-        </Labelled>
-      </div>
+      <ClientFields client={client} />
       <Button
         type="submit"
         variant="outline"
@@ -167,22 +137,5 @@ function ClientDetailsForm({
         </p>
       ) : null}
     </form>
-  );
-}
-
-function Labelled({
-  id,
-  label,
-  children,
-}: {
-  id: string;
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-    </div>
   );
 }

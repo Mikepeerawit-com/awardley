@@ -10,6 +10,7 @@ import {
   type WecomUserIdStatus,
 } from "@/lib/auth/invite";
 import { setFxBuffer, type FxBufferStatus } from "@/lib/org/fx-buffer";
+import { setAccountant, type AccountantStatus } from "@/lib/org/accountant";
 import {
   setMembershipDisabled,
   type MembershipDisableStatus,
@@ -33,7 +34,12 @@ export async function inviteAction(
   if (!email || !name) return { status: "incomplete" };
 
   const result = await invite(
-    { email, name, shownOrgId: postedShownOrg(formData) },
+    {
+      email,
+      name,
+      accountant: formData.get("role") === "accountant",
+      shownOrgId: postedShownOrg(formData),
+    },
     await cookies(),
     runInstantFromHeaders(await headers()),
   );
@@ -134,6 +140,28 @@ export async function setMembershipDisabledAction(
   revalidatePath("/settings/people");
 
   return { status: readmitting ? "readmitted" : "disabled" };
+}
+
+/** `work` is what has to be somebody else's first, as the sentence names it. */
+export type AccountantState = { status?: AccountantStatus; work?: string };
+
+/** Make a colleague the accountant, or an ordinary member again. */
+export async function setAccountantAction(
+  _previous: AccountantState,
+  formData: FormData,
+): Promise<AccountantState> {
+  const result = await setAccountant(
+    {
+      userId: String(formData.get("userId") ?? ""),
+      accountant: formData.get("intent") === "give",
+      shownOrgId: postedShownOrg(formData),
+    },
+    await cookies(),
+  );
+
+  if (result.status === "given" || result.status === "taken") revalidatePath("/settings/people");
+
+  return result;
 }
 
 export type GroupRobotState = {

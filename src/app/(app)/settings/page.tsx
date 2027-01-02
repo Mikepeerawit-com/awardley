@@ -6,6 +6,7 @@ import { SettingsIndex } from "@/components/settings/settings-screen";
 import { SignatureRow } from "@/components/settings/signature-row";
 import { WechatSection } from "@/components/settings/wechat-section";
 import { currentUser } from "@/lib/auth/session";
+import { isAccountant } from "@/lib/invoices/access";
 import { listHeldOrgs } from "@/lib/org/active-org";
 import { orgSettingsOf } from "@/lib/org/org";
 import { getThemeChoice } from "@/lib/theme/cookie";
@@ -30,10 +31,11 @@ export default async function SettingsPage() {
   // The layout already gated on this; it is asked again for the type.
   if (!user) redirect("/login");
 
-  const [orgs, settings, theme] = await Promise.all([
+  const [orgs, settings, theme, accountant] = await Promise.all([
     listHeldOrgs(store),
     orgSettingsOf(user.orgId),
     getThemeChoice(),
+    isAccountant(store),
   ]);
 
   return (
@@ -48,9 +50,9 @@ export default async function SettingsPage() {
         }}
         moneyLayer={settings.plan.moneyLayer}
       >
-        <WechatSection />
-        {/* An Org Admin's is on Papers, among the company's pages. */}
-        {user.isOrgAdmin ? null : <SignatureRow />}
+        {accountant ? null : <WechatSection />}
+        {/* An Org Admin's is on Papers, among the company's pages. An accountant signs nothing. */}
+        {user.isOrgAdmin || accountant ? null : <SignatureRow />}
       </SettingsIndex>
     </PageOrg>
   );

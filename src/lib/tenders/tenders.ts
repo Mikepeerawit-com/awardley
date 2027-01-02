@@ -1461,7 +1461,8 @@ async function assignableProblem(
       .select("user_id")
       .in("user_id", some)
       .eq("org_id", orgId)
-      .is("disabled_at", null);
+      .is("disabled_at", null)
+      .eq("is_accountant", false);
 
     // An id that is no uuid is an answer too: there is no such person.
     if (error !== null && error.code !== "22P02") isUnread = true;

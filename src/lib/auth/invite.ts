@@ -18,6 +18,7 @@ export const inviteRefusals = [
   "plan_limit",
   "rate_limit",
   "already_invited",
+  "other_role",
   "send_failed",
 ] as const;
 
@@ -76,9 +77,17 @@ export type WecomUserIdStatus = (typeof wecomUserIdStatuses)[number];
  *
  * The gate is enforced here rather than only in the page that renders the form, because
  * a server action is a public HTTP endpoint. Anyone signed in can POST to it.
+ *
+ * `accountant` is the role of the place that is made. Somebody with an open place here in the
+ * other role is not sent theirs again: the role is changed in People, where it can be refused.
  */
 export async function invite(
-  { email, name, shownOrgId }: { email: string; name: string; shownOrgId?: string },
+  {
+    email,
+    name,
+    accountant = false,
+    shownOrgId,
+  }: { email: string; name: string; accountant?: boolean; shownOrgId?: string },
   store: SessionCookieStore,
   instant: Date,
 ): Promise<InviteResult> {
@@ -100,6 +109,9 @@ export async function invite(
   }
 
   if (known === "unread") return { ok: false, reason: "send_failed" };
+  if (known?.openHere && known.accountantHere !== accountant) {
+    return { ok: false, reason: "other_role" };
+  }
 
   // **Before anything is written** (ADR-0040): a refusal must cost no auth write, so the
   // count happens while there is still nothing to undo. Somebody who already holds an open
@@ -115,7 +127,7 @@ export async function invite(
   // An open place here is only ever sent again, so a new one always has the plan's yes.
   const result = known && (known.openHere || !(known.unfinished || known.held))
     ? await sendAgain(service, address, known)
-    : await inviteNew(service, { address, name, orgId: caller.orgId }, instant);
+    : await inviteNew(service, { address, name, accountant, orgId: caller.orgId }, instant);
 
   // Nothing was sent, so nothing is counted.
   if (!result.ok) await service.from("invite_sends").delete().eq("id", slot.id);
@@ -128,6 +140,8 @@ type Known = {
   id: string;
   /** Holds a place in the inviting organisation, and neither it nor the account is Disabled. */
   openHere: boolean;
+  /** That place is an accountant's. */
+  accountantHere: boolean;
   /** Holds no place anywhere: the Invite that wrote this is under way, or stopped half way. */
   unfinished: boolean;
   /** Another Invite is still making this place, and takes it back if its email is refused. */
@@ -145,7 +159,7 @@ async function profileAt(
 ): Promise<Known | null | "unread"> {
   const { data, error } = await service
     .from("users")
-    .select("id, email, created_at, disabled_at, memberships(org_id, disabled_at)")
+    .select("id, email, created_at, disabled_at, memberships(org_id, disabled_at, is_accountant)")
     .ilike("email", address.replace(/[\\%_]/g, "\\$&"));
 
   if (error) return "unread";
@@ -161,6 +175,9 @@ async function profileAt(
     openHere:
       profile.disabled_at === null &&
       profile.memberships.some((place) => place.org_id === orgId && place.disabled_at === null),
+    accountantHere: profile.memberships.some(
+      (place) => place.org_id === orgId && place.is_accountant,
+    ),
     unfinished: profile.disabled_at === null && profile.memberships.length === 0,
     held: Date.parse(profile.created_at) > instant.getTime(),
     heldUntil: profile.created_at,
@@ -210,7 +227,12 @@ async function sendAgain(
  */
 async function inviteNew(
   service: Service,
-  { address, name, orgId }: { address: string; name: string; orgId: string },
+  {
+    address,
+    name,
+    accountant,
+    orgId,
+  }: { address: string; name: string; accountant: boolean; orgId: string },
   instant: Date,
 ): Promise<InviteResult> {
   const failed = { ok: false, reason: "send_failed" } as const;
@@ -312,7 +334,7 @@ async function inviteNew(
   // `conventions.test.ts` holds this file to never spelling the column with a colon.
   const { error: membershipError } = await service
     .from("memberships")
-    .insert({ user_id: userId, org_id: orgId });
+    .insert({ user_id: userId, org_id: orgId, is_accountant: accountant });
 
   if (membershipError) {
     await undo();

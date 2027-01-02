@@ -12,7 +12,7 @@ import { current, type At, type Place } from "@/components/frame/places";
  *
  * On a computer: a menu at the side on the ground, and the page beside it on a panel that
  * scrolls inside its own edges, so the menu and the page's own top line never leave. On a
- * phone: the page, and a bar with the three places at the thumb.
+ * phone: the page, and a bar with the places at the thumb.
  *
  * **It is drawn once, by `(app)/layout.tsx`**, so the way out is there on every screen
  * including the two that stand in for a page, `loading.tsx` and `error.tsx`. What it cannot
@@ -43,7 +43,7 @@ export function Frame({
           {children}
         </div>
       </div>
-      <BottomBar at={at} />
+      <BottomBar at={at} account={account} />
     </div>
   );
 }
@@ -52,11 +52,12 @@ export function Frame({
 function SideMenu({ at, account }: { at: At; account: Account }) {
   const t = useTranslations();
   const company = account.orgs.find((org) => org.id === account.activeOrgId)?.name;
+  const { invoices } = account;
 
   return (
     <div className="hidden min-h-0 flex-col px-3 pt-2 pb-3 lg:flex">
       <Link
-        href="/tenders"
+        href={invoices?.only ? "/tax-invoices" : "/tenders"}
         prefetch={false}
         className="rounded-control flex h-11 min-w-0 shrink-0 items-center gap-1.5 pr-2 pl-1.5"
       >
@@ -66,21 +67,32 @@ function SideMenu({ at, account }: { at: At; account: Account }) {
           <span className="text-ink-faint truncate text-xs">{company}</span>
         </span>
       </Link>
-      <Link
-        href="/tenders/new"
-        prefetch={false}
-        aria-current={current(at, "new")}
-        className="border-key-line bg-key shadow-key hover:bg-muted aria-[current]:bg-selected rounded-control mt-2 flex min-h-7 shrink-0 items-center border px-2 font-medium aria-[current]:border-transparent aria-[current]:shadow-none"
-      >
-        {t("tenders.record")}
-      </Link>
+      {invoices?.only ? null : (
+        <Link
+          href="/tenders/new"
+          prefetch={false}
+          aria-current={current(at, "new")}
+          className="border-key-line bg-key shadow-key hover:bg-muted aria-[current]:bg-selected rounded-control mt-2 flex min-h-7 shrink-0 items-center border px-2 font-medium aria-[current]:border-transparent aria-[current]:shadow-none"
+        >
+          {t("tenders.record")}
+        </Link>
+      )}
       <nav aria-label={t("nav.destinations")} className="mt-4 flex flex-col gap-1">
-        <SideLink at={at} place="requests" href="/tenders">
-          {t("tenders.title")}
-        </SideLink>
-        <SideLink at={at} place="myWork" href="/my-work">
-          {t("myWork.title")}
-        </SideLink>
+        {invoices ? (
+          <SideLink at={at} place="invoices" href="/tax-invoices">
+            <span lang="th">{invoices.label}</span>
+          </SideLink>
+        ) : null}
+        {invoices?.only ? null : (
+          <>
+            <SideLink at={at} place="requests" href="/tenders">
+              {t("tenders.title")}
+            </SideLink>
+            <SideLink at={at} place="myWork" href="/my-work">
+              {t("myWork.title")}
+            </SideLink>
+          </>
+        )}
         {/*
           Settings opens on what this person came for. An Administrator's is the company's
           people: their own language, light and dark, and signing out are in the menu under
@@ -127,29 +139,37 @@ function SideLink({
 }
 
 /**
- * The bar at the thumb. Three equal tabs, each a word; the place the reader is in carries
+ * The bar at the thumb. Equal tabs, each a word; the place the reader is in carries
  * the line at its top edge as well as the darker ink, so it is never told by colour alone.
  *
  * `sticky` rather than `fixed`: it takes its own space in the page, so nothing has to
  * remember to leave room under the last thing on a screen.
  */
-function BottomBar({ at }: { at: At }) {
+function BottomBar({ at, account: { invoices } }: { at: At; account: Account }) {
   const t = useTranslations();
-  const tabs = [
-    { place: "requests", href: "/tenders", label: t("tenders.title") },
-    { place: "myWork", href: "/my-work", label: t("myWork.title") },
+  const tabs: { place: Place; href: string; label: string; lang?: string }[] = [
+    ...(invoices
+      ? [{ place: "invoices" as const, href: "/tax-invoices", label: invoices.label, lang: "th" }]
+      : []),
+    ...(invoices?.only
+      ? []
+      : [
+          { place: "requests" as const, href: "/tenders", label: t("tenders.title") },
+          { place: "myWork" as const, href: "/my-work", label: t("myWork.title") },
+        ]),
     { place: "settings", href: "/settings", label: t("nav.settings") },
-  ] as const;
+  ];
 
   return (
     <nav
       aria-label={t("nav.destinations")}
-      className="bg-sidebar border-hairline sticky bottom-0 z-40 grid grid-cols-3 border-t px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="bg-sidebar border-hairline sticky bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {tabs.map((tab) => (
         <Link
           key={tab.place}
           href={tab.href}
+          lang={tab.lang}
           prefetch={false}
           aria-current={
             // Starting a client request is something done from Client requests.

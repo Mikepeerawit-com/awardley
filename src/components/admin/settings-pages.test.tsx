@@ -17,6 +17,7 @@ const disable = vi.hoisted(() =>
 
 vi.mock("@/app/actions/admin", () => ({
   setMembershipDisabledAction: disable,
+  setAccountantAction: async () => ({}),
   setWecomUseridAction: async () => ({}),
   setGroupRobotAction: async () => ({}),
   sendTestMentionAction: async () => ({}),
@@ -28,6 +29,7 @@ const person = {
   email: "lin@example.test",
   isOrgAdmin: true,
   disabledAt: null,
+  isAccountant: false,
   wecomUserid: null,
 };
 

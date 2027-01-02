@@ -102,6 +102,7 @@ const admin = await import("./admin");
 const billing = await import("./billing");
 const comparison = await import("./comparison");
 const paperPictures = await import("./paper-pictures");
+const invoices = await import("./tax-invoices");
 const quotes = await import("./quotes");
 const quotePhotos = await import("./quote-photos");
 const referenceImages = await import("./reference-images");
@@ -274,6 +275,7 @@ async function asItStands(orgIds = Object.values(orgs)) {
       "reference_images",
       "reminders",
       "suppliers",
+      "clients",
       "quotes",
       "quote_photos",
     ].map((table) => inThese(table).order("id")),
@@ -339,6 +341,10 @@ const saves: Record<string, [Save, () => Record<string, string>]> = {
     (data) => admin.setMembershipDisabledAction({}, data),
     () => ({ userId: people.colleague, intent: "disable" }),
   ],
+  "making a colleague the accountant": [
+    (data) => admin.setAccountantAction({}, data),
+    () => ({ userId: people.colleague, intent: "give" }),
+  ],
   "the Group Robot": [
     (data) => admin.setGroupRobotAction({}, data),
     () => ({ webhook: `${webhook}-too` }),
@@ -348,6 +354,10 @@ const saves: Record<string, [Save, () => Record<string, string>]> = {
     () => ({ webhook: "", intent: "clear" }),
   ],
   "the FX Buffer": [(data) => admin.setFxBufferAction({}, data), () => ({ percent: "7" })],
+  "a new client for an invoice": [
+    (data) => invoices.saveInvoiceClientAction({}, data),
+    () => ({ name: "Siam Lamp Works", paymentDays: "30" }),
+  ],
   "starting a trial": [(data) => billing.beginTrialAction({}, data), () => ({})],
   subscribing: [(data) => billing.startCheckoutAction({}, data), () => ({ quantity: "3" })],
   "the billing portal": [(data) => billing.manageBillingAction({}, data), () => ({})],
@@ -413,6 +423,19 @@ describe("a picture for the company's papers, from another organisation", () => 
       paperPictures.keepPaperPictureAction({ ...from, storagePath: `${orgs.active}/${picture}` }),
     ).resolves.toEqual(refused);
   });
+});
+
+it("gives the file of a client's PO nowhere to go from another organisation", async () => {
+  await changeTo(orgs.active);
+
+  const file = { name: "po.pdf", size: 1000 };
+
+  await expect(
+    invoices.signPoUploadAction({ file, shownOrgId: orgs.shown }),
+  ).resolves.toEqual({ error: "other_org" });
+  await expect(
+    invoices.signPoUploadAction({ file, shownOrgId: orgs.active }),
+  ).resolves.toMatchObject({ path: expect.stringContaining(orgs.active) });
 });
 
 describe("a page from an earlier version", () => {

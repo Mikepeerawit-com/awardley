@@ -42,6 +42,11 @@ import { PriceSheetScreen } from "@/components/price-sheet/price-sheet-screen";
 import { PapersForm } from "@/components/admin/papers-form";
 import { OrderScreen } from "@/components/orders/order-screen";
 import { QuotationScreen } from "@/components/quotation/quotation-screen";
+import { DeliveryForm } from "@/components/tax-invoice/delivery-form";
+import { InThai } from "@/components/tax-invoice/invoice-parts";
+import { IssuedScreen } from "@/components/tax-invoice/issued-screen";
+import { PoForm } from "@/components/tax-invoice/po-form";
+import { StartScreen } from "@/components/tax-invoice/start-screen";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
@@ -60,6 +65,7 @@ import { instantDayFormat } from "@/lib/calendar-date";
 // imported from it would throw the moment a browser test loaded this file.
 import type { SheetItem } from "@/lib/comparison/sheet";
 import { rankQuotes } from "@/lib/comparison/ranking";
+import type { DeliveryView, InvoiceStart, IssuedView, PoFormView } from "@/lib/invoices/load";
 import type { OrderView } from "@/lib/orders/load";
 import type { QuotationView } from "@/lib/quotation/load";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
@@ -506,6 +512,14 @@ export function screens(m: Messages) {
       at: "requests",
       body: <OrderScreen view={sentOrderView} today={fixtureToday} />,
     },
+    "tax invoices": inThai(<StartScreen start={invoiceStart} />),
+    "a client's PO, typed": inThai(<PoForm view={typedPoView} />),
+    "a client's PO, read": inThai(<PoForm view={readPoView} />),
+    // It does not come to the total that was typed, and its last unit and price are wider than any
+    // real one.
+    "a client's PO, read and wrong": inThai(<PoForm view={wrongPoView} />),
+    "a tax invoice, not issued": inThai(<DeliveryForm view={deliveryView} isOld />),
+    "a tax invoice, issued": inThai(<IssuedScreen invoice={issuedView} />),
     // Sent, and answered for by the client in part: the Outcome comes first in an opened Item.
     "a tender, with the client": {
       measure: null,
@@ -979,7 +993,7 @@ export function screens(m: Messages) {
         <SettingsBody at="papers">
           <PapersForm
             company={company}
-            details={quotationView.says.company}
+            details={{ ...quotationView.says.company, bankTh: "", bankEn: "" }}
             pictures={{ logo: null, stamp: null, signature: null }}
           />
         </SettingsBody>
@@ -1686,6 +1700,7 @@ const memberships: Membership[] = [
     email: "somchai@taihue.example",
     wecomUserid: "SomchaiP",
     isOrgAdmin: true,
+    isAccountant: false,
     disabledAt: null,
   },
   {
@@ -1694,6 +1709,7 @@ const memberships: Membership[] = [
     email: "nok@taihue.example",
     wecomUserid: "NokW",
     isOrgAdmin: false,
+    isAccountant: false,
     disabledAt: null,
   },
   {
@@ -1705,6 +1721,7 @@ const memberships: Membership[] = [
     // actually sees.
     wecomUserid: null,
     isOrgAdmin: false,
+    isAccountant: false,
     disabledAt: null,
   },
   {
@@ -1713,6 +1730,7 @@ const memberships: Membership[] = [
     email: "ploy@taihue.example",
     wecomUserid: "PloyS",
     isOrgAdmin: false,
+    isAccountant: false,
     disabledAt: "2026-07-30T02:11:00Z",
   },
 ];
@@ -3017,6 +3035,155 @@ const sentOrderView: OrderView = {
       unitPrice: 1049.5,
     },
   ],
+};
+
+/** In Thai in both, as its page draws it. */
+const inThai = (body: React.ReactNode) =>
+  ({ measure: null, flush: true, at: "invoices", body: <InThai orgId="an-org">{body}</InThai> }) as const;
+
+const invoiceStart: InvoiceStart = {
+  open: [
+    {
+      id: "a-po", number: "8800001234", client: "Laem Chabang Packaging Co., Ltd.",
+      hasDraft: true, invoiced: "32720.00", left: "65200.00",
+    },
+    {
+      id: "another-po", number: unbrokenProduct, client: unbrokenProduct,
+      hasDraft: false, invoiced: "0.00", left: "1234567890.50",
+    },
+  ],
+  latest: [
+    {
+      id: "an-invoice", number: "INV-2701007", client: "Laem Chabang Packaging Co., Ltd.",
+      poNumber: "8800001234", invoicedOn: "2027-01-08", amount: "32720.00",
+    },
+    {
+      id: "another", number: unbrokenProduct, client: unbrokenProduct,
+      poNumber: unbrokenProduct, invoicedOn: "2027-01-05", amount: "1234567890.50",
+    },
+  ],
+};
+
+const packaging = {
+  id: "packaging", name: "Laem Chabang Packaging Co., Ltd.",
+  address: "99/1 ถนนตัวอย่าง เขตตัวอย่าง กรุงเทพมหานคร 10000", taxNumber: "0-0000-00000-00-0",
+  branch: "สำนักงานใหญ่", isVatRegistered: true, paymentDays: 30, version: 1,
+};
+const poLineOf = (
+  label: string, poName: string, nameTh: string, quantity: string, unit: string, unitPrice: string,
+) => ({ id: null, label, poName, nameTh, nameEn: "", quantity, unit, unitPrice });
+
+const typedPoView: PoFormView = {
+  po: null,
+  clients: [{ ...packaging, id: "lamps", name: "Siam Lamp Works Co., Ltd.", branch: "" }],
+  begun: {
+    clientId: "lamps", number: "SL-2701-003", orderedOn: "2027-01-11", vat: "7", fileId: null,
+    lines: [
+      poLineOf("", "", "หลอดไฟ LED 18 วัตต์", "40", "หลอด", "95.00"),
+      poLineOf("", "", "ขั้วหลอดไฟ E27", "40", "อัน", "22.00"),
+      poLineOf("", "", "สายไฟ 2 x 1.5 ตร.มม.", "100", "เมตร", "18.00"),
+      poLineOf("", "", "", "", "", ""),
+    ],
+    total: "",
+  },
+  isRead: false,
+  knownNames: {},
+  unread: null,
+  fileAddress: null,
+  heldAs: "typed",
+};
+
+const readPoView: PoFormView = {
+  ...typedPoView,
+  clients: [packaging],
+  begun: {
+    clientId: "packaging", number: "8800001234", orderedOn: "2027-01-05", vat: "7", fileId: "a-file",
+    lines: [
+      poLineOf("10", "切割片_Φ120mm_厚1.2mm", "ใบตัด 120 มม. หนา 1.2 มม.", "200", "ชิ้น", "260"),
+      poLineOf("20", "橡胶传动带_宽50mm", "สายพานยาง กว้าง 50 มม.", "12", "เส้น", "560"),
+      poLineOf("30", "压力辊_Φ42mm_包胶", "", "8", "ชิ้น", "1050"),
+      poLineOf("40", "光电传感器_M18_24V", "", "30", "ตัว", "680"),
+      poLineOf("50", "减速电机_90W_220V", "มอเตอร์เกียร์ 90 วัตต์ 220 โวลต์", "2", "เครื่อง", "5200"),
+    ],
+    total: "",
+  },
+  isRead: true,
+  knownNames: {
+    "切割片_Φ120mm_厚1.2mm": "ใบตัด 120 มม. หนา 1.2 มม.",
+    "橡胶传动带_宽50mm": "สายพานยาง กว้าง 50 มม.",
+    "减速电机_90W_220V": "มอเตอร์เกียร์ 90 วัตต์ 220 โวลต์",
+  },
+  fileAddress: "about:blank",
+  heldAs: "read",
+};
+
+const wrongPoView: PoFormView = {
+  ...readPoView,
+  begun: {
+    ...readPoView.begun,
+    lines: [
+      ...readPoView.begun.lines.slice(0, 4),
+      poLineOf("50", unbrokenProduct, unbrokenProduct, "1234567.5", unbrokenProduct, "105000.1234"),
+    ],
+    total: "104,774.40",
+  },
+  heldAs: "wrong",
+};
+
+const invoiceSays = {
+  poNumber: "8800001234",
+  vatRate: 700,
+  client: packaging,
+  company: quotationView.says.company,
+  bankTh: "ธนาคารตัวอย่าง 000-0-00000-0",
+  bankEn: "Sample Bank 000-0-00000-0",
+};
+const invoiceTerms = {
+  invoicedOn: "2027-01-12", dueOn: "2027-02-11", language: "th", withPoNames: true,
+} as const;
+const deliveredNow = ([[100, 60], [12, 0], [0, 8], [0, 20], [0, 0]] as const).map(
+  ([invoiced, quantity], index) => {
+    const { quantity: ordered, unitPrice, ...line } = readPoView.begun.lines[index];
+
+    return {
+      ...line, id: `line-${index}`, place: index + 1, ordered: Number(ordered), invoiced, quantity,
+      unitPrice: Number(unitPrice),
+      nameTh: line.nameTh || (index === 2 ? "ลูกกลิ้งกด 42 มม. หุ้มยาง" : "เซนเซอร์แสง M18 24 โวลต์"),
+    };
+  },
+);
+
+const deliveryView: DeliveryView = {
+  po: { id: "a-po", hasFile: true },
+  today: "2027-01-12",
+  says: invoiceSays,
+  lines: deliveredNow,
+  draft: { id: "a-draft", version: 1 },
+  terms: invoiceTerms,
+  typedNumber: null,
+  offeredNumber: "INV-2701008",
+  paymentDays: 30,
+  client: packaging,
+  issued: [{ id: "an-invoice", number: "INV-2701007", invoicedOn: "2027-01-08" }],
+  mark: "a-mark",
+  isAdmin: true,
+  pictures: { logo: null, signature: null, stamp: null },
+};
+
+const issuedView: IssuedView = {
+  id: "an-invoice",
+  number: "INV-2701008",
+  poId: "a-po",
+  version: 2,
+  issuedOn: "2027-01-12",
+  says: { ...invoiceSays, client: { ...packaging, name: unbrokenProduct } },
+  lines: deliveredNow.map((line) => ({ ...line, poName: unbrokenProduct })),
+  terms: invoiceTerms,
+  maySign: true,
+  pictures: quotationView.pictures,
+  signMark: "a-signature",
+  isLogoMissing: false,
+  isSignatureOrStampMissing: false,
 };
 
 function unbrokenName(index: number): string {

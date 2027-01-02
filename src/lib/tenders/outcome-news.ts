@@ -441,7 +441,7 @@ async function peopleById(
     // about. `!inner` is what states the boundary — it was `.eq("org_id", orgId)` on the
     // row while a person belonged to one org, and the sentence it was making is the one
     // the join makes now.
-    .select("id, name, email, locale, wecom_userid, memberships!inner(org_id, disabled_at)")
+    .select("id, name, email, locale, wecom_userid, memberships!inner(org_id, disabled_at, is_accountant)")
     .in("id", userIds)
     .eq("memberships.org_id", orgId);
 
@@ -452,8 +452,9 @@ async function peopleById(
       // uses of the same fact could drift apart.
       const [membership] = user.memberships;
       // A Disabled colleague reads nothing and can act on none of it: no email, and
-      // @-ing them would put a name in the group chat that answers to nobody.
-      const disabled = membership.disabled_at !== null;
+      // @-ing them would put a name in the group chat that answers to nobody. An accountant
+      // reads none of it either.
+      const disabled = membership.disabled_at !== null || membership.is_accountant;
 
       return [
         user.id,

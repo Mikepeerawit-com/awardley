@@ -17,16 +17,20 @@ export const inset = "flex min-w-0 flex-col gap-5 px-4 lg:px-12";
 export function CompanyMissing({
   company,
   mayFill,
+  needsBranch = false,
 }: {
   company: PaperCompany;
   mayFill: boolean;
+  /** The paper cannot go without it. */
+  needsBranch?: boolean;
 }) {
   const t = useTranslations("quotation.company");
 
   if (
     (company.nameTh || company.nameEn) !== "" &&
     (company.addressTh || company.addressEn) !== "" &&
-    company.taxNumber !== ""
+    company.taxNumber !== "" &&
+    (company.branch !== "" || !needsBranch)
   ) {
     return null;
   }
@@ -108,7 +112,7 @@ export function Field({
   children,
 }: {
   id: string;
-  label: string;
+  label: ReactNode;
   children: ReactNode;
 }) {
   return (

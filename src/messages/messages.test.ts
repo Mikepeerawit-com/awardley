@@ -15,7 +15,11 @@ import { pricingProblems, selectionProblems } from "@/lib/comparison/sheet";
 import { checkoutRefusals, portalRefusals } from "@/lib/billing/checkout";
 import { trialRefusals } from "@/lib/billing/trial";
 import { fileProblems } from "@/lib/files/files";
+import { unopened } from "@/lib/invoices/po-words";
+import { unusable } from "@/lib/invoices/read-po";
+import { invoiceProblems } from "@/lib/invoices/save";
 import { fxBufferStatuses } from "@/lib/org/fx-buffer";
+import { accountantStatuses } from "@/lib/org/accountant";
 import { membershipDisableStatuses } from "@/lib/org/members";
 import { imageProblems } from "@/lib/images/images";
 import { lineProblems, listProblems } from "@/lib/item-list/lines";
@@ -473,6 +477,14 @@ describe.each(locales)("%s wording", (locale) => {
     // button that appears to do nothing.
     const missing = membershipDisableStatuses.filter(
       (status) => !flat.has(`people.membership.status.${status}`),
+    );
+
+    expect(missing).toEqual([]);
+  });
+
+  it("reports how every giving of the accountant's role ended", () => {
+    const missing = accountantStatuses.filter(
+      (status) => !flat.has(`people.accountant.status.${status}`),
     );
 
     expect(missing).toEqual([]);
@@ -1091,11 +1103,11 @@ describe("keys written into the source", () => {
     });
   }
 
-  const used = [
-    ...new Set(
-      sourceFiles(sourceRoot).flatMap((path) => literalKeys(readFileSync(path, "utf8"))),
-    ),
-  ].sort();
+  // The tax invoice pages are in Thai for everyone, and read one file of their own.
+  const isThai = (path: string) => /\/tax-invoices?\//.test(path);
+  const keysOf = (paths: string[]) =>
+    [...new Set(paths.flatMap((path) => literalKeys(readFileSync(path, "utf8"))))].sort();
+  const used = keysOf(sourceFiles(sourceRoot).filter((path) => !isThai(path)));
 
   it("finds keys to check at all", () => {
     // The scan is a regex over source, so it fails open: a refactor that renamed the
@@ -1114,6 +1126,25 @@ describe("keys written into the source", () => {
     const flat = flatten(messages(locale));
 
     expect(used.filter((key) => !flat.has(key))).toEqual([]);
+  });
+
+  it("resolves those of the tax invoice pages in Thai, and of what they share", () => {
+    const flat = flatten(messages("th"));
+    const shared = [
+      "components/admin/use-settings-action.ts", "components/frame/top-line.tsx",
+      "components/papers/client-fields.tsx", "components/papers/form-parts.tsx",
+      "components/ui/screen-error.tsx", "components/ui/screen-skeleton.tsx", "app/(app)/error.tsx",
+    ].map((path) => join(sourceRoot, path));
+    const thai = keysOf([...sourceFiles(sourceRoot).filter(isThai), ...shared]);
+
+    expect(thai.length).toBeGreaterThan(100);
+    expect(
+      [
+        ...thai,
+        ...[...invoiceProblems, "unanswered"].map((problem) => `taxInvoices.problem.${problem}`),
+        ...[...unopened, ...unusable].map((problem) => `taxInvoices.unread.${problem}`),
+      ].filter((key) => !flat.has(key)),
+    ).toEqual([]);
   });
 });
 

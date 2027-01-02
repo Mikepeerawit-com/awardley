@@ -238,7 +238,7 @@ it.each<[string, string, () => Promise<unknown>]>([
   ["the worklist", "tender_items", () => listWorklist(today, org, owner, { viewerId: people[0] })],
   ["a Tender", "tender_items", () => getTender(tender, org, owner)],
   ["the worklist", "no_supplier_found", () => listWorklist(today, org, owner, { viewerId: people[0] })],
-  ["My work", "tender_item_assignees", () => listMyWork(today, org, newcomer)],
+  // Who is assigned comes with the Items, in the one read.
   ["My work", "tender_items", () => listMyWork(today, org, newcomer)],
   ["My work", "quotes", () => listMyWork(today, org, newcomer)],
   ["My work", "no_supplier_found", () => listMyWork(today, org, newcomer)],

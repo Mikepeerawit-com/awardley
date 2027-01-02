@@ -21,6 +21,8 @@ import { oldColumns, oldRowProblems } from "@/lib/accounting/old-list";
 import { unreadReasons } from "@/lib/accounting/bill-file";
 import { accountingProblems } from "@/lib/accounting/save";
 import { billProblems } from "@/lib/accounting/save-bills";
+import { apartReasons } from "@/lib/accounting/month";
+import { monthProblems } from "@/lib/accounting/save-month";
 import { invoiceProblems } from "@/lib/invoices/save";
 import { fxBufferStatuses } from "@/lib/org/fx-buffer";
 import { accountantStatuses } from "@/lib/org/accountant";
@@ -1153,6 +1155,8 @@ describe("keys written into the source", () => {
         ...[...accountingProblems, "unanswered"].map((problem) => `accounting.problem.${problem}`),
         ...[...billProblems, "unanswered"].map((problem) => `accounting.bills.problem.${problem}`),
         ...unreadReasons.map((reason) => `accounting.bills.state.${reason}`),
+        ...[...monthProblems, "unanswered"].map((problem) => `accounting.month.problem.${problem}`),
+        ...apartReasons.map((reason) => `accounting.month.apart.${reason}`),
         ...oldRowProblems.map((problem) => `accounting.old.problem.${problem}`),
         ...oldColumns.map((column) => `accounting.old.column.${column}`),
         ...listProblems.map((problem) => `accounting.old.file.${problem}`),

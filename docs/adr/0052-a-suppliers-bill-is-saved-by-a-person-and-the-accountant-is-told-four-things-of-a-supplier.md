@@ -79,9 +79,10 @@ has a client or a supplier by that. Each function of money in asks for what came
 payment to a supplier changes none of its sums and lists.
 
 **A bill can be changed while nothing is paid on it.** After that the payment is undone first, with a
-reason. A bill is cancelled with a reason too, and neither is ever deleted. Changing and cancelling both say
-which version the page showed, and one that somebody else has changed since is looked at again first. An
-undone payment keeps the number that each of its bills had, whatever the bill is put right to.
+reason. Only its tax invoice can still be added (ADR-0053). A bill is cancelled with a reason too, and neither
+is ever deleted. Changing and cancelling both say which version the page showed, and one that somebody else
+has changed since is looked at again first. An undone payment keeps the number that each of its bills had,
+whatever the bill is put right to.
 
 **Awardley pays nobody.** "Paid" is a person's record of what they did at the bank, and the page says so.
 
@@ -112,9 +113,8 @@ that only looks alike is asked about.
 
 ## What comes later
 
-- A tax invoice that comes after its bill was paid. For now the payment is undone, the bill changed and
-  the payment saved again.
-- Month end, which takes its own tab, and the export of lists.
+- A tax invoice that comes after its bill was paid, and month end with its lists, are there since
+  [ADR-0053](0053-a-month-is-worked-out-from-its-papers-and-keeps-only-what-it-said-when-sent.md).
 - Matching payments with a bank statement.
 - Certificates for the tax that was held back.
 - Credit notes. A file that is one is named and is not read as a bill.

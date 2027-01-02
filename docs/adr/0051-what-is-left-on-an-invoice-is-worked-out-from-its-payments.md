@@ -70,7 +70,7 @@ maker no longer keeps up, and must not take its place. It is loaded when an .xls
 beside the page with a limit of time and the limits of an .xlsx. Only values are taken. The item list of
 a client request reads an .xls the same way.
 
-**These pages write no spreadsheet.** What they make is the receipt's PDF.
+**These pages write no spreadsheet.** What they make is the receipt's PDF. Month end writes one (ADR-0053).
 
 ## Who sees what
 
@@ -96,7 +96,8 @@ Each is in one place, and is changed there:
 
 - Suppliers' bills and money out are there since
   [ADR-0052](0052-a-suppliers-bill-is-saved-by-a-person-and-the-accountant-is-told-four-things-of-a-supplier.md).
-- Month end.
+- Month end is there since
+  [ADR-0053](0053-a-month-is-worked-out-from-its-papers-and-keeps-only-what-it-said-when-sent.md).
 - Credit notes, and cancelling or replacing an invoice.
 - Matching payments with a bank statement.
 - Other currencies. Everything here is in THB.

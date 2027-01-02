@@ -7,6 +7,7 @@ import type { BillOrder } from "@/lib/accounting/money-out";
 import {
   addBillFile,
   addBillSupplier,
+  addTaxInvoice,
   billOrders,
   billWithNumber,
   cancelBill,
@@ -17,6 +18,7 @@ import {
   undoBillPayment,
   type AskedBill,
   type AskedBillPayment,
+  type AskedTaxInvoice,
   type BillProblem,
   type BillRefusal,
   type NewSupplier,
@@ -72,6 +74,18 @@ export async function saveBillAction(
   if (!result.ok && asked.known !== null) drawAgain();
 
   return result.ok ? { id: result.id, wasSaved: result.wasSaved } : refusal(result);
+}
+
+/** A tax invoice that came after its bill. */
+export async function addTaxInvoiceAction(
+  asked: AskedTaxInvoice,
+): Promise<{ error?: undefined } | Refused> {
+  const result = await addTaxInvoice(asked, await cookies());
+
+  // Not after a save, as above. The bill may be another by now where it was refused.
+  if (!result.ok) drawAgain();
+
+  return result.ok ? {} : refusal(result);
 }
 
 export async function cancelBillAction(

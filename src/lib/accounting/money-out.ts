@@ -94,6 +94,8 @@ export type TypedBill = {
   branch: string;
   number: string;
   billedOn: string;
+  /** Of its tax invoice, where that came later on a paper of its own. */
+  invoicedOn?: string;
   dueOn: string;
   beforeVat: string;
   /** Null while it is the amount before VAT. */
@@ -147,6 +149,10 @@ export function amountOf(typed: string): Money | null | undefined {
   return typed.trim() === "" ? null : (parseMoney(typed) ?? undefined);
 }
 
+/** Whether a tax invoice can still come for it. Without VAT there is nothing that one would be for. */
+export const awaitsTaxInvoice = ({ taxInvoice, vat }: Pick<TypedBill, "taxInvoice" | "vat">): boolean =>
+  taxInvoice === "none" && ![null, undefined, nothing].includes(amountOf(vat));
+
 /** Everything that follows from what is typed, for the page to show and to save. */
 export function workedOut(
   typed: TypedBill,
@@ -184,11 +190,19 @@ export function workedOut(
     order: orderCheck(order, total),
     mayClaim,
     claims: mayClaim && (typed.claims ?? (buyer.is === "right" && typed.special === "")),
-    claimedIn: isCalendarDate(typed.billedOn) ? monthAfter(typed.billedOn, typed.claimLater) : null,
+    claimedIn: isCalendarDate(typed.billedOn) ? monthAfter(claimsFrom(typed), typed.claimLater) : null,
   };
 }
 
 export type WorkedOut = ReturnType<typeof workedOut>;
+
+/** The day in whose month its VAT can first be used. */
+export const claimsFrom = ({
+  taxInvoice,
+  invoicedOn = "",
+  billedOn,
+}: Pick<TypedBill, "taxInvoice" | "invoicedOn" | "billedOn">): string =>
+  taxInvoice === "full" && invoicedOn !== "" ? invoicedOn : billedOn;
 
 /** The first day of the month that is so many after a day's own. */
 export function monthAfter(day: string, later: number): string {
@@ -227,7 +241,11 @@ function sumsCheck({
   return less(base, before) === nothing ? { is: "right", rate } : { is: "base" };
 }
 
-function buyerCheck({ buyerName, buyerTaxNumber }: TypedBill, company: BillCompany): BuyerCheck {
+/** Whether the buyer that a bill says is the company itself. */
+export function buyerCheck(
+  { buyerName, buyerTaxNumber }: Pick<TypedBill, "buyerName" | "buyerTaxNumber">,
+  company: BillCompany,
+): BuyerCheck {
   const names = company.names.filter((name) => name !== "");
   const own = company.taxNumber.replace(/\D/g, "");
 

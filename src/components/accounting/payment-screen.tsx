@@ -20,10 +20,19 @@ import { paperDate } from "@/lib/papers/paper";
 import { cn } from "@/lib/utils";
 
 import { InsideAccounting } from "./accounting-parts";
+import { MonthSent, type SentMonths } from "./month-sent";
 import { AttachButton } from "./payment-files";
 
 /** One payment as it was saved, with its receipt. Nothing of it can be changed, only undone. */
-export function PaymentScreen({ view, isOld }: { view: PaymentView; isOld: boolean }) {
+export function PaymentScreen({
+  view,
+  sent = {},
+  isOld,
+}: {
+  view: PaymentView;
+  sent?: SentMonths;
+  isOld: boolean;
+}) {
   const t = useTranslations("accounting");
   const { payment, receipt } = view;
   const { undone } = payment;
@@ -52,6 +61,7 @@ export function PaymentScreen({ view, isOld }: { view: PaymentView; isOld: boole
             ) : (
               <p className="text-muted-foreground">{t("payment.kept")}</p>
             )}
+            {undone ? null : <MonthSent sent={sent} days={[payment.paidOn]} />}
           </header>
           <dl className="grid gap-x-10 gap-y-1 lg:flex lg:flex-wrap">
             <Fact label={t("receive.paidOn")}>

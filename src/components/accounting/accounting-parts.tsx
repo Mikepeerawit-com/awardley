@@ -6,11 +6,12 @@ import type { ReactNode } from "react";
 
 import { InvoiceScreen } from "@/components/tax-invoice/invoice-parts";
 
-/** The parts of the accounting, in the order they stand (ADR-0051). Month end will go after them. */
+/** The parts of the accounting, in the order they stand (ADR-0051, ADR-0053). */
 const tabs = [
   { name: "moneyIn", href: "/accounting" },
   { name: "moneyOut", href: "/accounting/bills" },
   { name: "taxInvoices", href: "/tax-invoices" },
+  { name: "monthEnd", href: "/accounting/month-end" },
 ] as const;
 
 export type AccountingTab = (typeof tabs)[number]["name"];
@@ -20,7 +21,10 @@ export function AccountingTabs({ at }: { at: AccountingTab }) {
   const t = useTranslations("accounting");
 
   return (
-    <nav aria-label={t("parts")} className="border-hairline-soft flex gap-6 border-b">
+    <nav
+      aria-label={t("parts")}
+      className="border-hairline-soft flex justify-between gap-x-3 border-b lg:justify-start lg:gap-x-6"
+    >
       {tabs.map(({ name, href }) => (
         <Link
           key={name}
@@ -39,10 +43,13 @@ export function AccountingTabs({ at }: { at: AccountingTab }) {
 /** Inside one of its pages: the way back is to the part it is of. */
 export function InsideAccounting({
   of = "moneyIn",
+  query = "",
   here,
   children,
 }: {
-  of?: "moneyIn" | "moneyOut";
+  of?: "moneyIn" | "moneyOut" | "monthEnd";
+  /** What else says where it was come from, as the month does. */
+  query?: string;
   here: string;
   children: ReactNode;
 }) {
@@ -50,7 +57,7 @@ export function InsideAccounting({
   const { href } = tabs.find(({ name }) => name === of)!;
 
   return (
-    <InvoiceScreen top={{ kind: "back", href, label: t("title"), here, heading: false }}>
+    <InvoiceScreen top={{ kind: "back", href: `${href}${query}`, label: t("title"), here, heading: false }}>
       {children}
     </InvoiceScreen>
   );

@@ -27,6 +27,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/headers", () => ({ cookies: async () => ({}) }));
 vi.mock("@/lib/invoices/access", () => ({ invoiceAccess: async () => ({ user: { orgId: "an-org" } }) }));
 vi.mock("@/lib/accounting/load-bills", () => ({ loadBill: server.load }));
+vi.mock("@/lib/accounting/load-month", () => ({ loadSentMonths: async () => ({}) }));
 vi.mock("@/app/actions/accounting", () => ({}));
 vi.mock("@/app/actions/bills", () => ({
   addBillFileAction: async () => ({ id: "a-second-file", upload: { path: "a-path", token: "a-token" }, billId: null }),
@@ -93,6 +94,17 @@ it("asks how much is held back where there is a rate and nothing to work it out 
   await userEvent.type(screen.getByLabelText(words.held), "30");
   await press(words.save);
   expect(asked()).toMatchObject([{ withheldRate: 300, withheld: "30.00" }]);
+});
+
+it("names a bill's own number for what it is where its tax invoice is a paper of its own", () => {
+  const bill: SavedBill = {
+    id: "a-bill", version: 2, number: "RB-1", supplier: "Rayong Bolts", orderNumber: null, cancelled: null, toPay: "1070.00", payments: [],
+    taxInvoice: { number: "TX-0099", on: "2027-01-05" },
+  };
+
+  draw(<BillForm view={{ ...view, bill, begun: { ...view.begun, taxInvoice: "full" } }} />);
+  expect((screen.getByLabelText(words.number) as HTMLInputElement).value).toBe("RB-1");
+  expect(screen.queryByLabelText(words.taxNumber)).toBeNull();
 });
 
 it("waits with the save for a file that is on its way, and saves it with the bill", async () => {

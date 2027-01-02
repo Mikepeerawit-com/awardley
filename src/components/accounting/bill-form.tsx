@@ -23,11 +23,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { branchInWords } from "@/lib/accounting/branch";
 import { billFileTypes } from "@/lib/accounting/bill-file";
 import type { BillFormView } from "@/lib/accounting/load-bills";
 import { less } from "@/lib/accounting/money-in";
 import {
   billKinds,
+  claimsFrom,
   laterMonths,
   monthAfter,
   specials,
@@ -47,7 +49,7 @@ import { cn } from "@/lib/utils";
 import { InsideAccounting } from "./accounting-parts";
 import { BillChecks } from "./bill-checks";
 import { BillLinks, BillPaper } from "./bill-paper";
-import { SupplierPicker, useBranch } from "./bill-supplier";
+import { SupplierPicker } from "./bill-supplier";
 import { UndoForm } from "./payment-screen";
 import { UnlockBill } from "./unlock-bill";
 import { sendBillFile } from "./use-bill-uploads";
@@ -59,9 +61,12 @@ import { sendBillFile } from "./use-bill-uploads";
 export function BillForm({
   view,
   isOld = false,
+  notice,
   children,
 }: {
   view: BillFormView;
+  /** What has to be known before it is changed. */
+  notice?: ReactNode;
   /** It was saved before, and the answer was lost on the way. */
   isOld?: boolean;
   /** What stands under the boxes of a saved one. */
@@ -69,7 +74,6 @@ export function BillForm({
 }) {
   const t = useTranslations("accounting.bill");
   const words = useTranslations("accounting");
-  const branchOf = useBranch();
   const router = useRouter();
   const { bill, files, read, unread, offered, company, rates } = view;
   const { typed, isBack, change, forget, startAgain } = useHeld(view.heldAs, begunWith(view));
@@ -221,6 +225,12 @@ export function BillForm({
     });
   }
 
+  // Its tax invoice is a paper of its own, with its own number.
+  const hasLate = !!bill?.taxInvoice && typed.taxInvoice === "full";
+  const ownMonth = (month: string) =>
+    claimsFrom(typed) === typed.billedOn
+      ? t("ownMonth", { month })
+      : words("late.ownMonthIs", { month });
   const isBusy = isSaving || isGone;
   const isChecking = bill === null && files.length > 0;
   const moneyBox = (
@@ -253,8 +263,8 @@ export function BillForm({
         autoComplete="off"
         onChange={(event) => set({ [field]: event.target.value })}
       />
-      {field === "branch" && branchOf(typed.branch) !== typed.branch ? (
-        <p className="text-muted-foreground text-sm">{branchOf(typed.branch)}</p>
+      {field === "branch" && branchInWords(typed.branch) !== typed.branch ? (
+        <p className="text-muted-foreground text-sm">{branchInWords(typed.branch)}</p>
       ) : null}
     </Field>
   );
@@ -280,6 +290,7 @@ export function BillForm({
                 {t(bill ? "changeHelp" : isChecking ? "checkHelp" : "typeHelp")}
               </p>
               {isOld ? <p role="status">{t("already")}</p> : null}
+              {notice}
             </header>
 
             {unread !== null ? (
@@ -364,7 +375,7 @@ export function BillForm({
               <div className="col-span-2 lg:col-span-1">
                 <Field
                   id="bill-number"
-                  label={t(typed.taxInvoice === "none" ? "number" : "taxNumber")}
+                  label={t(typed.taxInvoice === "none" || hasLate ? "number" : "taxNumber")}
                 >
                   <Input
                     id="bill-number"
@@ -576,11 +587,11 @@ export function BillForm({
                         onChange={(event) => set({ claimLater: Number(event.target.value) })}
                       >
                         {Array.from({ length: laterMonths + 1 }, (_, later) => {
-                          const month = monthIn(monthAfter(typed.billedOn, later));
+                          const month = monthIn(monthAfter(claimsFrom(typed), later));
 
                           return (
                             <option key={later} value={later}>
-                              {later === 0 ? t("ownMonth", { month }) : month}
+                              {later === 0 ? ownMonth(month) : month}
                             </option>
                           );
                         })}
@@ -844,10 +855,10 @@ function Cancel({
 }
 
 const nothing = "0.00";
-const [firstDay, lastDay] = ["1990-01-01", "2199-12-31"];
+export const [firstDay, lastDay] = ["1990-01-01", "2199-12-31"];
 
 /** A day that somebody could mean, as the database has it. */
-const isLikely = (day: string) => isCalendarDate(day) && day >= firstDay && day <= lastDay;
+export const isLikely = (day: string) => isCalendarDate(day) && day >= firstDay && day <= lastDay;
 
 /** `mm/yyyy`, as every day here is `dd/mm/yyyy`. */
 export const monthIn = (day: string) => paperDate(day).slice(3);

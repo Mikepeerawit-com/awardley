@@ -146,6 +146,7 @@ async function makeAdministrator(userId: string) {
 }
 
 const papers = [
+  "months_sent", "missing_number_reasons",
   "receipts", "receipt_series", "payment_files", "payment_lines", "payments", "imported_invoices",
   "import_batches", "import_columns", "bill_files", "supplier_bills",
   "tax_invoice_lines", "tax_invoices", "client_po_lines", "client_pos", "item_names",

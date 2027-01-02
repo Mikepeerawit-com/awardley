@@ -1,23 +1,12 @@
 import { cookies } from "next/headers";
 
+import { fileAnswer } from "@/lib/accounting/file-answer";
 import { paymentFileAddress } from "@/lib/accounting/load";
-import { thai } from "@/lib/invoices/thai";
 
-/** The slip or the certificate, answered with a short-lived link, as a client's PO is. */
+/** The slip or the certificate of a payment that came in. */
 export async function GET(
   _request: Request,
   { params }: RouteContext<"/accounting/received/[paymentId]/file/[fileId]">,
 ): Promise<Response> {
-  const address = await paymentFileAddress(await params, await cookies());
-
-  if (address === null) {
-    return new Response(thai("accounting")("file.none"), {
-      status: 404,
-      headers: { ...unkept, "Content-Type": "text/plain; charset=utf-8" },
-    });
-  }
-
-  return new Response(null, { status: 303, headers: { ...unkept, Location: address } });
+  return fileAnswer(await paymentFileAddress(await params, await cookies()), "file.none");
 }
-
-const unkept = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };

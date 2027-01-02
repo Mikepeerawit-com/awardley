@@ -4,17 +4,24 @@ import createNextIntlPlugin from "next-intl/plugin";
 import { refuseMixedDeployment } from "./src/lib/deploy/live-project.mts";
 import { migrationsOnDiskEnv } from "./src/lib/schema/migrations-on-disk.mts";
 
+/** What PDF.js reads beside its code, for a page that has a PDF read on the server. */
+const toReadPdfs = [
+  "node_modules/pdfjs-dist/package.json",
+  "node_modules/pdfjs-dist/cmaps/*",
+  "node_modules/pdfjs-dist/standard_fonts/*",
+];
+
 const nextConfig: NextConfig = {
   // It reads files of its own beside its code, so it is left in node_modules.
   serverExternalPackages: ["pdfkit"],
   // What is read by name at run time, which the build cannot see: the fonts of a PDF, and PDF.js's
-  // character maps and standard fonts, for reading a client's PO.
+  // character maps and standard fonts, for reading a client's PO and a supplier's bill.
   outputFileTracingIncludes: {
-    "/tax-invoices/new": [
-      "node_modules/pdfjs-dist/package.json",
-      "node_modules/pdfjs-dist/cmaps/*",
-      "node_modules/pdfjs-dist/standard_fonts/*",
-    ],
+    "/tax-invoices/new": toReadPdfs,
+    "/accounting/bills": toReadPdfs,
+    "/accounting/bills/file/\\[fileId\\]": toReadPdfs,
+    "/accounting/bills/new": toReadPdfs,
+    "/accounting/bills/\\[billId\\]": toReadPdfs,
     "/tax-invoices/\\[invoiceId\\]/pdf": ["src/lib/papers/fonts/*"],
     "/accounting/received/\\[paymentId\\]/receipt": ["src/lib/papers/fonts/*"],
     "/tenders/\\[id\\]/quotation/\\[quotationId\\]": ["src/lib/papers/fonts/*"],

@@ -127,6 +127,18 @@ vi.mock("@/app/actions/tax-invoices", () => ({
   issueInvoiceAction: async () => ({ error: "failed" }),
   offeredNumberAction: async () => "INV-2701008",
 }));
+vi.mock("@/app/actions/bills", () => ({
+  addBillFileAction: async () => ({ error: "failed" }),
+  readBillFileAction: async () => ({}),
+  removeBillFileAction: async () => ({}),
+  saveBillAction: async () => ({ error: "failed" }),
+  cancelBillAction: async () => ({}),
+  billWithNumberAction: async () => null,
+  billOrdersAction: async () => [],
+  addBillSupplierAction: async () => ({ error: "failed" }),
+  payBillsAction: async () => ({ error: "failed" }),
+  undoBillPaymentAction: async () => ({}),
+}));
 vi.mock("@/app/actions/accounting", () => ({
   savePaymentAction: async () => ({ error: "failed" }),
   undoPaymentAction: async () => ({}),

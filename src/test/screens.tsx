@@ -42,8 +42,13 @@ import { PriceSheetScreen } from "@/components/price-sheet/price-sheet-screen";
 import { PapersForm } from "@/components/admin/papers-form";
 import { OrderScreen } from "@/components/orders/order-screen";
 import { QuotationScreen } from "@/components/quotation/quotation-screen";
+import { BillForm } from "@/components/accounting/bill-form";
+import { BillScreen } from "@/components/accounting/bill-screen";
+import { BillPaymentScreen, BillsPaidScreen } from "@/components/accounting/bills-paid-screen";
+import { BillsScreen } from "@/components/accounting/bills-screen";
 import { ImportScreen, OldList } from "@/components/accounting/import-screen";
 import { MoneyInScreen } from "@/components/accounting/money-in-screen";
+import { PayForm } from "@/components/accounting/pay-form";
 import { PaymentScreen } from "@/components/accounting/payment-screen";
 import { ReceiveForm } from "@/components/accounting/receive-form";
 import { ReceivedScreen } from "@/components/accounting/received-screen";
@@ -81,7 +86,16 @@ import type {
   ReceivedPayment,
   ReceivedView,
 } from "@/lib/accounting/load";
+import type {
+  BillFormView,
+  BillPayment,
+  BillPaymentFormView,
+  BillsPaidView,
+  MoneyOutView,
+  WaitingFile,
+} from "@/lib/accounting/load-bills";
 import type { OpenInvoice } from "@/lib/accounting/money-in";
+import { blankBill, type OpenBill } from "@/lib/accounting/money-out";
 import { checkedList, neededColumns, oldSheet } from "@/lib/accounting/old-list";
 import type { SheetItem } from "@/lib/comparison/sheet";
 import { rankQuotes } from "@/lib/comparison/ranking";
@@ -627,6 +641,27 @@ export function screens(m: Messages) {
     },
     "tax invoices": inThai(<StartScreen start={invoiceStart} />),
     "who has not paid": inThai(<MoneyInScreen view={moneyInView} />),
+    "supplier bills": inThai(<BillsScreen view={moneyOutView} />),
+    "supplier bills, none": inThai(<BillsScreen view={{ ...moneyOutView, files: [], bills: [] }} />),
+    "a supplier's bill, read": inThai(<BillForm view={readBillView} />),
+    "a supplier's bill, read and wrong": inThai(<BillForm view={wrongBillView} />),
+    "a supplier's bill, read and with a supplier to confirm": inThai(<BillForm view={offeredBillView} />),
+    "a supplier's bill, locked": inThai(<BillForm view={lockedBillView} />),
+    "a supplier's bill, typed": inThai(<BillForm view={typedBillView} />),
+    "a supplier's bill, saved": inThai(<BillScreen view={savedBillView} bill={savedBillView.bill!} />),
+    "a supplier's bill, paid in part": inThai(
+      <BillScreen view={partPaidBillView} bill={partPaidBillView.bill!} />,
+    ),
+    "a supplier's bill, cancelled": inThai(
+      <BillScreen view={cancelledBillView} bill={cancelledBillView.bill!} />,
+    ),
+    "a supplier paid": inThai(<PayForm view={payView} />),
+    "a supplier paid, twice perhaps": inThai(<PayForm view={payCopyView} />),
+    "suppliers' bills, paid": inThai(<BillsPaidScreen view={billsPaidView} />),
+    "a supplier's payment": inThai(<BillPaymentScreen payment={aBillPayment} isOld={false} />),
+    "a supplier's payment, undone": inThai(
+      <BillPaymentScreen payment={undoneBillPayment} isOld={false} />,
+    ),
     "money received": inThai(<ReceiveForm view={receiveView} />),
     // With an old invoice, for which no receipt can be made here.
     "money received for an old invoice": inThai(<ReceiveForm view={receiveOldView} />),
@@ -3530,6 +3565,246 @@ const moneyInView: MoneyInView = {
     openInvoice("INV-2612024", "2027-01-13", "84530.00"),
     openInvoice("INV-2701007", "2027-02-07", "64200.00"),
   ],
+};
+
+const waitingFile = (name: string, state: WaitingFile["state"], rest: Partial<WaitingFile> = {}): WaitingFile => ({
+  id: name, name, kind: "pdf", supplier: "", total: "", state, sameAs: null, ...rest,
+});
+const openBill = (number: string, supplier: string, left: string, rest: Partial<OpenBill> = {}): OpenBill => ({
+  id: number, version: 1, number, supplierId: supplier, supplier, billedOn: "2027-01-04", dueOn: "2027-02-03", hasTaxInvoice: true,
+  left, withheld: "0.00", ...rest,
+});
+const moneyOutView: MoneyOutView = {
+  today: "2027-01-12",
+  files: [
+    waitingFile("RB-2701-0091.pdf", "whole", { supplier: "Rayong Bolts", total: "6912.20" }),
+    waitingFile("bill january.pdf", "part", { supplier: "Rayong Bolts", total: "1570.00" }),
+    waitingFile("IMG_0042.jpg", "photo", { kind: "jpg" }),
+    waitingFile("statement.pdf", "locked"),
+    waitingFile("RB-2701-0091 (1).pdf", "same", { supplier: "Rayong Bolts", total: "6912.20", sameAs: "a-bill" }),
+    waitingFile(`${unbrokenProduct}.xlsx`, "missing", { kind: "xlsx", supplier: unbrokenProduct, total: "9999999999.99" }),
+  ],
+  bills: [
+    openBill("CC-7701", "Chonburi Carriers", "4280.00", { withheld: "120.00", dueOn: "2027-01-06" }),
+    openBill("RB-2612/0088", "Rayong Bolts", "21400.00", { dueOn: "2027-01-15" }),
+    openBill("DN-118", "Eastern Fixings", "1070.00", { dueOn: null, hasTaxInvoice: false }),
+    openBill(unbrokenProduct, unbrokenProduct, "9999999999.99", { withheld: "999999999.99" }),
+  ],
+};
+
+const readBillView: BillFormView = {
+  bill: null,
+  // With no address, because a picture of it would have to be fetched.
+  files: [{ id: "a-file", name: "RB-2701-0091.pdf", kind: "pdf", address: null }],
+  read: {
+    from: "etax",
+    number: "RB-2701-0091",
+    billedOn: "2027-01-19",
+    dueOn: "2027-02-18",
+    sellerName: "Rayong Bolts",
+    sellerTaxNumber: "0000000000019",
+    sellerBranch: "00000",
+    knownTaxNumber: "",
+    buyerName: "Sample Trading",
+    buyerTaxNumber: "0000000000001",
+    beforeVat: "6460.00",
+    vatBase: "6460.00",
+    vat: "452.20",
+    total: "6912.20",
+    taxInvoice: "full",
+    orderNumber: "PO-2700004",
+  },
+  unread: null,
+  offered: null,
+  begun: {
+    ...blankBill,
+    supplierId: "rayong-bolts",
+    branch: "00000",
+    number: "RB-2701-0091",
+    billedOn: "2027-01-19",
+    dueOn: "2027-02-18",
+    beforeVat: "6460.00",
+    vat: "452.20",
+    total: "6912.20",
+    buyerName: "Sample Trading",
+    buyerTaxNumber: "0000000000001",
+    taxInvoice: "full",
+    orderId: "an-order",
+  },
+  suppliers: [
+    { id: "rayong-bolts", name: "Rayong Bolts", legalName: "Rayong Bolts Co., Ltd.", taxNumber: "0000000000019", branch: "00000" },
+    { id: "unbroken", name: unbrokenProduct, legalName: unbrokenProduct, taxNumber: "", branch: "" },
+  ],
+  orders: [{ id: "an-order", number: "PO-2700004", orderedOn: "2027-01-12", total: "6912.20" }],
+  company: { names: ["Sample Trading"], taxNumber: "0000000000001" },
+  rates: [
+    { kind: "vat", startsOn: "1992-01-01", rate: 700 },
+    { kind: "withheld_transport", startsOn: "2000-01-01", rate: 100 },
+    { kind: "withheld_service", startsOn: "2000-01-01", rate: 300 },
+    { kind: "withheld_rent", startsOn: "2000-01-01", rate: 500 },
+  ],
+  today: "2027-01-20",
+  request: "a-request",
+  heldAs: "a bill, read",
+};
+/** Made out to somebody else, for more than was ordered, from nobody that is known. */
+const wrongBillView: BillFormView = {
+  ...readBillView,
+  read: {
+    ...readBillView.read!,
+    sellerName: unbrokenProduct,
+    sellerTaxNumber: "0000000000108",
+    dueOn: "",
+  },
+  begun: {
+    ...readBillView.begun,
+    supplierId: "unbroken",
+    dueOn: "",
+    vat: "450.00",
+    total: "6910.00",
+    buyerName: unbrokenProduct,
+    buyerTaxNumber: "0000000000108",
+    kind: "service",
+  },
+  orders: [{ ...readBillView.orders[0], total: "9999999999.99" }],
+  heldAs: "a bill, wrong",
+};
+/** Words on a page, with a supplier in it who may have sold or bought. */
+const offeredBillView: BillFormView = {
+  ...readBillView,
+  read: {
+    ...readBillView.read!,
+    from: "text",
+    number: "",
+    billedOn: "",
+    dueOn: "",
+    sellerName: "",
+    sellerTaxNumber: "",
+    sellerBranch: "",
+    knownTaxNumber: "0000000000108",
+    buyerName: "",
+    buyerTaxNumber: "",
+    beforeVat: "",
+    vatBase: "",
+    vat: "",
+    total: "",
+    taxInvoice: "",
+  },
+  offered: { supplierId: "unbroken", orderId: "an-order" },
+  begun: blankBill,
+  heldAs: "a bill, offered",
+};
+const lockedBillView: BillFormView = {
+  ...readBillView,
+  files: [{ id: "a-file", name: "statement.pdf", kind: "pdf", address: "about:blank" }],
+  read: null,
+  unread: "locked",
+  begun: blankBill,
+  orders: [],
+  heldAs: "a bill, locked",
+};
+const typedBillView: BillFormView = {
+  ...lockedBillView,
+  files: [],
+  unread: null,
+  heldAs: "a bill, typed",
+};
+const savedBillView: BillFormView = {
+  ...readBillView,
+  read: null,
+  bill: {
+    id: "a-bill",
+    version: 2,
+    number: "RB-2701-0091",
+    supplier: "Rayong Bolts",
+    orderNumber: "PO-2700004",
+    cancelled: null,
+    toPay: "6912.20",
+    payments: [{ id: "an-undone-payment", paidOn: "2027-01-19", amount: "6912.20", isUndone: true }],
+  },
+  heldAs: "a bill, saved",
+};
+const partPaidBillView: BillFormView = {
+  ...savedBillView,
+  begun: { ...savedBillView.begun, kind: "service", rate: "300", claims: true },
+  bill: {
+    ...savedBillView.bill!,
+    toPay: "3718.40",
+    payments: [
+      { id: "a-payment", paidOn: "2027-01-20", amount: "3000.00", isUndone: false },
+      ...savedBillView.bill!.payments,
+    ],
+  },
+  heldAs: "a bill, paid in part",
+};
+const cancelledBillView: BillFormView = {
+  ...savedBillView,
+  begun: { ...savedBillView.begun, taxInvoice: "none", vat: "", vatBase: null, note: unbrokenProduct },
+  bill: {
+    ...savedBillView.bill!,
+    number: unbrokenProduct,
+    cancelled: { on: "2027-01-20", why: unbrokenProduct },
+    toPay: null,
+    payments: [],
+  },
+  heldAs: "a bill, cancelled",
+};
+
+const payView: BillPaymentFormView = {
+  supplier: { id: "rayong-bolts", name: "Rayong Bolts" },
+  today: "2027-01-20",
+  open: [
+    { ...openBill("RB-2612/0088", "Rayong Bolts", "21400.00", { dueOn: "2027-01-15" }), paidBefore: [] },
+    { ...openBill("RB-2701-0091", "Rayong Bolts", "6912.20", { withheld: "193.80" }), paidBefore: [] },
+  ],
+  chosen: null,
+  request: "a-request",
+  heldAs: "a bill payment",
+};
+payView.chosen = payView.open[1].id;
+
+/** With numbers that have nowhere to break, and one that looks like a bill that was paid. */
+const payCopyView: BillPaymentFormView = {
+  ...payView,
+  supplier: { id: "unbroken", name: unbrokenProduct },
+  open: [
+    {
+      ...openBill(unbrokenProduct, unbrokenProduct, "9999999999.99", { withheld: "999999999.99", hasTaxInvoice: false }),
+      paidBefore: [
+        { id: "another-bill", number: unbrokenProduct, paymentId: "a-payment", paidOn: "2027-01-10" },
+        { id: "a-third-bill", number: "RB-2612/0088", paymentId: "another-payment", paidOn: "2027-01-09" },
+      ],
+    },
+  ],
+  heldAs: "a bill payment, twice",
+};
+payCopyView.chosen = payCopyView.open[0].id;
+
+const aBillPayment: BillPayment = {
+  id: "a-bill-payment",
+  supplier: "Rayong Bolts",
+  paidOn: "2027-01-20",
+  amount: "28118.40",
+  withheld: "193.80",
+  undone: null,
+  lines: [
+    { id: "a-bill", number: "RB-2612/0088", money: "21400.00", withheld: "0.00" },
+    { id: "another-bill", number: "RB-2701-0091", money: "6718.40", withheld: "193.80" },
+  ],
+  files: [{ id: "a-slip", kind: "slip" }],
+};
+const undoneBillPayment: BillPayment = {
+  ...aBillPayment,
+  id: "an-undone-bill-payment",
+  supplier: unbrokenProduct,
+  amount: "9999999999.99",
+  undone: { on: "2027-01-21", why: unbrokenProduct },
+  lines: [{ id: "a-bill", number: unbrokenProduct, money: "9999999999.99", withheld: "0.00" }],
+};
+const billsPaidView: BillsPaidView = {
+  payments: [aBillPayment, undoneBillPayment],
+  skipped: 50,
+  next: 100,
 };
 
 const receiveView: PaymentFormView = {

@@ -136,13 +136,15 @@ export const terms = {
   number: null, invoiced_on: "2027-01-12", due_on: "2027-02-11", language: "th", with_po_names: true,
 };
 
-/** Nothing in the app removes an issued invoice or a PO's file, so a journey's are removed past it. */
+/** Nothing in the app removes an issued invoice, a PO's file or a bill's, so a journey's are removed past it. */
 export async function clearInvoices(orgId: string) {
   await clearPapers([orgId]);
 
-  const files = createServiceClient().storage.from("client-pos");
-  const { data, error } = await files.list(orgId);
+  for (const bucket of ["client-pos", "bill-files"]) {
+    const files = createServiceClient().storage.from(bucket);
+    const { data, error } = await files.list(orgId);
 
-  if (error) throw error;
-  if (data.length > 0) await files.remove(data.map(({ name }) => `${orgId}/${name}`));
+    if (error) throw error;
+    if (data.length > 0) await files.remove(data.map(({ name }) => `${orgId}/${name}`));
+  }
 }

@@ -8,7 +8,7 @@ import {
   sourcingDeadlineStatus,
   type SourcingDeadlineStatus,
 } from "@/lib/tenders/progress";
-import { everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
+import { batchSize, everyRow, everyRowAbout } from "@/lib/supabase/in-batches";
 import {
   createSessionClient,
   type SessionCookieStore,
@@ -139,8 +139,11 @@ export async function itemsOwedBy(
   who: { userId: string; orgId: string },
   supabase: SupabaseClient,
 ): Promise<OwedItem[]> {
-  const open = await everyRow<{ id: string }>((from, to) =>
-    supabase
+  // Each page starts after the last Item of the one before and not at a count, because an Item
+  // that is decided in between leaves this list, and a count would then step over an open one.
+  let after = "00000000-0000-0000-0000-000000000000";
+  const open = await everyRow<{ id: string }>(async () => {
+    const page = await supabase
       .from("tender_items")
       .select("id, tender:tenders!inner(), held:tender_item_assignees!inner()")
       .eq("org_id", who.orgId)
@@ -149,10 +152,15 @@ export async function itemsOwedBy(
       .is("tender.submitted_at", null)
       .eq("held.org_id", who.orgId)
       .eq("held.user_id", who.userId)
+      .gt("id", after)
       .order("id")
-      .range(from, to)
-      .overrideTypes<{ id: string }[], { merge: false }>(),
-  );
+      .limit(batchSize)
+      .overrideTypes<{ id: string }[], { merge: false }>();
+
+    after = page.data?.at(-1)?.id ?? after;
+
+    return page;
+  });
 
   const itemIds = open.map((item) => item.id);
 

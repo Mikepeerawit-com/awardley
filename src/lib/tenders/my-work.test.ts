@@ -414,6 +414,51 @@ describe("listMyWork", () => {
     }
   });
 
+  it("keeps the last open Item when one before it is decided between two pages", async () => {
+    const byId: string[] = [];
+
+    // One more than a page, and a Tender takes 500 Items at most.
+    for (const length of [500, 500, 1]) {
+      const items = Array.from({ length }, (_unused, index) => anItem(`Example cap ${index}`));
+
+      byId.push(...(await aTender({ items, assignees: [] })).itemIds);
+    }
+
+    byId.sort();
+    await service
+      .from("tender_item_assignees")
+      .insert(byId.map((id) => ({ tender_item_id: id, user_id: nok.id, org_id: orgId })));
+
+    const reader = await signedInAs(nok.email);
+    const ask = globalThis.fetch;
+    let decided = false;
+    const calls = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const answer = await ask(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+
+      // The first page of Items has come back, and the second has not been asked for yet.
+      if (!decided && url.includes("/tender_items?")) {
+        decided = true;
+        await service
+          .from("tender_items")
+          .update({ outcome: "lost", outcome_at: "2026-08-09T09:00:00Z" })
+          .eq("id", byId[0])
+          .throwOnError();
+      }
+
+      return answer;
+    });
+
+    try {
+      const rows = await listMyWork(today, orgId, reader);
+
+      expect(decided).toBe(true);
+      expect(rows.map((row) => row.itemId).sort()).toEqual(byId.slice(1));
+    } finally {
+      calls.mockRestore();
+    }
+  });
+
   it("gives an Assignee with nothing outstanding an empty list, and a stranger nothing at all", async () => {
     const { itemIds } = await aTender();
 

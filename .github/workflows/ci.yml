@@ -45,6 +45,13 @@ jobs:
       matrix:
         part: [1, 2, 3, 4]
 
+    # One line for each part, filled only by that part's own machine once its tests pass.
+    outputs:
+      part-1: ${{ steps.passed.outputs.part-1 }}
+      part-2: ${{ steps.passed.outputs.part-2 }}
+      part-3: ${{ steps.passed.outputs.part-3 }}
+      part-4: ${{ steps.passed.outputs.part-4 }}
+
     steps:
       - uses: actions/checkout@v4
 
@@ -78,21 +85,34 @@ jobs:
 
       - run: npm test -- --shard=${{ matrix.part }}/4
 
+      - id: passed
+        run: echo "part-${{ matrix.part }}=passed" >> "$GITHUB_OUTPUT"
+
   # The one name `main` requires. `always()` is load-bearing: without it a failed part
   # would leave this job skipped, and GitHub counts a skipped required check as passed.
+  #
+  # The parts are counted as well as judged: GitHub has called a matrix a success when one
+  # of its jobs never got a machine.
   verify:
     if: always()
     needs: [static, test]
     runs-on: ubuntu-latest
 
     steps:
-      - name: Every part passed
+      - name: Every part ran and passed
         env:
           STATIC: ${{ needs.static.result }}
           TEST: ${{ needs.test.result }}
+          PARTS: >-
+            ${{ needs.test.outputs.part-1 }}
+            ${{ needs.test.outputs.part-2 }}
+            ${{ needs.test.outputs.part-3 }}
+            ${{ needs.test.outputs.part-4 }}
         run: |
-          echo "static: $STATIC, test: $TEST"
-          [ "$STATIC" = success ] && [ "$TEST" = success ]
+          echo "static: $STATIC, test: $TEST, parts: $PARTS"
+          [ "$STATIC" = success ]
+          [ "$TEST" = success ]
+          [ "$PARTS" = "passed passed passed passed" ]
 
   # The marketing site (#183). Its own package, its own `node_modules`, its own Vercel
   # project with `landing` as the root directory — so it is its own job rather than four

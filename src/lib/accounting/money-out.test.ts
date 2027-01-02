@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { blankBill, settled, sharedOver, workedOut, type OpenBill, type TypedBill } from "./money-out";
+import { awaitsTaxInvoice, blankBill, settled, sharedOver, workedOut, type OpenBill, type TypedBill } from "./money-out";
 
 /** What a page works out of a supplier's bill, and of a payment for several. All of it is made up. */
 
@@ -26,6 +26,11 @@ const right: TypedBill = {
 };
 const of = (fields: Partial<TypedBill>) =>
   workedOut({ ...right, ...fields }, { company, rates, orders });
+
+it("waits for a tax invoice only where there is VAT and none has come", () => {
+  expect(["70.00", "0", "0.00", ""].map((vat) => awaitsTaxInvoice({ taxInvoice: "none", vat }))).toEqual([true, false, false, false]);
+  expect(awaitsTaxInvoice(right)).toBe(false);
+});
 
 describe("the three checks of a bill", () => {
   it("finds a right one right, and uses its VAT", () => {

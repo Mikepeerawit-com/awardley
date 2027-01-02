@@ -132,12 +132,18 @@ vi.mock("@/app/actions/bills", () => ({
   readBillFileAction: async () => ({}),
   removeBillFileAction: async () => ({}),
   saveBillAction: async () => ({ error: "failed" }),
+  addTaxInvoiceAction: async () => ({ error: "failed" }),
   cancelBillAction: async () => ({}),
   billWithNumberAction: async () => null,
   billOrdersAction: async () => [],
   addBillSupplierAction: async () => ({ error: "failed" }),
   payBillsAction: async () => ({ error: "failed" }),
   undoBillPaymentAction: async () => ({}),
+}));
+vi.mock("@/app/actions/month", () => ({
+  sayWhyMissingAction: async () => ({}),
+  markMonthSentAction: async () => ({}),
+  openPackAction: async () => ({ links: {} }),
 }));
 vi.mock("@/app/actions/accounting", () => ({
   savePaymentAction: async () => ({ error: "failed" }),

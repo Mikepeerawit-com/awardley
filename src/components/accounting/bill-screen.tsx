@@ -6,8 +6,9 @@ import type { ReactNode } from "react";
 
 import { Fact } from "@/components/papers/form-parts";
 import { column, wordKey } from "@/components/tax-invoice/invoice-parts";
+import { branchInWords } from "@/lib/accounting/branch";
 import type { BillFormView, SavedBill } from "@/lib/accounting/load-bills";
-import { amountOf, monthAfter, workedOut } from "@/lib/accounting/money-out";
+import { amountOf, claimsFrom, monthAfter, workedOut } from "@/lib/accounting/money-out";
 import { groupedMoney } from "@/lib/papers/figures";
 import { paperDate } from "@/lib/papers/paper";
 import { cn } from "@/lib/utils";
@@ -15,22 +16,37 @@ import { cn } from "@/lib/utils";
 import { InsideAccounting, Tag } from "./accounting-parts";
 import { BillForm, monthIn } from "./bill-form";
 import { BillLinks, BillPaper } from "./bill-paper";
-import { useBranch } from "./bill-supplier";
+import { TaxInvoiceOfBill } from "./late-tax-invoice";
+import { MonthSent, type SentMonths } from "./month-sent";
 
 /** A saved bill: to be put right while nothing is paid on it, and only to be read after that. */
 export function BillScreen({
   view,
   bill,
+  sent = {},
   isOld = false,
 }: {
   view: BillFormView;
   bill: SavedBill;
+  sent?: SentMonths;
   isOld?: boolean;
 }) {
+  const { begun } = view;
+  const isSent = (
+    <MonthSent
+      sent={sent}
+      days={[
+        begun.billedOn,
+        begun.claims ? monthAfter(claimsFrom(begun), begun.claimLater) : null,
+      ]}
+    />
+  );
+
   return bill.cancelled || bill.payments.some(({ isUndone }) => !isUndone) ? (
     <Settled view={view} bill={bill} />
   ) : (
-    <BillForm view={view} isOld={isOld}>
+    <BillForm view={view} isOld={isOld} notice={isSent}>
+      <TaxInvoiceOfBill view={view} bill={bill} />
       <Payments bill={bill} />
     </BillForm>
   );
@@ -39,7 +55,6 @@ export function BillScreen({
 function Settled({ view, bill }: { view: BillFormView; bill: SavedBill }) {
   const t = useTranslations("accounting.bill");
   const words = useTranslations("accounting");
-  const branchOf = useBranch();
   const { begun, files } = view;
   const { held, rate } = workedOut(begun, view);
   const title = t("named", { number: bill.number });
@@ -83,7 +98,7 @@ function Settled({ view, bill }: { view: BillFormView; bill: SavedBill }) {
           <Facts>
             <Fact label={t("supplier.label")}>
               {bill.supplier}
-              {begun.branch === "" ? null : ` (${branchOf(begun.branch)})`}
+              {begun.branch === "" ? null : ` (${branchInWords(begun.branch)})`}
             </Fact>
             <Fact label={t("billedOn")}>{paperDate(begun.billedOn)}</Fact>
             <Fact label={t("dueOn")}>
@@ -108,7 +123,7 @@ function Settled({ view, bill }: { view: BillFormView; bill: SavedBill }) {
             <Fact label={t("taxInvoice")}>{t(`taxInvoices.${begun.taxInvoice}`)}</Fact>
             <Fact label={t("claim")}>
               {begun.claims
-                ? t("claimed", { month: monthIn(monthAfter(begun.billedOn, begun.claimLater)) })
+                ? t("claimed", { month: monthIn(monthAfter(claimsFrom(begun), begun.claimLater)) })
                 : t("notClaimed")}
             </Fact>
             {bill.orderNumber === null ? null : (
@@ -123,6 +138,7 @@ function Settled({ view, bill }: { view: BillFormView; bill: SavedBill }) {
               </Fact>
             )}
           </Facts>
+          <TaxInvoiceOfBill view={view} bill={bill} />
           <Payments bill={bill} />
         </div>
         {files.length === 0 ? null : <BillPaper files={files} />}

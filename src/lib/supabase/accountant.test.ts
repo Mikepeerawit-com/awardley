@@ -10,6 +10,7 @@ import { createSessionClient } from "@/lib/supabase/session-client";
 import { outcomeAudience } from "@/lib/tenders/outcome-news";
 import { invoiceOrg, issue, lamps, lineIds, savePo, type InvoiceOrg } from "@/test/invoice-org";
 import { bringIn, invoiceOver, pay } from "@/test/money-in";
+import { markSent } from "@/test/month";
 import { aSupplier, saveBill, sendFile } from "@/test/supplier-bills";
 
 /**
@@ -23,18 +24,18 @@ import { aSupplier, saveBill, sendFile } from "@/test/supplier-bills";
 const opens = {
   tables: [
     "bill_files", "client_po_lines", "client_pos", "import_batches", "import_columns", "imported_invoices", "item_names",
-    "org_bank_details", "payment_files", "payment_lines", "payments", "receipts", "supplier_bills",
+    "missing_number_reasons", "months_sent", "org_bank_details", "payment_files", "payment_lines", "payments", "receipts", "supplier_bills",
     "tax_invoice_lines", "tax_invoices", "tax_rates",
   ],
   functions: [
-    "add_bill_file", "add_bill_supplier", "add_payment_file", "bill_file_waits", "bill_now", "bill_orders",
+    "add_bill_file", "add_bill_supplier", "add_payment_file", "add_tax_invoice", "bill_file_waits", "bill_now", "bill_orders",
     "bill_payment_form", "bill_payment_now", "bill_start", "bill_suppliers", "bill_with_number", "bills_paid",
-    "cancel_bill", "client_po_file_is_kept", "client_po_now", "import_invoices", "import_start",
+    "cancel_bill", "client_po_file_is_kept", "client_po_now", "import_invoices", "import_months", "import_start",
     "invoice_clients", "invoice_numbers_used", "invoice_org_id", "issue_tax_invoice", "known_item_names",
-    "money_in", "money_out", "money_received", "next_invoice_number", "offered_receipt_number", "pay_bills",
+    "mark_month_sent", "money_in", "money_out", "money_received", "month_end", "month_pack", "next_invoice_number", "offered_receipt_number", "pay_bills",
     "payment_file_is_kept", "payment_form", "payment_now", "picture_is_on_an_invoice", "remove_bill_file",
     "save_bill", "save_client_po", "save_invoice_client", "save_payment", "save_tax_invoice",
-    "set_bill_file_read", "tax_invoice_start", "undo_bill_payment", "undo_import", "undo_payment",
+    "say_why_missing", "sent_months", "set_bill_file_read", "tax_invoice_start", "undo_bill_payment", "undo_import", "undo_payment",
   ],
 };
 /** Of these, their own row and no other. */
@@ -70,7 +71,7 @@ let its: InvoiceOrg;
 beforeAll(async () => {
   its = await invoiceOrg();
 
-  // A row in each table of money in and of money out.
+  // A row in each table of money in, of money out and of month end.
   const id = await invoiceOver(its, its.lampWorks, 100);
   const path = `${its.orgId}/${randomUUID()}.pdf`;
   const slips = service.storage.from("payment-files");
@@ -86,7 +87,18 @@ beforeAll(async () => {
 
   const bill = await saveBill(its.owner, await aSupplier(its.orgId, "Rayong Bolts"), { files: [(await sendFile(its.owner, its.orgId)).id] });
 
-  expect([paid.data, old.data, bill.data]).toMatchObject([{ answer: "saved" }, { answer: "imported" }, { answer: "saved" }]);
+  // Two numbers apart, so that one is missing between them.
+  for (const number of ["INV-2610001", "INV-2610003"]) {
+    await invoiceOver(its, its.lampWorks, 100, { number, invoiced_on: "2026-10-05" });
+  }
+  const why = await createSessionClient(its.owner).rpc("say_why_missing", {
+    request: randomUUID(), month: "2026-10-01", series: "inv-2610", first: 2, last: 2, why: "Spoilt",
+  });
+  const sent = await markSent(its.owner, "2026-10-01");
+
+  expect([paid.data, old.data, bill.data, why.data, sent.data]).toMatchObject([
+    { answer: "saved" }, { answer: "imported" }, { answer: "saved" }, { answer: "saved" }, { answer: "sent" },
+  ]);
 });
 afterAll(async () => {
   await sql.end();

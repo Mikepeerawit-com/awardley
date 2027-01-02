@@ -536,14 +536,14 @@ _Avoid_: vendor record, supplier profile
 
 ### Invoicing
 
-What was delivered, the paper a client pays on, what they paid, and what we pay our Suppliers. Only an
-Org Admin and the Accountant have these pages, which are in Thai for everyone (ADR-0049, ADR-0051,
-ADR-0052).
+What was delivered, the paper a client pays on, what they paid, what we pay our Suppliers, and what of it
+goes to the accountant each month. Only an Org Admin and the Accountant have these pages, which are in
+Thai for everyone (ADR-0049, ADR-0051, ADR-0052, ADR-0053).
 
 **Accounting**:
 The place in the menu where all of this is. Its tabs are the parts that exist: **Money In**, which is
-who has not paid, **Money Out**, which is the **Supplier Bills**, and the **Tax Invoices**.
-_Label_: th "บัญชี", for every reader, with "เก็บเงิน", "จ่ายเงิน" and "ใบกำกับภาษี".
+who has not paid, **Money Out**, which is the **Supplier Bills**, the **Tax Invoices** and **Month End**.
+_Label_: th "บัญชี", for every reader, with "เก็บเงิน", "จ่ายเงิน", "ใบกำกับภาษี" and "สิ้นเดือน".
 _Avoid_: finance, billing, bookkeeping
 
 **Client PO**:
@@ -603,7 +603,8 @@ _Avoid_: Tax Invoice for one of these, migration, legacy invoice
 What a Supplier asks us to pay, kept as its number, its day, when it is due, its amounts and the files it
 came as. It is there once a person has saved it, and the same number from the same Supplier is the same
 one. It can come before its tax invoice, and can name the **Purchase Order** it is for. It is changed only
-while nothing is paid on it, and a wrong one is cancelled with a reason (ADR-0052).
+while nothing is paid on it, and a wrong one is cancelled with a reason (ADR-0052). Its tax invoice can be
+added later, paid or not, where the amounts are the same (ADR-0053).
 _Label_: th "บิลซัพพลายเออร์".
 _Avoid_: Tax Invoice (that is ours to a client), expense, payable, purchase invoice
 
@@ -612,6 +613,39 @@ A file that was brought in and is not a Supplier Bill yet. It stands with what w
 nobody has verified, or with why nothing was. It counts nowhere, and can be removed.
 _Label_: th "รอตรวจ".
 _Avoid_: draft bill, upload, inbox
+
+**Month End**:
+What the papers of one month come to, and what is left to do before they go to the accountant. Our Tax
+Invoices are in it by their day, Supplier Bills by their **Tax Month**, and payments by theirs. Each figure
+is the sum of the papers listed behind it, worked out and never stored (ADR-0053). It is not a tax return:
+the app files nothing.
+_Label_: th "สิ้นเดือน"; a list is "รายการขาย", "รายการซื้อ" and so on.
+_Avoid_: closing, period, tax report, "รายงานภาษีขาย", "รายงานภาษีซื้อ"
+
+**Tax Month**:
+The month that the VAT of a Supplier Bill is used in, as a person said it: that of its tax invoice or one
+of the six after. A bill without one counts in no month, and the list of its own month says why.
+_Label_: th "ใช้ภาษีซื้อในเดือน".
+_Avoid_: claim period, accounting period
+
+**Missing Number**:
+A number that is not there between the first and the last of an invoice series in one month. An Imported
+Invoice counts as there. Somebody can say why it is missing, and the words go into the list.
+_Label_: th "เลขที่ไม่มีในรายการ" · "ใส่เหตุผล".
+_Avoid_: gap, skipped invoice, lost invoice
+
+**Pack**:
+The one zip file of a month: an Excel file with its lists, and its papers, each named by its number. It is
+made in the browser, and not at all when a file cannot be had.
+_Label_: th "ชุดเอกสาร".
+_Avoid_: export, archive, report
+
+**Sent Month**:
+A month that a person marked as sent to the accountant, kept with who, when and what each paper said then.
+The app sends nothing and the mark holds nobody back. A paper that is different since is listed with what
+changed, and the month can be marked again.
+_Label_: th "ทำเครื่องหมายว่าส่งแล้ว" · "เปลี่ยนไปหลังจากส่ง".
+_Avoid_: closed month, locked, filed, submitted
 
 ### Identity
 

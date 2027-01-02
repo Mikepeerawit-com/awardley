@@ -11,6 +11,7 @@ import { Question } from "@/components/ui/ask-first";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { branchInWords } from "@/lib/accounting/branch";
 import type { BillSupplier } from "@/lib/accounting/load-bills";
 import type { BillRead } from "@/lib/accounting/read-bill";
 import type { BillProblem, NewSupplier } from "@/lib/accounting/save-bills";
@@ -39,7 +40,6 @@ export function SupplierPicker({
   onChoose: (id: string) => void;
 }) {
   const t = useTranslations("accounting.bill.supplier");
-  const branchOf = useBranch();
   const supplier = suppliers.find(({ id }) => id === chosen);
   const inFile = chosen === "" ? suppliers.find(({ id }) => id === offered) : undefined;
   const [name, number] = [read?.sellerName ?? "", read?.sellerTaxNumber ?? ""];
@@ -69,7 +69,7 @@ export function SupplierPicker({
           </option>
           {suppliers.map(({ id, name, branch }) => (
             <option key={id} value={id}>
-              {branch === "" ? name : `${name} (${branchOf(branch)})`}
+              {branch === "" ? name : `${name} (${branchInWords(branch)})`}
             </option>
           ))}
           <option value={another}>{t("another")}</option>
@@ -106,7 +106,7 @@ export function SupplierPicker({
             name,
             legalName: name,
             taxNumber: number,
-            branch: read?.sellerBranch ? branchOf(read.sellerBranch) : "",
+            branch: read?.sellerBranch ? branchInWords(read.sellerBranch) : "",
           }}
           onAdded={(id) => {
             onAdding(false);
@@ -121,18 +121,6 @@ export function SupplierPicker({
 
 /** The last one in the list, which is no supplier. */
 const another = "another";
-
-/** The five digits of a branch in words, and anything else as it was written. */
-export function useBranch() {
-  const t = useTranslations("accounting.bill");
-
-  return (branch: string) =>
-    !/^\d{5}$/.test(branch)
-      ? branch
-      : branch === "00000"
-        ? t("headOffice")
-        : t("branchNumber", { number: branch });
-}
 
 /** These four and nothing else. All the rest of a supplier is on their own page. */
 function SupplierForm({

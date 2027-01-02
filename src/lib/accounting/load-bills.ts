@@ -116,6 +116,8 @@ export type SavedBill = {
   number: string;
   supplier: string;
   orderNumber: string | null;
+  /** The one that came later, where it did. */
+  taxInvoice?: { number: string; on: string } | null;
   cancelled: { on: string; why: string } | null;
   /** What the supplier still gets of it. Null once it is cancelled. */
   toPay: Money | null;
@@ -265,6 +267,10 @@ async function savedBill(
       number: now.number,
       supplier: now.supplier,
       orderNumber: now.purchase_order,
+      taxInvoice:
+        now.tax_invoice_number === null || now.tax_invoice_on === null
+          ? null
+          : { number: now.tax_invoice_number, on: now.tax_invoice_on },
       cancelled:
         now.cancelled_on === null ? null : { on: now.cancelled_on, why: now.cancelled_why ?? "" },
       toPay: now.to_pay,
@@ -286,6 +292,7 @@ const typedOf = (now: BillNow): TypedBill => ({
   branch: now.supplier_branch,
   number: now.number,
   billedOn: now.billed_on,
+  invoicedOn: now.tax_invoice_on ?? "",
   dueOn: now.due_on ?? "",
   beforeVat: now.before_vat ?? "",
   vatBase: now.vat_base === null || now.vat_base === now.before_vat ? null : now.vat_base,
@@ -300,7 +307,8 @@ const typedOf = (now: BillNow): TypedBill => ({
   special: now.special ?? "",
   // Nobody decided it for one that had nothing to use.
   claims: now.tax_invoice === "full" ? now.claims_vat : null,
-  claimLater: now.claimed_in === null ? 0 : monthsLater(now.billed_on, now.claimed_in),
+  claimLater:
+    now.claimed_in === null ? 0 : monthsLater(now.tax_invoice_on ?? now.billed_on, now.claimed_in),
   orderId: now.purchase_order_id ?? "",
   note: now.note,
 });
@@ -516,6 +524,8 @@ type BillNow = {
   withheld_rate: number | null;
   withheld: Money;
   tax_invoice: TaxInvoice;
+  tax_invoice_number: string | null;
+  tax_invoice_on: string | null;
   special: Special | null;
   claims_vat: boolean;
   claimed_in: string | null;

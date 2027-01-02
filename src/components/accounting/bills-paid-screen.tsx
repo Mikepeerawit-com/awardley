@@ -11,6 +11,7 @@ import { paperDate } from "@/lib/papers/paper";
 import { cn } from "@/lib/utils";
 
 import { InsideAccounting } from "./accounting-parts";
+import { MonthSent, type SentMonths } from "./month-sent";
 import { PaymentList } from "./payment-list";
 import { PaidLines, PaymentPapers, UndoPayment } from "./payment-screen";
 
@@ -47,7 +48,15 @@ export function BillsPaidScreen({ view: { payments, skipped, next } }: { view: B
 }
 
 /** One payment as it was saved. Nothing of it can be changed, only undone. */
-export function BillPaymentScreen({ payment, isOld }: { payment: BillPayment; isOld: boolean }) {
+export function BillPaymentScreen({
+  payment,
+  sent = {},
+  isOld,
+}: {
+  payment: BillPayment;
+  sent?: SentMonths;
+  isOld: boolean;
+}) {
   const t = useTranslations("accounting");
   const { id, undone, withheld } = payment;
   const title = t("paid.to", { supplier: payment.supplier });
@@ -66,6 +75,7 @@ export function BillPaymentScreen({ payment, isOld }: { payment: BillPayment; is
           ) : (
             <p className="text-muted-foreground">{t("payment.kept")}</p>
           )}
+          {undone ? null : <MonthSent sent={sent} days={[payment.paidOn]} />}
         </header>
         <dl className="grid gap-x-10 gap-y-1 lg:flex lg:flex-wrap">
           <Fact label={t("pay.paidOn")}>{paperDate(payment.paidOn)}</Fact>

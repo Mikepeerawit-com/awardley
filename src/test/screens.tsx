@@ -47,7 +47,10 @@ import { BillScreen } from "@/components/accounting/bill-screen";
 import { BillPaymentScreen, BillsPaidScreen } from "@/components/accounting/bills-paid-screen";
 import { BillsScreen } from "@/components/accounting/bills-screen";
 import { ImportScreen, OldList } from "@/components/accounting/import-screen";
+import { LateTaxInvoice } from "@/components/accounting/late-tax-invoice";
 import { MoneyInScreen } from "@/components/accounting/money-in-screen";
+import { MonthListScreen } from "@/components/accounting/month-list-screen";
+import { MonthScreen } from "@/components/accounting/month-screen";
 import { PayForm } from "@/components/accounting/pay-form";
 import { PaymentScreen } from "@/components/accounting/payment-screen";
 import { ReceiveForm } from "@/components/accounting/receive-form";
@@ -94,6 +97,7 @@ import type {
   MoneyOutView,
   WaitingFile,
 } from "@/lib/accounting/load-bills";
+import type { MonthView } from "@/lib/accounting/load-month";
 import type { OpenInvoice } from "@/lib/accounting/money-in";
 import { blankBill, type OpenBill } from "@/lib/accounting/money-out";
 import { checkedList, neededColumns, oldSheet } from "@/lib/accounting/old-list";
@@ -126,6 +130,7 @@ import type { Worklist, WorklistRow } from "@/lib/tenders/worklist";
 import { everything, landingFilter, type WorklistFilter } from "@/lib/tenders/worklist-filter";
 import en from "@/messages/en.json";
 import zhHans from "@/messages/zh-Hans.json";
+import { drawnPapers } from "@/test/month-papers";
 import { anan, anItem, mali, ownersView as madeUpRequest } from "@/test/requests";
 
 /**
@@ -655,6 +660,9 @@ export function screens(m: Messages) {
     "a supplier's bill, cancelled": inThai(
       <BillScreen view={cancelledBillView} bill={cancelledBillView.bill!} />,
     ),
+    "a tax invoice that came later": inThai(
+      <LateTaxInvoice view={lateView} bill={lateView.bill!} month="2027-01" sent={{ "2027-01-01": "2027-02-03" }} />,
+    ),
     "a supplier paid": inThai(<PayForm view={payView} />),
     "a supplier paid, twice perhaps": inThai(<PayForm view={payCopyView} />),
     "suppliers' bills, paid": inThai(<BillsPaidScreen view={billsPaidView} />),
@@ -662,6 +670,13 @@ export function screens(m: Messages) {
     "a supplier's payment, undone": inThai(
       <BillPaymentScreen payment={undoneBillPayment} isOld={false} />,
     ),
+    "a month": inThai(<MonthScreen view={monthView} />),
+    "a month, nothing left to do": inThai(<MonthScreen view={wholeMonthView} />),
+    "a month, no papers": inThai(<MonthScreen view={emptyMonthView} />),
+    "a month, sent and changed since": inThai(<MonthScreen view={sentMonthView} />),
+    "a month's sales": inThai(<MonthListScreen view={fullMonthView} list="sales" />),
+    "a month's purchases": inThai(<MonthListScreen view={fullMonthView} list="purchases" />),
+    "a month's tax held back": inThai(<MonthListScreen view={fullMonthView} list="held" />),
     "money received": inThai(<ReceiveForm view={receiveView} />),
     // With an old invoice, for which no receipt can be made here.
     "money received for an old invoice": inThai(<ReceiveForm view={receiveOldView} />),
@@ -3592,6 +3607,90 @@ const moneyOutView: MoneyOutView = {
   ],
 };
 
+const monthView: MonthView = {
+  month: "2027-01-01",
+  thisMonth: "2027-02-01",
+  months: ["2027-02-01", "2027-01-01", "2026-12-01"],
+  papers: drawnPapers,
+  mark: "a-mark",
+  sent: [],
+  changes: [],
+  isMissingOtherwise: false,
+  drafts: [],
+  filesWaiting: 0,
+  ahead: [],
+  request: "a-request",
+};
+const wholeMonthView: MonthView = {
+  ...monthView,
+  papers: {
+    ...drawnPapers,
+    purchases: drawnPapers.purchases.filter(({ state }) => state === "counted"),
+    missing: drawnPapers.missing.map((gap) => ({ ...gap, why: "พิมพ์เสีย ไม่ได้ใช้เลขนี้" })),
+  },
+};
+const emptyMonthView: MonthView = {
+  ...monthView,
+  papers: { sales: [], purchases: [], moneyIn: [], moneyOut: [], held: [], missing: [] },
+};
+const sentMonthView: MonthView = {
+  ...wholeMonthView,
+  sent: [
+    { id: "again", on: "2027-02-09", at: "16:20", by: "Mali Chen" },
+    { id: "first", on: "2027-02-03", at: "09:05", by: unbrokenProduct },
+  ],
+  isMissingOtherwise: true,
+  changes: [
+    { list: "sales", id: "sale-3", numbers: ["INV-2701008"], party: "Laem Chabang Packaging Co., Ltd.", hasPage: true, is: "new" },
+    { list: "sales", id: "sale-old", numbers: ["INV-2701001"], party: "Siam Lamp Works Co., Ltd.", hasPage: false, is: "cancelled" },
+    { list: "purchases", id: "bill-5", numbers: ["BB-2701-019"], party: "Bangna Belts", hasPage: true, is: "moved", to: "2027-02-01", differs: [{ part: "total", was: "5392.80", is: "5932.80" }] },
+    {
+      list: "purchases", id: "bill-4", numbers: [unbrokenProduct], party: unbrokenProduct, hasPage: true, is: "changed",
+      differs: [
+        { part: "day", was: "2027-01-18", is: "2027-01-19" },
+        { part: "total", was: "99999999999.99", is: "99999999999.98" },
+        {
+          part: "use", was: { state: "apart", why: "no_tax_invoice", usedIn: null },
+          is: { state: "counted", why: null, usedIn: "2027-01-01" },
+        },
+        { part: "files" },
+      ],
+    },
+  ],
+  drafts: [{ poId: "a-po", day: "2027-01-30", party: "Siam Lamp Works Co., Ltd." }],
+  filesWaiting: 2,
+};
+// With every kind of paper that does not count, and with names and sums wider than any real one.
+const fullMonthView: MonthView = {
+  ...monthView,
+  papers: {
+    ...drawnPapers,
+    sales: [
+      ...drawnPapers.sales,
+      { ...drawnPapers.sales[0]!, id: "sale-old", isImported: true, number: "INV-2701009" },
+      { ...drawnPapers.sales[0]!, id: "sale-off", number: "INV-2701010", state: "cancelled" },
+      {
+        ...drawnPapers.sales[0]!, id: "sale-wide", number: unbrokenProduct, party: unbrokenProduct,
+        beforeVat: "99999999999.99", vat: "9999999999.99", total: "99999999999.99",
+      },
+    ],
+    purchases: [
+      ...drawnPapers.purchases,
+      { ...drawnPapers.purchases[0]!, id: "bill-later", number: "RC-0128", billNumber: "RC-0128", state: "apart", why: "used_elsewhere", usedIn: "2027-03-01" },
+      { ...drawnPapers.purchases[0]!, id: "bill-late", number: "TX-0009", beforeVat: "4500.00", total: "4780.00", files: [] },
+      { ...drawnPapers.purchases[0]!, id: "bill-off", number: "RC-0129", billNumber: "RC-0129", state: "cancelled" },
+      {
+        ...drawnPapers.purchases[0]!, id: "bill-wide", number: unbrokenProduct, billNumber: unbrokenProduct, party: unbrokenProduct,
+        beforeVat: "99999999999.99", vatBase: "99999999999.99", vat: "9999999999.99", total: "99999999999.99",
+      },
+    ],
+    missing: [
+      ...drawnPapers.missing,
+      { series: "sc-", first: 2, last: 4, from: "SC-002", to: "SC-004", why: unbrokenProduct },
+    ],
+  },
+};
+
 const readBillView: BillFormView = {
   bill: null,
   // With no address, because a picture of it would have to be fetched.
@@ -3748,6 +3847,14 @@ const cancelledBillView: BillFormView = {
     payments: [],
   },
   heldAs: "a bill, cancelled",
+};
+
+/** Paid, and its tax invoice came after that. */
+const lateView: BillFormView = {
+  ...partPaidBillView,
+  // It does not say the buyer, so no month is chosen for its VAT.
+  begun: { ...partPaidBillView.begun, taxInvoice: "none", claims: null, buyerName: "" },
+  heldAs: "a bill, its tax invoice later",
 };
 
 const payView: BillPaymentFormView = {

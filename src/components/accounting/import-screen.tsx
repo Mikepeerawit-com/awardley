@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { InsideAccounting } from "./accounting-parts";
 import { ColumnsPanel, ImportRows } from "./import-rows";
 import { ToLookAt } from "./import-waiting";
+import { MonthSent, type SentMonths } from "./month-sent";
 import { UndoForm } from "./payment-screen";
 import { useOldList, type OldListOnPage } from "./use-old-list";
 
@@ -26,11 +27,18 @@ import { useOldList, type OldListOnPage } from "./use-old-list";
  * **The invoices of before, from a sales list kept in Excel.** What the file says is checked here
  * first, and nothing is saved until the button is pressed. Rows with a question wait on the page.
  */
-export function ImportScreen({ view }: { view: ImportView }) {
-  return <OldList view={view} on={useOldList(view)} />;
+export function ImportScreen({ view, ...its }: { view: ImportView } & ItsMonths) {
+  return <OldList view={view} on={useOldList(view)} {...its} />;
 }
 
-export function OldList({ view, on }: { view: ImportView; on: OldListOnPage }) {
+/** The months that were marked as sent, and those that each list that came in has papers in. */
+type ItsMonths = { sent?: SentMonths; months?: Record<string, string[]> };
+
+export function OldList({
+  view,
+  on,
+  ...its
+}: { view: ImportView; on: OldListOnPage } & ItsMonths) {
   const t = useTranslations("accounting");
   const { picked, list } = on;
   const [isMatching, setIsMatching] = useState(false);
@@ -115,7 +123,7 @@ export function OldList({ view, on }: { view: ImportView; on: OldListOnPage }) {
               {isMissing ? null : <ImportRows on={on} clients={view.clients} />}
             </section>
           ) : (
-            <Batches batches={view.batches} />
+            <Batches batches={view.batches} {...its} />
           )}
         </div>
         {picked && list && !isMissing ? <Foot on={on} /> : null}
@@ -271,7 +279,7 @@ function Foot({ on }: { on: OldListOnPage }) {
 }
 
 /** The lists that were brought in before. One goes out again while nothing in it was changed. */
-function Batches({ batches }: { batches: ImportBatch[] }) {
+function Batches({ batches, ...its }: { batches: ImportBatch[] } & ItsMonths) {
   const t = useTranslations("accounting.old");
 
   return batches.length === 0 ? null : (
@@ -279,14 +287,14 @@ function Batches({ batches }: { batches: ImportBatch[] }) {
       <Band id="old-batches" title={t("before")} />
       <ul className={column}>
         {batches.map((batch) => (
-          <Batch key={batch.id} batch={batch} />
+          <Batch key={batch.id} batch={batch} {...its} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Batch({ batch }: { batch: ImportBatch }) {
+function Batch({ batch, sent = {}, months = {} }: { batch: ImportBatch } & ItsMonths) {
   const t = useTranslations("accounting.old");
   const explain = useTranslations("accounting.problem");
   const { isAsking, ask, keep, opener, back } = useAsking(batch.id);
@@ -315,16 +323,19 @@ function Batch({ batch }: { batch: ImportBatch }) {
         ) : null}
       </div>
       {isAsking && batch.canUndo ? (
-        <UndoForm
-          action={undoImportAction}
-          named={{ batch: batch.id }}
-          ask={t("undoAsk")}
-          says={[t("undoSays", { count: batch.rowsIn })]}
-          yes={t("undo")}
-          explain={explain}
-          onKeep={keep}
-          back={back}
-        />
+        <>
+          <MonthSent sent={sent} days={months[batch.id] ?? []} />
+          <UndoForm
+            action={undoImportAction}
+            named={{ batch: batch.id }}
+            ask={t("undoAsk")}
+            says={[t("undoSays", { count: batch.rowsIn })]}
+            yes={t("undo")}
+            explain={explain}
+            onKeep={keep}
+            back={back}
+          />
+        </>
       ) : null}
     </li>
   );

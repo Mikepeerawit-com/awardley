@@ -58,6 +58,10 @@ export const billProblems = [
   "too_large",
   "empty",
   "not_removed",
+  "has_one",
+  "differs",
+  "no_invoice_date",
+  "no_file",
   "failed",
 ] as const;
 
@@ -329,6 +333,52 @@ export async function saveBill(
   }
 
   return known(data);
+}
+
+export type AskedTaxInvoice = {
+  /** The page's own mark of this save. The same one again is the same save. */
+  request: string;
+  bill: { id: string; version: number };
+  file: string;
+  /** What stands on it. Its amounts have to be those of the bill. */
+  says: {
+    number: string;
+    invoicedOn: string;
+    /** The month its VAT is used in, or null when it is not. */
+    claimedIn: string | null;
+    beforeVat: Money | null;
+    vat: Money | null;
+    total: Money | null;
+  };
+};
+
+/** Puts a tax invoice that came later on its bill, paid or not. Nothing else of the bill changes. */
+export async function addTaxInvoice(
+  { request, bill, file, says }: AskedTaxInvoice,
+  store: SessionCookieStore,
+): Promise<Answer> {
+  if (says.number.trim() === "") return refused("no_number");
+  if (!isCalendarDate(says.invoicedOn)) return refused("no_invoice_date");
+  if (![says.beforeVat, says.vat, says.total].every(isMoney)) return refused("no_amount");
+
+  const { data, error } = await createSessionClient(store).rpc("add_tax_invoice", {
+    request,
+    bill: bill.id,
+    known: bill.version,
+    file,
+    says: {
+      number: says.number.trim(),
+      invoiced_on: says.invoicedOn,
+      claimed_in: says.claimedIn,
+      before_vat: says.beforeVat,
+      vat: says.vat,
+      total: says.total,
+    },
+  });
+
+  if (error !== null) return lostOr(error);
+
+  return data.answer === "saved" || data.answer === "already" ? { ok: true } : known(data);
 }
 
 /** The bill that has this number already, or null. Only to say it early: the saving looks again. */

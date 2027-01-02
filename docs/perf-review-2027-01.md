@@ -9,7 +9,8 @@ where a fix needs one of those, it is marked **Needs Mike**.
 - A production build on one computer, against a local database with made-up data: 300 Tenders, 50
   of them open, 8 Items each, 3 Quotes an Item. 5 ms was added to every database call to stand in
   for the network. Times are the server's answer for a whole page, so real ones differ; the
-  before and after were measured the same way.
+  before and after were measured the same way. My work was measured again in its final version, on a
+  busier computer: 172–175 ms before and 121–129 ms after, with the same number of calls.
 - "Calls" are requests from the app to the database for one page.
 - Code size is JavaScript sent on a first visit, gzipped.
 - The live project was read and not changed: its slowest queries and Supabase's own advice.
@@ -20,13 +21,13 @@ where a fix needs one of those, it is marked **Needs Mike**.
 
 | # | What | Evidence | State |
 | --- | --- | --- | --- |
-| 1 | Every screen that can take a file downloads sign-in, live updates and table reads it never uses | 15 routes; the Tender page is 307 kB, the price form 343 kB | Fixed in `perf/lighter-upload-code`: about 47 kB less on each |
-| 2 | My work asks about every Item a person was ever assigned | 57 calls, 130–133 ms, 310 kB from the database | Fixed in `perf/my-work-open-only`: 13 calls, 76–77 ms, 54 kB |
-| 3 | The home list asks about the prices of finished Tenders it does not show | Assignee 58 calls, 141–143 ms; Owner 87 calls, 188–209 ms | Fixed in `perf/list-skips-finished`: Assignee 18 calls, 93–96 ms; Owner 65 calls, 149–158 ms |
+| 1 | Every screen that can take a file downloads sign-in, live updates and table reads it never uses | 15 routes; the Tender page is 307 kB, the price form 343 kB | Fix open in #289: about 47 kB less on each |
+| 2 | My work asks about every Item a person was ever assigned | 57 calls, 130–133 ms, 310 kB from the database | Fix open in #293: 13 calls, 76–77 ms, 54 kB |
+| 3 | The home list asks about the prices of finished Tenders it does not show | Assignee 58 calls, 141–143 ms; Owner 87 calls, 188–209 ms | Fix open in #290: Assignee 18 calls, 93–96 ms; Owner 65 calls, 149–158 ms |
 | 4 | The database works out "which organisation am I in" again for every row | The home list's Item query: 21.6 ms, and 2.2 ms with the rule written the other way | **Needs Mike**: database schema |
 | 5 | Every page waits for sign-in to be checked, and then for the profile, before anything else | 2 round trips one after the other on every page | **Needs Mike**: sign-in |
 | 6 | The home list asks 2 to 3 questions for each Tender that waits for a choice | 25 such Tenders make about 50 of the Owner's remaining calls | **Needs Mike**: database schema and prices |
-| 7 | The Tender page waits for three reads in a row where one wait is enough | 26 calls, 72–74 ms | Fixed in `perf/request-page-fewer-waits`: 25 calls, 65–71 ms. A small gain |
+| 7 | The Tender page waits for three reads in a row where one wait is enough | 26 calls, 72–74 ms | Fix open in #292: 25 calls, 65–71 ms. A small gain |
 | 8 | Every first visit downloads all the words of the app | 17–18 kB; the sign-in screen needs about 0.4 kB | Left: needs a split by page, which is not a small change |
 | 9 | The home list reads every Tender there ever was | About 700 kB of Item rows at 300 Tenders; the page is 453 kB, 38 kB gzipped | Left: ADR-0025 chose this, and says to think again near a thousand live Tenders |
 | 10 | Small pictures are the full picture, downloaded again on every visit | Up to 1600 px for a 40×30 box, with a new signed link each time. Read from the code, not measured in a browser | Left: almost no pictures yet, and it touches who may open one |

@@ -5,8 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request makes the run on the older one worthless. `main` is never
+# cut short.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  verify:
+  # What needs no database: the types, the lint, and the build.
+  static:
     runs-on: ubuntu-latest
 
     steps:
@@ -19,28 +26,73 @@ jobs:
 
       - run: npm ci
 
+      - run: npm run typecheck
+
+      - run: npm run lint
+
+      - run: npm run build
+
+  # The whole of `npm test`, dealt out over four machines. Vitest's own `--shard` does the
+  # dealing, so every file lands in exactly one part and a new project cannot be left out of
+  # all of them. Each part has a database of its own, which is why an `.exclusive` test
+  # breaking it still breaks it for nobody else.
+  test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      # A failure in one part should not hide what the others would have said.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
       # The test seam is route handlers over a real local Postgres, so CI brings the
-      # whole Supabase stack up rather than mocking the database.
+      # Supabase stack up rather than mocking the database.
       # Pinned, not `latest`: an unpinned CLI turned this workflow red without a code
       # change, because a newer version wrote files the lint step then picked up.
       - uses: supabase/setup-cli@v1
         with:
           version: 2.114.0
 
-      - run: supabase start
+      # The packages and the database wait on nothing of each other's, so they come up
+      # together. `wait` carries the first one's failure out.
+      #
+      # Left out are the services no test speaks to: most of the start is downloading them.
+      # Mailpit stays, because the invite tests read the email out of it.
+      #
+      # The layout tests need a real browser, which jsdom cannot stand in for. The headless
+      # shell is enough and is a third of the download.
+      - name: Install packages and start Supabase
+        run: |
+          (npm ci && npx playwright install --with-deps --only-shell chromium) &
+          packages=$!
+          supabase start -x studio,postgres-meta,logflare,vector,edge-runtime,realtime,imgproxy
+          wait "$packages"
 
-      # One test needs a real browser: the working sheet's no-horizontal-overflow bar at
-      # 390x844, which jsdom cannot measure. The headless shell is enough and is a third
-      # of the download.
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test -- --shard=${{ matrix.part }}/4
 
-      - run: npm run typecheck
+  # The one name `main` requires. `always()` is load-bearing: without it a failed part
+  # would leave this job skipped, and GitHub counts a skipped required check as passed.
+  verify:
+    if: always()
+    needs: [static, test]
+    runs-on: ubuntu-latest
 
-      - run: npm run lint
-
-      - run: npm test
-
-      - run: npm run build
+    steps:
+      - name: Every part passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "static: $STATIC, test: $TEST"
+          [ "$STATIC" = success ] && [ "$TEST" = success ]
 
   # The marketing site (#183). Its own package, its own `node_modules`, its own Vercel
   # project with `landing` as the root directory — so it is its own job rather than four

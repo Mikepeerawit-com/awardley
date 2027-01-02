@@ -48,7 +48,7 @@ export function Frame({
   );
 }
 
-/** The menu at the side. Words only: four rows are read faster than four little pictures. */
+/** The menu at the side. Words only: five rows are read faster than five little pictures. */
 function SideMenu({ at, account }: { at: At; account: Account }) {
   const t = useTranslations();
   const company = account.orgs.find((org) => org.id === account.activeOrgId)?.name;
@@ -90,6 +90,9 @@ function SideMenu({ at, account }: { at: At; account: Account }) {
             </SideLink>
             <SideLink at={at} place="myWork" href="/my-work">
               {t("myWork.title")}
+            </SideLink>
+            <SideLink at={at} place="suppliers" href="/suppliers">
+              {t("suppliers.title")}
             </SideLink>
           </>
         )}
@@ -139,8 +142,9 @@ function SideLink({
 }
 
 /**
- * The bar at the thumb. Equal tabs, each a word; the place the reader is in carries
- * the line at its top edge as well as the darker ink, so it is never told by colour alone.
+ * The bar at the thumb. Each tab is as wide as its words and an equal share of what is left, so
+ * that five of them stay on one line at 360px. The place the reader is in carries the line at its
+ * top edge as well as the darker ink, so it is never told by colour alone.
  *
  * `sticky` rather than `fixed`: it takes its own space in the page, so nothing has to
  * remember to leave room under the last thing on a screen.
@@ -156,6 +160,7 @@ function BottomBar({ at, account: { invoices } }: { at: At; account: Account }) 
       : [
           { place: "requests" as const, href: "/tenders", label: t("tenders.title") },
           { place: "myWork" as const, href: "/my-work", label: t("myWork.title") },
+          { place: "suppliers" as const, href: "/suppliers", label: t("suppliers.title") },
         ]),
     { place: "settings", href: "/settings", label: t("nav.settings") },
   ];
@@ -163,7 +168,7 @@ function BottomBar({ at, account: { invoices } }: { at: At; account: Account }) 
   return (
     <nav
       aria-label={t("nav.destinations")}
-      className="bg-sidebar border-hairline sticky bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="bg-sidebar border-hairline sticky bottom-0 z-40 grid auto-cols-auto grid-flow-col border-t px-2 pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       {tabs.map((tab) => (
         <Link

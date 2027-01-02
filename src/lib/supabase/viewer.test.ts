@@ -520,10 +520,13 @@ describe("the rows themselves", () => {
     return found;
   }
 
-  const byEveryWay = (...whose: string[]) =>
-    Object.fromEntries(
-      ["quote", "supplier", "photo", "signed", "downloaded", "listed"].map((way) => [way, whose]),
-    );
+  /** A supplier is the whole organisation's (ADR-0050). Everything else goes with the Quote. */
+  const byEveryWay = (...whose: string[]) => ({
+    ...Object.fromEntries(
+      ["quote", "photo", "signed", "downloaded", "listed"].map((way) => [way, whose]),
+    ),
+    supplier: ["winner's", "rival's"],
+  });
 
   beforeAll(async () => {
     on = await stagedTender(org, "owner", 2);
@@ -566,7 +569,9 @@ describe("the rows themselves", () => {
   });
 
   it.each(strangers)("show %s none of them", async (who) => {
-    expect(await reached(who)).toEqual(byEveryWay());
+    expect(await reached(who)).toEqual(
+      who === "disabled" ? { ...byEveryWay(), supplier: [] } : byEveryWay(),
+    );
   });
 
   it("show a Disabled member nothing of their own, as Owner or as sourcer", async () => {
@@ -583,7 +588,7 @@ describe("the rows themselves", () => {
     try {
       await update("users", ids.inBoth, { active_org_id: otherOrg });
       expect(await theirOwn()).toEqual([elsewhere]);
-      expect(await reached("inBoth")).toEqual(byEveryWay());
+      expect(await reached("inBoth")).toEqual({ ...byEveryWay(), supplier: [] });
     } finally {
       await update("users", ids.inBoth, { active_org_id: org });
     }
@@ -872,7 +877,7 @@ describe("the rows themselves", () => {
       expect(await idsOf(change("winner", "quotes", own, { supplier_id: id }))).toEqual([own]);
       expect((await suppliers().select("id, name").eq("id", id)).data).toEqual([{ id, name }]);
 
-      for (const columns of ["created_at", "country", "*"]) {
+      for (const columns of ["created_at", "changed_at", "changed_by_user_id", "*"]) {
         expect((await suppliers().select(columns).eq("id", id)).error, columns).toMatchObject(denied);
       }
 
@@ -1269,9 +1274,25 @@ describe("the functions themselves", () => {
     issue_tax_invoice: { client_po: id, tax_invoice: null, known: null, shown: "", says: {} },
     client_po_file_is_kept: { path: "" },
     picture_is_on_an_invoice: { path: "" },
+    ask_supplier: { item: id, supplier: id },
+    take_back_ask: { item: id, supplier: id },
+    save_supplier: { supplier: null, known: null, says: {}, sure: false, in_org: id },
+    delete_supplier: { supplier: id, known: 1 },
+    supplier_last_change: { supplier: id },
+    supplier_standings: { supplier: id },
+    asks_waiting: {},
+    suppliers_listed: {},
+    supplier_now: { supplier: id },
+    suppliers_for_item: { item: id },
+    supplier_key: { name: "" },
+    words_of: { says: "" },
+    share_a_word: { one: [], other: [] },
   };
   /** What these do is held to the caller's own rights, so they do not run as their owner. */
-  const asTheCaller = ["remove_item_as_seen", "save_company_details"];
+  const asTheCaller = [
+    "remove_item_as_seen", "save_company_details", "asks_waiting", "suppliers_listed", "supplier_now", "suppliers_for_item",
+    "supplier_key", "words_of", "share_a_word",
+  ];
 
   it.each(Object.entries(calls))("%s refuses somebody signed out", async (name, args) => {
     expect((await anonClient().rpc(name, args)).error?.code).toBe("42501");
@@ -1290,7 +1311,7 @@ describe("the functions themselves", () => {
         where p.pronamespace = 'public'::regnamespace
           and p.proname in ${sql(Object.keys(calls))}`;
 
-      expect(found).toHaveLength(31);
+      expect(found).toHaveLength(44);
 
       for (const { name, ...rest } of found) {
         expect(rest, name).toEqual({

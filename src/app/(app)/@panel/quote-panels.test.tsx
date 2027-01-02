@@ -51,7 +51,9 @@ vi.mock("@/lib/tenders/tenders", () => ({
 vi.mock("@/lib/quotes/item-sourcing-screen", () => ({
   loadItemSourcingScreen: async () => page.screen,
 }));
+vi.mock("@/lib/suppliers/load", () => ({ suppliersFor: async () => [] }));
 vi.mock("@/app/actions/quotes", () => ({}));
+vi.mock("@/app/actions/suppliers", () => ({}));
 vi.mock("@/app/actions/quote-photos", () => ({}));
 vi.mock("@/app/actions/tenders", () => ({}));
 

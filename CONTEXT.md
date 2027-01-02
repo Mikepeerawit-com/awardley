@@ -458,9 +458,13 @@ give us. Named here for the first time because a Purchase Order is addressed to 
 a document needs a recipient with a contact person, a way to reach them and an address —
 which a name and a country are not. A trading company's supplier list is an asset of its
 own, not a side effect of its Quotes.
-_Not built yet_: a supplier is only a name, created in passing from a Quote; there is no
-screen and no contact, and nothing fills in or shows the country column.
-_Label_: en "Supplier" · zh 供应商.
+Everybody in the company sees and corrects its names, its contact, what it sells and what is good to
+know; what it charges stays with the Quote (ADR-0050). It is still created in passing from a Quote,
+and has one **other name**, in Thai or Chinese, by which it is the same supplier.
+Somebody finding prices may note that they **asked** one for an Item. That is their own note, told
+to the Owner as well: nothing is sent, and the Item goes on needing a price.
+_Label_: en "Supplier" · zh 供应商; the note en "I asked them" / "Asked, no price yet" · zh 我已询问 /
+已询问，还没有价格.
 _Avoid_: vendor, source, manufacturer — the last may be true and is not what the word
 means here
 

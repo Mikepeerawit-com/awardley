@@ -88,6 +88,7 @@ function draw({
           tenderId="a-tender"
           tenderItemId="an-item"
           quoteId="a-quote"
+          supplierId="a-supplier"
           defaults={now}
           isSelected={isSelected}
           reportingCurrency="THB"
@@ -162,9 +163,30 @@ describe("correcting a price", () => {
     await waitFor(() => expect(closed).toHaveBeenCalledOnce());
     expect(Object.fromEntries(server.update.mock.calls[0][0])).toMatchObject({
       quoteId: "a-quote",
+      supplierId: "a-supplier",
+      supplierShownAs: "Bangkok Medical Supply",
       supplierName: "Bangkok Medical Supply",
       unitPrice: "210.5",
     });
+  });
+
+  it("takes the supplier by name once one that was deleted is typed again, and not before", async () => {
+    const user = userEvent.setup();
+    const supplier = screen.getByLabelText.bind(screen, "Supplier");
+    const posted = () => server.update.mock.lastCall![0].get("supplierId");
+
+    server.update.mockResolvedValue({ error: "supplier_gone" });
+    draw();
+    await user.type(supplier(), " ");
+    await user.click(press("Save CNY 210.50"));
+    expect((await screen.findByRole("alert")).textContent).toBe(messages.quotes.error.supplier_gone);
+    await user.click(press("Save CNY 210.50"));
+    expect(posted()).toBe("a-supplier");
+
+    await user.clear(supplier());
+    await user.type(supplier(), stored.supplierName);
+    await user.click(press("Save CNY 210.50"));
+    expect(posted()).toBe("");
   });
 
   it("keeps every correction through a refusal", async () => {

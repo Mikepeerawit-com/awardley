@@ -96,6 +96,7 @@ const forms: Record<string, ReactNode> = {
     <EditQuoteForm
       {...shared}
       quoteId="a-quote"
+      supplierId="a-supplier"
       defaults={{ ...blank, supplierName: "Ace Medical", unitPrice: "210" }}
       isSelected={false}
       photos={(isSaving) => (
@@ -164,6 +165,7 @@ const panels: Record<string, ReactNode> = {
       item={item}
       itemId="an-item"
       quoteId="a-quote"
+      supplierId="a-supplier"
       defaults={{
         ...blank,
         supplierName: "Ace Medical",

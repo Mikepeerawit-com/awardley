@@ -36,7 +36,7 @@ export async function requestOrders(
     supabase.rpc("purchasing_now", { tender: tenderId }),
     supabase
       .from("purchase_orders")
-      .select("id, number, sent_at, supplier_name, supplier:suppliers!purchase_orders_supplier_id_fkey(name)")
+      .select("id, number, sent_at, supplier_known_as, supplier:suppliers!purchase_orders_supplier_id_fkey(name)")
       .eq("tender_id", tenderId)
       .order("created_at", { ascending: false })
       .overrideTypes<
@@ -44,7 +44,7 @@ export async function requestOrders(
           id: string;
           number: string;
           sent_at: string | null;
-          supplier_name: string | null;
+          supplier_known_as: string | null;
           supplier: { name: string } | null;
         }[],
         { merge: false }
@@ -75,25 +75,12 @@ export async function requestOrders(
           ).total
         : null,
     })),
-    orders: await Promise.all(
-      (orders ?? []).map(async ({ id, number, sent_at, supplier_name, supplier }) => ({
-        id,
-        number,
-        supplier: supplier?.name ?? supplier_name ?? (await supplierOn(id, store)),
-        sentAt: sent_at,
-      })),
-    ),
+    orders: (orders ?? []).map(({ id, number, sent_at, supplier_known_as, supplier }) => ({
+      id,
+      number,
+      // One that was sent goes on saying the name it was sent under.
+      supplier: supplier_known_as ?? supplier?.name ?? "",
+      sentAt: sent_at,
+    })),
   };
-}
-
-/**
- * A draft stays when every price of its supplier is deleted, and the supplier is then nobody's to
- * read (ADR-0044). The order's own page goes on naming them, and this is the name it has.
- */
-async function supplierOn(orderId: string, store: SessionCookieStore): Promise<string> {
-  const { data } = await createSessionClient(store).rpc("purchase_order_now", {
-    purchase_order: orderId,
-  });
-
-  return (data as { parties: { supplier: { name: string } } } | null)?.parties.supplier.name ?? "";
 }

@@ -21,6 +21,7 @@ import { sheetTotals } from "@/lib/comparison/pricing";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { Member } from "@/lib/org/members";
 import { itemOutcomes } from "@/lib/tenders/outcome";
+import type { WaitingAsk } from "@/lib/suppliers/load";
 import type { RequestState } from "@/lib/tenders/next-step";
 import { otherUnit, outcomeNews, type RequestItem } from "@/lib/tenders/request-items";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ export function RequestItems({
   names,
   photos,
   pictures,
+  asks,
   reportingCurrency,
   today,
   timezone,
@@ -63,6 +65,8 @@ export function RequestItems({
   names: Names;
   photos: Map<string, QuotePhoto[]>;
   pictures: ClientPicture[];
+  /** Who was asked and has given no price yet, as far as this reader is told. */
+  asks: WaitingAsk[];
   reportingCurrency: string;
   today: string;
   timezone: string;
@@ -70,6 +74,7 @@ export function RequestItems({
   const t = useTranslations("tenders");
   const quoteWords = useTranslations("quotes");
   const supplierWord = useTranslations("comparison.quote")("supplier");
+  const askWords = useTranslations("suppliers.ask");
   const format = useFormatter();
   const say = useDay(today);
 
@@ -151,6 +156,8 @@ export function RequestItems({
     const unit = chosen === null ? null : otherUnit(item, chosen);
     const found = prices.length > 0 ? t("request.found", { count: prices.length }) : null;
     const people = item.assignees.map((person) => person.id);
+    // Still an item without a price, in everything that is counted.
+    const asked = words === "none" ? asks.filter((ask) => ask.itemId === item.id) : [];
 
     return (
       <>
@@ -195,25 +202,38 @@ export function RequestItems({
         ) : (
           <span
             // The key beside it is the wide one, which takes "No supplier found" back.
-            data-words={!isOwner && words === "no_supplier" ? "narrow" : ""}
+            data-words={
+              asked.length > 0 ? "asked" : !isOwner && words === "no_supplier" ? "narrow" : ""
+            }
             className={cn(
-              "c-price text-right text-[13px] leading-5 lg:text-left lg:text-sm",
-              words === "none" || words === "not_yours"
+              "c-price text-[13px] leading-5 lg:text-left lg:text-sm",
+              asked.length > 0 ? "min-w-0 wrap-anywhere lg:py-1 lg:pr-3 lg:leading-4" : "text-right",
+              asked.length === 0 && (words === "none" || words === "not_yours")
                 ? "text-ink-faint"
                 : "text-muted-foreground",
             )}
           >
-            {words === "yours"
-              ? found
-              : words === "not_yours"
-                ? null
-                : words === "chosen"
+            {asked.length > 0
+              ? whoWasAsked(asked)
+              : words === "yours"
+                ? found
+                : words === "not_yours" || words === "chosen"
                   ? null
                   : t(`request.words.${words}`)}
           </span>
         )}
       </>
     );
+  }
+
+  /** The one by name, and of several how many: who they are stands in the list of suppliers. */
+  function whoWasAsked(asked: WaitingAsk[]): string {
+    const [{ supplier, askedOn: on }] = asked.toSorted((a, b) => b.askedOn.localeCompare(a.askedOn));
+    const said = { supplier, count: asked.length, day: say(on) };
+
+    return asked.length === 1
+      ? askWords(on === today ? "rowToday" : "row", said)
+      : askWords(on === today ? "rowsToday" : "rows", said);
   }
 
   /** The row's own button, where the act is done from here or on a page of its own. */

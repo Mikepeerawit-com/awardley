@@ -11,6 +11,7 @@ import { loadItemSourcingScreen } from "@/lib/quotes/item-sourcing-screen";
 import { blankQuote, mayCorrectQuote, quoteAsSubmitted } from "@/lib/quotes/quote-form";
 import { toldBeforeAdding } from "@/lib/quotes/told-before-adding";
 import { runInstantFromHeaders } from "@/lib/run-instant";
+import { supplierOf, suppliersFor } from "@/lib/suppliers/load";
 import { getTender } from "@/lib/tenders/tenders";
 
 /*
@@ -18,9 +19,26 @@ import { getTender } from "@/lib/tenders/tenders";
  * the app, which stays underneath, or opened at their own address.
  */
 
-export async function AddQuotePanel({ id, itemId }: { id: string; itemId: string }) {
+export async function AddQuotePanel({
+  id,
+  itemId,
+  supplierId,
+}: {
+  id: string;
+  itemId: string;
+  /** Arriving from a supplier that was asked, whose name is filled in. */
+  supplierId?: string;
+}) {
   const { user, tender, item, screen, facts } = await readItem(id, itemId);
   const told = toldBeforeAdding(screen, item.assignees, user.id);
+  const store = await cookies();
+  const [suggested, supplier] = item.assignees.some((person) => person.id === user.id)
+    ? await Promise.all([
+        // A price can be written down without them.
+        suppliersFor({ itemId: item.id, timezone: screen.timezone }, store).catch(() => []),
+        supplierId === undefined ? null : supplierOf(supplierId, user.orgId, store),
+      ])
+    : [[], null];
 
   return (
     <PanelRoute orgId={user.orgId}>
@@ -34,6 +52,12 @@ export async function AddQuotePanel({ id, itemId }: { id: string; itemId: string
         })}
         reportingCurrency={tender.reportingCurrency}
         photoAllowance={told.photoAllowance}
+        asking={{
+          suggested,
+          picked: supplier && { id: supplier.id, name: supplier.name },
+          mayAsk: item.outcome === null,
+          today: facts.today,
+        }}
         noSupplier={told.noSupplier}
         assignees={item.assignees}
         readerId={user.id}
@@ -82,6 +106,7 @@ export async function CorrectQuotePanel({
         item={facts}
         itemId={item.id}
         quoteId={quote.id}
+        supplierId={quote.supplierId}
         defaults={quoteAsSubmitted(quote)}
         conversion={
           quote.currency === tender.reportingCurrency

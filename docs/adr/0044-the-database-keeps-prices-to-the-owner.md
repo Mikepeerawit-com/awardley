@@ -5,6 +5,8 @@ Decided 27 December 2026.
 and [ADR-0040](0040-an-organisation-is-on-a-plan-and-a-cap-refuses-the-next-act.md), on where
 their rules are held. Who sees what, and what a plan includes, are as those two decided.
 
+> **1 January 2027.** A supplier's name and contact are read by everybody in the company, but for the accountant: [ADR-0050](0050-a-supplier-is-the-companys-and-what-they-charge-is-not.md). The rule for prices, and for everything that goes with one, stands.
+
 ## Decision
 
 **The database holds the rule and the app goes on asking first.** The app's checks are what

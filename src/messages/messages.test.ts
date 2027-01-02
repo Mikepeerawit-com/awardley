@@ -182,6 +182,9 @@ describe.each(others)("%s", (locale) => {
         "tenders.people.more",
         "tenders.request.itemOption",
         "tenders.request.price.on",
+        // LINE writes its name in these letters in every language.
+        "suppliers.kind.line",
+        "suppliers.way.line",
         // A URL WeCom issues. Translating it would make it a different address.
         "groupRobot.placeholder",
         // The per-cent sign beside the box it belongs to: it is a

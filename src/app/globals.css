@@ -875,6 +875,12 @@
     position: relative;
     grid-area: 4 / 2 / auto / 5;
   }
+  /* A name and a day: under the item, where beside it they would leave it a few letters a line. */
+  @media (width < 64rem) {
+    .item-row > .c-price[data-words="asked"] {
+      grid-area: 3 / 2 / auto / 5;
+    }
+  }
   .item-block {
     padding: 6px 16px 6px 40px;
   }

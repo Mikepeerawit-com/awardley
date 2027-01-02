@@ -22,6 +22,7 @@ const server = vi.hoisted(() => ({
   join: vi.fn(),
 }));
 
+vi.mock("@/app/actions/suppliers", () => ({}));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: async () => server.create(),
   recordNoSupplierFoundAction: async (_previous: unknown, formData: FormData) =>

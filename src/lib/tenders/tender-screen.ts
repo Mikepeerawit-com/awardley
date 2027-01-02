@@ -16,6 +16,7 @@ import {
   type PriceSheetSummary,
 } from "@/lib/price-sheet/price-sheet";
 import type { NoSupplierFound, Quote } from "@/lib/quotes/quotes";
+import { asksWaiting, type WaitingAsk } from "@/lib/suppliers/load";
 import type { SessionCookieStore } from "@/lib/supabase/session-client";
 import { getTender, type Tender } from "@/lib/tenders/tenders";
 import { ownsTender, yourQuotes } from "@/lib/tenders/viewer";
@@ -38,6 +39,11 @@ type TenderScreenFacts = {
    * organisation may open one. Null when they could not be read.
    */
   files: TenderFile[] | null;
+  /**
+   * Who has been asked and has given no price yet: everybody's marks for the Owner, and for
+   * anybody else their own (ADR-0050). Words on a row, and nothing is counted with them.
+   */
+  asks: WaitingAsk[];
 };
 
 /**
@@ -216,8 +222,9 @@ export async function loadTenderScreen(
 ): Promise<TenderScreenData> {
   const tenderRead = getTender(tenderId, orgId, store);
   const settingsRead = orgSettingsOf(orgId);
-  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems, toGroup, quotation, orders] =
-    await Promise.all([
+  const [
+    tender, members, settings, pictures, itsFiles, itsSheet, sheetItems, toGroup, quotation, orders, itsAsks,
+  ] = await Promise.all([
     tenderRead,
     listMembers(orgId),
     settingsRead,
@@ -235,6 +242,10 @@ export async function loadTenderScreen(
     // The database answers it to the Owner alone.
     currentQuotation(tenderId, store),
     requestOrders(tenderId, store),
+    // A note beside the words of a row, which stand without it.
+    settingsRead
+      .then(({ timezone }) => asksWaiting({ tenderId, timezone }, store))
+      .catch((): WaitingAsk[] => []),
   ]);
 
   // Read beside the Tender and by its id alone, so they are its only once it is there: no Tender
@@ -242,6 +253,7 @@ export async function loadTenderScreen(
   const referenceImages = tender === null ? [] : pictures;
   const files = tender === null ? [] : itsFiles;
   const sheet = tender === null ? { ...itsSheet, items: [] } : itsSheet;
+  const asks = tender === null ? [] : itsAsks;
 
   const facts = {
     tender,
@@ -255,6 +267,7 @@ export async function loadTenderScreen(
       referenceImages.length,
     ),
     files,
+    asks,
   };
 
   // `tender?.ownerUserId ?? null` rather than a separate check for the 404: a Tender

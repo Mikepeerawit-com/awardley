@@ -161,7 +161,10 @@ export async function clearPapers(orgs: string[]) {
 async function clean(orgs: string[], userIds: string[]) {
   await remove(
     orgs,
-    [...papers, "quotes", "tender_items", "suppliers", "tenders", "memberships"],
+    [
+      ...papers, "supplier_asks", "no_supplier_found", "tender_item_assignees", "quotes", "tender_items",
+      "suppliers", "tenders", "memberships",
+    ],
     userIds,
   );
 

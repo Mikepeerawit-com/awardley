@@ -9,26 +9,28 @@ import messages from "@/messages/en.json";
 import { OrderScreen } from "./order-screen";
 
 /** What the order's form does with what is typed, while its saves are on their way. */
-const server = vi.hoisted(() => ({ save: vi.fn(), send: vi.fn(), remove: vi.fn(), details: vi.fn() }));
+const server = vi.hoisted(() => ({ save: vi.fn(), send: vi.fn(), remove: vi.fn() }));
 
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/app/actions/orders", () => ({
   saveOrderAction: server.save,
   sendOrderAction: server.send,
   deleteDraftOrderAction: server.remove,
-  saveSupplierDetailsAction: server.details,
 }));
 
 beforeEach(() => {
   server.save.mockReset().mockResolvedValue({ error: "failed" });
   server.send.mockReset().mockResolvedValue({ error: "changed" });
   server.remove.mockReset().mockResolvedValue({ error: "changed" });
-  server.details.mockReset().mockResolvedValue({ status: "changed" });
 });
 
 const party = { address: "", taxNumber: "", branch: "" };
 const supplier = {
   id: "a-supplier", name: "Thana Tools", legalName: "", ...party,
-  contactPerson: "", phone: "", email: "", version: 1,
+  contactPerson: "", phone: "", lineId: "", wechatId: "", email: "", version: 1,
 };
 const unsaved: OrderView = {
   tender: { id: "a-tender", reference: "T-1012" },
@@ -145,21 +147,6 @@ it("opens More on a draft that no longer stands, and deletes it as it was last s
   });
 });
 
-it("does not keep one supplier's details in the boxes of another", async () => {
-  const readAgain = draw(unsaved);
-  const address = () =>
-    screen.getByLabelText<HTMLTextAreaElement>(messages.supplierDetails.address);
-
-  await userEvent.click(screen.getByRole("button", { name: messages.quotation.change }));
-  await userEvent.type(address(), "99/2 Sample Road");
-  await userEvent.click(screen.getByRole("button", { name: messages.supplierDetails.save }));
-  expect(await screen.findByRole("alert")).toBeTruthy();
-  readAgain({ ...unsaved, supplier: { ...supplier, id: "another", name: "Bangna Belts" } });
-
-  expect(address().value).toBe("");
-  expect(screen.queryByRole("alert")).toBeNull();
-});
-
 it("asks for the tick again when the same words were another tab's first save", async () => {
   const signed = {
     ...unsaved,
@@ -242,29 +229,4 @@ it("asks for the quantity where the supplier sells by another unit", async () =>
   expect(both()).toEqual([false, false]);
   await userEvent.tab();
   expect(server.save.mock.calls[0][0].typed.lines[0].quantity).toBe("2");
-});
-
-it("keeps what was typed of a supplier when a second save is refused too", async () => {
-  const readAgain = draw(unsaved);
-  const address = () =>
-    screen.getByLabelText<HTMLTextAreaElement>(messages.supplierDetails.address);
-  const save = () =>
-    userEvent.click(screen.getByRole("button", { name: messages.supplierDetails.save }));
-
-  await userEvent.click(screen.getByRole("button", { name: messages.quotation.change }));
-  await save();
-  // Somebody else's details have come, and the boxes begin again with them.
-  readAgain({ ...unsaved, supplier: { ...supplier, address: "1 Sample Road", version: 2 } });
-  expect(address().value).toBe("1 Sample Road");
-  expect(screen.getByRole("alert").textContent).toBe(messages.supplierDetails.problem.changed);
-
-  server.details.mockResolvedValue({ status: "failed" });
-  await userEvent.clear(address());
-  await userEvent.type(address(), "99/2 Sample Road");
-  await save();
-
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    messages.supplierDetails.problem.failed,
-  );
-  expect(address().value).toBe("99/2 Sample Road");
 });

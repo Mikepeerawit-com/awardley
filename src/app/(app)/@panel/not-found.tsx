@@ -7,13 +7,14 @@ import { Panel, PanelBody } from "@/components/panel/panel";
 import { PanelRoute } from "@/components/panel/panel-route";
 
 /**
- * The item or the price was removed since the page under the panel was read. At an address of
+ * The item, the price or the supplier was removed since the page under the panel was read. At an address of
  * its own the page says so, and there is nothing for a panel to add.
  */
 export default function PanelNotFound() {
   const t = useTranslations("app.notFound");
+  const page = useBeneath() ?? "";
 
-  if (useBeneath()?.includes("/items/")) return null;
+  if (page.includes("/items/") || /^\/suppliers\/[^/]+\/edit$/.test(page)) return null;
 
   return (
     <PanelRoute>

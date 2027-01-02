@@ -29,6 +29,7 @@ vi.mock("@/app/actions/quote-photos", () => ({
   signQuotePhotoUploadsAction: async () => server.sign(),
   recordQuotePhotosAction: async () => server.record(),
 }));
+vi.mock("@/app/actions/suppliers", () => ({}));
 vi.mock("@/app/actions/tenders", () => ({}));
 vi.mock("@/lib/supabase/storage-client", () => ({
   createStorageClient: () => ({
@@ -77,6 +78,7 @@ const at = (address: string, visit: number) => (
           <CorrectQuote
             {...shared}
             quoteId="a-quote"
+            supplierId="a-supplier"
             defaults={{ ...blank, supplierName: "Thana Tools", unitPrice: "185" }}
             conversion={null}
             finder={null}

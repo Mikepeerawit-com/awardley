@@ -124,6 +124,7 @@ describe("the v1 schema", () => {
     "orgs",
     "users",
     "suppliers",
+    "supplier_asks",
     "tenders",
     "tender_item_assignees",
     "tender_items",

@@ -29,6 +29,7 @@ export function aPrice(over: Partial<Quote> & { id: string }): Quote {
 
   return {
     tenderItemId: "item",
+    supplierId: `supplier-${over.id}`,
     supplierName: `Supplier ${over.id}`,
     unitPrice,
     currency: "THB",
@@ -113,6 +114,7 @@ function facts(items: WholeItem[], over: Partial<Tender>) {
     referenceImages: [],
     pictureAllowance: null,
     files: [],
+    asks: [],
   };
 }
 

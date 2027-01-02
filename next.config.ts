@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
   // The fonts of a PDF are read by name at run time, which the build cannot see.
   outputFileTracingIncludes: {
     "/tenders/\\[id\\]/quotation/\\[quotationId\\]": ["src/lib/papers/fonts/*"],
+    "/tenders/\\[id\\]/order/\\[orderId\\]": ["src/lib/papers/fonts/*"],
   },
   env: {
     // Read from `supabase/migrations/` here, at build time, because `supabase/` is not

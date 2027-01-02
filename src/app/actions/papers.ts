@@ -6,13 +6,13 @@ import { redirect } from "next/navigation";
 
 import { postedShownOrg } from "@/lib/org/posted-shown-org";
 import { setCompanyDetails, type CompanyDetailsStatus } from "@/lib/papers/company-details";
+import type { KnownDraft } from "@/lib/papers/draft";
 import {
   changeSentQuotation,
   deleteDraftQuotation,
   saveClientDetails,
   saveQuotation,
   sendQuotation,
-  type KnownDraft,
   type QuotationProblem,
 } from "@/lib/quotation/save";
 import type { TypedTerms } from "@/lib/quotation/terms";

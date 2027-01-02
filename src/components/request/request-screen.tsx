@@ -5,6 +5,7 @@ import { RequestDetails } from "@/components/request/request-details";
 import { RequestHead } from "@/components/request/request-head";
 import { RequestItems } from "@/components/request/request-items";
 import { RequestMenu } from "@/components/request/request-menu";
+import { RequestOrders } from "@/components/request/request-orders";
 import { RequestNextStep } from "@/components/request/request-next-step";
 import { Screen } from "@/components/screen";
 import { shortNames } from "@/lib/org/short-names";
@@ -42,6 +43,7 @@ export function RequestScreen({
   const items = requestItems(view, readerId);
   const state = requestPageState(view, items, readerId, today);
   const unpriced = isOwner ? withoutPrice(tender, items) : [];
+  const orders = isOwner ? view.orders : null;
   const names = shortNames(members);
   const priceSheet = isOwner && view.priceSheet !== "unknown" && view.priceSheet !== null;
   const pictures = view.referenceImages.map((image, index) => ({
@@ -87,6 +89,7 @@ export function RequestScreen({
           tender={tender}
           state={state}
           isOwner={isOwner}
+          isOrdering={orders !== null && orders.toOrder.length + orders.withoutPrice.length > 0}
           today={today}
           timezone={timezone}
         >
@@ -96,10 +99,20 @@ export function RequestScreen({
             items={items}
             names={names}
             quotation={isOwner ? view.quotation : null}
+            orders={orders}
             today={today}
             timezone={timezone}
           />
         </RequestHead>
+        {orders === null ? null : (
+          <RequestOrders
+            tenderId={tender.id}
+            orders={orders}
+            items={items}
+            today={today}
+            timezone={timezone}
+          />
+        )}
         <RequestDetails
           tender={tender}
           files={files}

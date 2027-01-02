@@ -118,7 +118,7 @@ function facts(items: WholeItem[], over: Partial<Tender>) {
 
 type OwnersOwn = Pick<
   Extract<TenderScreenData, { screen: "comparison" }>,
-  "moneyLayer" | "priceSheet" | "groupMark" | "quotation"
+  "moneyLayer" | "priceSheet" | "groupMark" | "quotation" | "orders"
 >;
 
 export function ownersView(
@@ -141,6 +141,7 @@ export function ownersView(
     ),
     groupMark = null,
     quotation = null,
+    orders = null,
   }: { tender?: Partial<Tender> } & Partial<OwnersOwn> = {},
 ): RequestView {
   return {
@@ -150,6 +151,7 @@ export function ownersView(
     priceSheet,
     groupMark,
     quotation,
+    orders,
     sheet: {
       reportingCurrency: "THB",
       photos: new Map(),

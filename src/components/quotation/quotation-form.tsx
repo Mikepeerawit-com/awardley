@@ -3,19 +3,26 @@
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useActionState, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRef, useState, useTransition } from "react";
 
 import {
   changeSentQuotationAction,
   deleteDraftQuotationAction,
   saveQuotationAction,
   sendQuotationAction,
-  type QuotationState,
 } from "@/app/actions/papers";
+import {
+  CompanyMissing,
+  Fact,
+  Field,
+  inset,
+  Press,
+  SignBox,
+} from "@/components/papers/form-parts";
 import { PaperPage } from "@/components/papers/paper-page";
+import { useKept } from "@/components/papers/use-kept";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useDay } from "@/components/use-day";
@@ -29,8 +36,8 @@ import {
 import { priceText, quantityText } from "@/lib/papers/paper";
 import { quotationPaper } from "@/lib/quotation/paper";
 import type { QuotationView } from "@/lib/quotation/load";
-import type { KnownDraft, QuotationProblem } from "@/lib/quotation/save";
-import { isSameClient, keptTerms, type TypedTerms } from "@/lib/quotation/terms";
+import type { QuotationProblem } from "@/lib/quotation/save";
+import { isSameClient, keptTerms } from "@/lib/quotation/terms";
 
 import { QuotationClient } from "./quotation-client";
 
@@ -46,11 +53,9 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
   const say = useDay(today);
   const { tender, quotation, says, leftOff, pictures, mayStamp, others } = view;
   const sent = quotation !== null && quotation.sentOn !== null;
-  const [typed, setTyped] = useState({
-    ...view.terms,
-    discount: groupedMoney(view.terms.discount),
-  });
-  const typedNow = useRef(typed);
+  /** What every save is for: this request, for the client that the page names. */
+  const request = { tenderId: tender.id, clientName: tender.clientName };
+  const [typed, type] = useState(begunWith(view));
   const [noteOfAnother, setNoteOfAnother] = useState(view.noteOfAnother);
   // Off every time the page is opened, and never kept. It is for the pictures that were there:
   // with others in their place it is to be ticked again.
@@ -58,76 +63,41 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
   const signs = signsWith === view.signMark;
   const [seen, setSeen] = useState(false);
   const [noteIsTheLast, setNoteIsTheLast] = useState(view.noteIsTheLast);
-  const [problem, setProblem] = useState<QuotationProblem | null>(null);
   const [isPending, startTransition] = useTransition();
-  const stored: Kept =
-    quotation === null || sent
-      ? null
-      : {
-          id: quotation.id,
-          version: quotation.version,
-          // Typed for another client it is not kept as it stands here, and is saved before it goes.
-          terms: view.isTypedForAnother ? "" : JSON.stringify(view.terms),
-        };
-  // The draft as this form last knew it, and the client that what is typed was typed for.
-  const kept = useRef(stored);
+  // The client that what is typed was typed for.
   const typedFor = useRef(tender.clientName);
-  // Counts how often the page had other terms than the form, which then took them. A press on
-  // what stood there before is not carried out on what stands there now.
-  const [shownAs, setShownAs] = useState(0);
-  const standsAt = useRef(0);
-  // One save at a time, or the first two would each ask for a number.
-  const saving = useRef<Promise<unknown>>(Promise.resolve());
-  const isSaving = useRef(false);
-  // A page that was read while a save had no answer yet. Only the answer tells whose draft is on it.
-  const waiting = useRef<(() => void) | null>(null);
-
-  function type(next: typeof typed) {
-    typedNow.current = next;
-    setTyped(next);
-  }
-
-  // The page was read again. What this form saved itself is on it already, with perhaps more
-  // typed since. Anything else is shown as it is now: another tab's terms, or a new quotation
-  // where the draft is gone. For another client the note is left out, until it is asked for.
-  useLayoutEffect(() => {
-    if (sent) return;
-    if (isSaving.current) waiting.current = take;
-    else take();
-
-    function take() {
-      const before = kept.current;
+  const { problem, keep, keepIfChanged, discard, send: sendIt } = useKept<
+    typeof typed,
+    QuotationProblem
+  >({
+    view,
+    draft: quotation,
+    isSent: sent,
+    begun: begunWith(view),
+    isToBeSaved: view.isTypedForAnother,
+    // For another client the note is left out, until it is asked for.
+    refilled: (now) =>
+      isSameClient(typedFor.current, tender.clientName) ? null : { ...now, note: view.terms.note },
+    typed,
+    asKept: keptTerms,
+    save: (draft, terms) => saveQuotationAction({ ...request, draft, terms }),
+    // It is saved for this client now, and with the note that is on it.
+    onKept: () => setNoteOfAnother(null),
+    onShow(terms, { note }) {
       const client = typedFor.current;
-      const isForAnother = !isSameClient(client, tender.clientName);
-      const isAsKnown =
-        stored?.id === before?.id && (stored?.version ?? 0) <= (before?.version ?? 0);
 
       typedFor.current = tender.clientName;
-      if (isAsKnown && !isForAnother) return;
-
-      const { note } = typedNow.current;
-      const last = view.terms.note;
-
-      kept.current = isAsKnown ? before && { ...before, terms: "" } : stored;
-      type(
-        isAsKnown
-          ? { ...typedNow.current, note: last }
-          : { ...view.terms, discount: groupedMoney(view.terms.discount) },
-      );
+      type(terms);
       setNoteIsTheLast(view.noteIsTheLast);
       setNoteOfAnother(
-        isForAnother && note.trim() !== "" && note !== last
+        !isSameClient(client, tender.clientName) && note.trim() !== "" && note !== view.terms.note
           ? { clientName: client.trim(), note }
           : view.noteOfAnother,
       );
-      standsAt.current += 1;
-      setShownAs(standsAt.current);
       // It was ticked for the quotation that stood there.
       setSignsWith(null);
-    }
-    // All of it is of the view, or read when it is used.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view]);
+    },
+  });
 
   const discount = parseMoney(typed.discount);
   const terms = { ...typed, discount: discount ?? "0.00" };
@@ -145,105 +115,8 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
     discount === null ? "invalid_discount" : figures === null ? "discount_too_large" : null;
   const empty = says.lines.length === 0;
   const blocked = empty || wrong !== null || isPending;
-  const pictureKind =
-    pictures.signature && pictures.stamp
-      ? "both"
-      : pictures.signature
-        ? "signature"
-        : pictures.stamp
-          ? "stamp"
-          : null;
-  const { company } = says;
-  const incomplete =
-    !sent &&
-    ((company.nameTh || company.nameEn) === "" ||
-      (company.addressTh || company.addressEn) === "" ||
-      company.taxNumber === "");
-
-  /** Whether what was pressed for is no longer on the page, which then says so. */
-  function hasMoved() {
-    if (standsAt.current === shownAs) return false;
-
-    setProblem("changed");
-
-    return true;
-  }
-
-  /** After the save before it, `save` what is typed. Null when other terms have come before it. */
-  function inTurn<T>(typed: TypedTerms, save: (terms: string) => Promise<T>): Promise<T | null> {
-    const next = saving.current.then(async () => {
-      if (hasMoved()) return null;
-
-      isSaving.current = true;
-
-      return save(JSON.stringify(keptTerms(typed))).finally(() => {
-        isSaving.current = false;
-        waiting.current?.();
-        waiting.current = null;
-      });
-    });
-
-    // One that failed altogether does not hold up the ones after it.
-    saving.current = next.catch(() => null);
-
-    return next;
-  }
-
-  /** What is saved with either press: over the draft, and for the client shown. */
-  const asked = (typed: TypedTerms) => ({
-    tenderId: tender.id,
-    draft: draftOf(kept.current),
-    clientName: tender.clientName,
-    terms: typed,
-  });
-
-  /** It is saved for this client now, and with the note that is on it. */
-  function keptAs(draft: NonNullable<KnownDraft>, terms: string): Kept {
-    kept.current = { ...draft, terms };
-    setNoteOfAnother(null);
-
-    return kept.current;
-  }
-
-  /** The draft it is kept as, or null when it could not be. */
-  async function keep(next: TypedTerms = typed): Promise<Kept> {
-    const answer = await inTurn(next, async (terms) => {
-      if (kept.current?.terms === terms) return kept.current;
-
-      const answer = await saveQuotationAction(asked(next)).catch(() => ({
-        error: "failed" as const,
-      }));
-
-      if ("error" in answer) {
-        setProblem(answer.error);
-
-        return null;
-      }
-
-      setProblem(null);
-
-      return keptAs(answer, terms);
-    });
-
-    // Or other terms came while it was saved.
-    return hasMoved() ? null : answer;
-  }
-
-  /** Deletes the draft that this form knows, after a save on its way. */
-  async function discard(): Promise<QuotationState> {
-    const answer = await inTurn(typed, () =>
-      deleteDraftQuotationAction({ tenderId: tender.id, draft: draftOf(kept.current) }).catch(
-        () => ({ error: "failed" as const }),
-      ),
-    );
-
-    return answer ?? {};
-  }
-
   const keepWhenLeft = () => {
-    const before = kept.current?.terms || JSON.stringify(view.terms);
-
-    if (wrong === null && before !== JSON.stringify(keptTerms(typed))) void keep();
+    if (wrong === null) keepIfChanged();
   };
 
   function download() {
@@ -268,16 +141,9 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
 
   function send() {
     startTransition(async () => {
-      await inTurn(typed, async (terms) => {
-        const answer = await sendQuotationAction({ ...asked(typed), shown: view.mark }).catch(() => ({
-          error: "failed" as const,
-          draft: null,
-        }));
-
-        if (answer.draft) keptAs(answer.draft, terms);
-        setProblem(answer.error ?? null);
-      });
-      hasMoved();
+      await sendIt((draft) =>
+        sendQuotationAction({ ...request, draft, terms: typed, shown: view.mark }),
+      );
     });
   }
 
@@ -315,22 +181,7 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
             fixed={sent}
           />
 
-          {incomplete ? (
-            <p className="text-sm">
-              {t("company.missing")}{" "}
-              {mayStamp ? (
-                <Link
-                  href="/settings/papers"
-                  prefetch={false}
-                  className="text-signal-ink underline underline-offset-4"
-                >
-                  {t("company.fill")}
-                </Link>
-              ) : (
-                t("company.ask")
-              )}
-            </p>
-          ) : null}
+          {sent ? null : <CompanyMissing company={says.company} mayFill={mayStamp} />}
         </div>
         <section aria-labelledby="quotation-items">
           <div className="bg-band flex min-h-11 items-center justify-between gap-3 px-4 lg:min-h-8 lg:px-12">
@@ -519,9 +370,12 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
                   </Field>
                   {quotation === null ? null : (
                     <Press
-                      action={discard}
-                      tenderId={tender.id}
-                      quotationId={quotation.id}
+                      action={() =>
+                        discard((draft) =>
+                          deleteDraftQuotationAction({ tenderId: tender.id, draft }),
+                        )
+                      }
+                      explain={(error) => t(`problem.${error}`)}
                       help={t("deleteHelp")}
                       working={t("deleting")}
                       variant="destructive"
@@ -534,28 +388,11 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
             </div>
           )}
 
-          {pictureKind === null ? (
-            <p className="text-muted-foreground text-sm">
-              {t("sign.none")}{" "}
-              <Link
-                href="/settings/papers"
-                prefetch={false}
-                className="text-signal-ink underline underline-offset-4"
-              >
-                {t("sign.add")}
-              </Link>
-            </p>
-          ) : (
-            <label className="flex min-h-11 w-fit items-center gap-3 lg:min-h-7">
-              <input
-                type="checkbox"
-                checked={signs}
-                onChange={(event) => setSignsWith(event.target.checked ? view.signMark : null)}
-                className="accent-primary size-5 lg:size-4"
-              />
-              {t(`sign.${pictureKind}`)}
-            </label>
-          )}
+          <SignBox
+            pictures={pictures}
+            checked={signs}
+            onChange={(checked) => setSignsWith(checked ? view.signMark : null)}
+          />
 
           <div className="border-hairline-soft flex flex-col gap-3 border-t pt-4 lg:flex-row lg:items-center lg:justify-between">
             <p className="flex justify-between gap-3 lg:block">
@@ -610,8 +447,8 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
           ) : sent && quotation.replacedBy === null ? (
             <Press
               action={changeSentQuotationAction}
-              tenderId={tender.id}
-              quotationId={quotation.id}
+              named={{ tenderId: tender.id, quotationId: quotation.id }}
+              explain={(error) => t(`problem.${error}`)}
               help={t("changeSentHelp")}
               working={t("sending")}
               variant="outline"
@@ -667,69 +504,10 @@ export function QuotationForm({ view, today }: { view: QuotationView; today: str
   );
 }
 
-/** A draft as it is kept: which one, as of when, and with what on it. */
-type Kept = { id: string; version: number; terms: string } | null;
-
-const draftOf = (kept: Kept) => kept && { id: kept.id, version: kept.version };
-
-/** The bands run to the edges, and the words stand in from them. */
-const inset = "flex min-w-0 flex-col gap-5 px-4 lg:px-12";
+/** What the boxes begin with. */
+const begunWith = ({ terms }: QuotationView) => ({
+  ...terms,
+  discount: groupedMoney(terms.discount),
+});
 
 const columns = "lg:grid-cols-[minmax(0,1fr)_6rem_6.5rem_7rem] gap-x-3";
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid min-h-7 grid-cols-[8rem_minmax(0,1fr)] items-baseline lg:block">
-      <dt className="text-ink-faint text-xs">{label}</dt>
-      <dd>{children}</dd>
-    </div>
-  );
-}
-
-function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-    </div>
-  );
-}
-
-/** A press that is a form of its own, with what it does said under it. */
-function Press({
-  action,
-  tenderId,
-  quotationId,
-  help,
-  working,
-  variant,
-  children,
-}: {
-  action: (previous: QuotationState, data: FormData) => Promise<QuotationState>;
-  tenderId: string;
-  quotationId: string;
-  help: string;
-  /** What the button says until it is answered. */
-  working: string;
-  variant: "outline" | "destructive";
-  children: ReactNode;
-}) {
-  const t = useTranslations("quotation");
-  const [state, formAction, isPending] = useActionState(action, {});
-
-  return (
-    <form action={formAction} className="flex flex-col items-start gap-1">
-      <input type="hidden" name="tenderId" value={tenderId} />
-      <input type="hidden" name="quotationId" value={quotationId} />
-      <Button type="submit" variant={variant} focusableWhenDisabled disabled={isPending}>
-        {isPending ? working : children}
-      </Button>
-      <p className="text-muted-foreground text-sm">{help}</p>
-      {state.error ? (
-        <p role="alert" className="text-destructive text-sm">
-          {t(`problem.${state.error}`)}
-        </p>
-      ) : null}
-    </form>
-  );
-}

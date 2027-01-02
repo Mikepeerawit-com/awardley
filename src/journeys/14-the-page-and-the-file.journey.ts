@@ -381,6 +381,8 @@ describe.each<Locale>(["en", "zh-Hans"])(
             await open(other, gown);
             await other.getByRole("button", { name: choose("85.00"), exact: true }).click();
             await expect.poll(async () => (await decidedOnGown()).selectedQuoteId).toBe(dear);
+            // While the page still has it as the chosen one, deleting it asks first.
+            await waitVisible(other.getByRole("button", { name: choose("80.00"), exact: true }));
             await other
               .getByRole("button", { name: more(`${supplier} (THB 80.00)`), exact: true })
               .click();

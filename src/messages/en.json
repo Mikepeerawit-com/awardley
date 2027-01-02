@@ -549,7 +549,8 @@
         "unread": "Awardley could not read everything just now. Reload the page.",
         "client": "Write down the client's answers: {count, plural, =1 {# item has} other {# items have}} no answer yet.",
         "won": "Won {won} of {offered, plural, =1 {# item} other {# items}}.",
-        "nothing": "Nothing here is waiting for you."
+        "nothing": "Nothing here is waiting for you.",
+        "order": "Order {count, plural, =1 {# won item} other {# won items}} from {suppliers, plural, =1 {# supplier} other {# suppliers}}."
       },
       "key": {
         "sell": "Fill in prices",
@@ -640,7 +641,8 @@
       "notSaved": {
         "offline": "Nothing was sent, because there is no connection. Try again when you are back online.",
         "unanswered": "The connection was lost before Awardley answered, so this may be done already. Reload the page and look before you press again."
-      }
+      },
+      "wonOf": "Won {won} of {offered, plural, =1 {# item} other {# items}}"
     }
   },
   "quotes": {
@@ -1237,6 +1239,71 @@
     "file": {
       "cannotDownload": "This quotation cannot be downloaded. Go back and refresh the page.",
       "changed": "Something in this quotation has changed, so no PDF was made. Go back, refresh the page and look at it again."
+    }
+  },
+  "purchaseOrder": {
+    "title": "Purchase order",
+    "plural": "Purchase orders",
+    "about": "{supplier} · {count, plural, =1 {# won item} other {# won items}}",
+    "toOrder": "To order",
+    "suppliers": "{count, plural, =1 {# supplier} other {# suppliers}}",
+    "itemNumbers": "{count, plural, =1 {Item {numbers}} other {Items {numbers}}}",
+    "make": "Make order",
+    "orderFrom": "Order from {supplier}",
+    "orderFromIn": "Order from {supplier} in {currency}",
+    "leaves": "A supplier leaves this list once everything is ordered.",
+    "unread": "Some of the purchasing information could not be loaded.",
+    "buyer": "Buyer",
+    "status": "Status",
+    "supplier": "Supplier",
+    "sentOn": "Sent {date}",
+    "kept": "This order is kept as it was sent.",
+    "quantityIn": "Quantity, {unit}",
+    "theyOffered": "They offered {price}",
+    "otherUnit": "The price is for each {unit}, and the client asked for {quantity} {asked}. Check the quantity.",
+    "leftOff": "The client's name and your selling price are left off.",
+    "namesTheClient": "This has the client's name in it. The supplier will see it.",
+    "deliverBy": "Deliver by",
+    "supplierReference": "Supplier's reference",
+    "note": "Note to the supplier",
+    "deliveryPlace": "Delivery place",
+    "deliverTo": "Deliver to {place}",
+    "send": "Mark as sent",
+    "page": "What the supplier gets",
+    "problem": {
+      "not_found": "This order cannot be changed. Go back to the request.",
+      "not_on_plan": "Your plan does not include purchase orders.",
+      "not_to_order": "An item here is no longer to be ordered from this supplier. Go back to the request.",
+      "already_ordered": "An item here is already on another order. Go back to the request.",
+      "out_of_date": "An item here is no longer won, or its chosen price has changed. Delete this draft and make the order again.",
+      "changed": "Something has changed since you opened this page. Look at it again.",
+      "invalid_quantity": "Enter a quantity above zero.",
+      "invalid_price": "Enter a price, like 92 or 92.50.",
+      "invalid_date": "Choose today or a later date.",
+      "too_long": "This text is too long.",
+      "failed": "Could not save. Try again."
+    },
+    "file": {
+      "cannotDownload": "This order cannot be downloaded. Go back and refresh the page.",
+      "changed": "Something in this order has changed, so no PDF was made. Go back, refresh the page and look at it again."
+    }
+  },
+  "supplierDetails": {
+    "legalName": "Legal name",
+    "address": "Address",
+    "taxNumber": "Tax number",
+    "branch": "Branch",
+    "contactPerson": "Contact person",
+    "phone": "Phone",
+    "email": "Email",
+    "help": "Kept for every order to this supplier.",
+    "save": "Save",
+    "saving": "Saving…",
+    "problem": {
+      "changed": "These details have changed since you opened this page. Look at them again.",
+      "not_found": "This supplier cannot be changed. Refresh the page.",
+      "too_long": "This text is too long.",
+      "failed": "Could not save. Try again."
     }
   },
   "papers": {

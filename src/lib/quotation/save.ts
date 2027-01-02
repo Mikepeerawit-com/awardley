@@ -4,6 +4,7 @@ import { currentUser } from "@/lib/auth/session";
 import { isCalendarDate, plusDays, todayIn } from "@/lib/calendar-date";
 import { inOrg } from "@/lib/org/in-org";
 import { orgSettingsOf } from "@/lib/org/org";
+import type { KnownDraft } from "@/lib/papers/draft";
 import type { VatChoice } from "@/lib/papers/figures";
 import type { PaperParty } from "@/lib/papers/paper";
 import { createSessionClient, type SessionCookieStore } from "@/lib/supabase/session-client";
@@ -32,9 +33,6 @@ export type QuotationProblem = (typeof quotationProblems)[number];
 
 export type QuotationResult<T = object> =
   ({ ok: true } & T) | { ok: false; reason: QuotationProblem };
-
-/** The draft a page was filled in from. Null before the first save, which numbers it. */
-export type KnownDraft = { id: string; version: number } | null;
 
 /**
  * Keep what is typed, unless another tab has changed the draft since this page read it, or the

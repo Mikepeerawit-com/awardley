@@ -40,6 +40,7 @@ import { ListScreen } from "@/components/tenders/list-screen";
 import { MyWorkList } from "@/components/tenders/my-work-list";
 import { PriceSheetScreen } from "@/components/price-sheet/price-sheet-screen";
 import { PapersForm } from "@/components/admin/papers-form";
+import { OrderScreen } from "@/components/orders/order-screen";
 import { QuotationScreen } from "@/components/quotation/quotation-screen";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
@@ -59,6 +60,7 @@ import { instantDayFormat } from "@/lib/calendar-date";
 // imported from it would throw the moment a browser test loaded this file.
 import type { SheetItem } from "@/lib/comparison/sheet";
 import { rankQuotes } from "@/lib/comparison/ranking";
+import type { OrderView } from "@/lib/orders/load";
 import type { QuotationView } from "@/lib/quotation/load";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { TenderFile } from "@/lib/files/files";
@@ -491,6 +493,18 @@ export function screens(m: Messages) {
       flush: true,
       at: "requests",
       body: <QuotationScreen view={sentQuotationView} today={fixtureToday} />,
+    },
+    "a purchase order, not yet sent": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <OrderScreen view={orderView} today={fixtureToday} />,
+    },
+    "a purchase order, sent": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <OrderScreen view={sentOrderView} today={fixtureToday} />,
     },
     // Sent, and answered for by the client in part: the Outcome comes first in an opened Item.
     "a tender, with the client": {
@@ -2917,6 +2931,94 @@ const sentQuotationView: QuotationView = {
   ],
 };
 
+const orderView: OrderView = {
+  tender: { id: "a-tender", reference: "T-1012" },
+  clientNames: ["Laem Chabang Packaging"],
+  order: { id: "an-order", number: "PO202701120001", version: 1, sentOn: null },
+  supplierName: "Thana Tools",
+  supplier: {
+    id: "a-supplier",
+    name: "Thana Tools",
+    legalName: "Thana Tools Co., Ltd.",
+    address: "99/2 Sample Road, Bangkok 10000",
+    taxNumber: "0-0000-00000-00-0",
+    branch: "",
+    contactPerson: "Somchai Sample",
+    phone: "02 000 0000",
+    email: "sales@example.test",
+    version: 1,
+  },
+  date: "2027-01-12",
+  currency: "THB",
+  vatRate: 700,
+  terms: {
+    deliverBy: "2027-01-22",
+    supplierReference: "TT-0000",
+    note: "ชำระเงินภายใน 30 วันหลังส่งสินค้า\nกรุณาลงนามและส่งใบสั่งซื้อนี้กลับเพื่อยืนยัน",
+    deliveryPlace: "Sample Trading head office",
+    vat: "before",
+  },
+  says: {
+    buyer: "Mali Chen",
+    supplier: {
+      name: "Thana Tools Co., Ltd.",
+      address: "99/2 Sample Road, Bangkok 10000",
+      taxNumber: "0-0000-00000-00-0",
+      branch: "",
+    },
+    company: quotationView.says.company,
+  },
+  lines: [
+    {
+      itemId: "one",
+      name: "Cutting blade, 120 mm",
+      unit: "piece",
+      asked: null,
+      offered: 185,
+      quantity: 20,
+      unitPrice: 185,
+    },
+    {
+      itemId: "two",
+      name: "Tape head spring set",
+      unit: "set",
+      asked: null,
+      offered: 95,
+      quantity: 30,
+      unitPrice: 92,
+    },
+  ],
+  stands: true,
+  mark: "a-mark",
+  source: "",
+  pictures: quotationView.pictures,
+  signMark: "a-signature",
+  isLogoMissing: false,
+  isSignatureOrStampMissing: false,
+  mayStamp: true,
+};
+
+const sentOrderView: OrderView = {
+  ...orderView,
+  order: { id: "an-order", number: "PO202701120002", version: 2, sentOn: "2027-01-12" },
+  supplierName: unbrokenProduct,
+  supplier: null,
+  currency: "CNY",
+  terms: { ...orderView.terms, vat: "none", supplierReference: unbrokenProduct },
+  says: { ...orderView.says, supplier: { ...orderView.says.supplier, name: unbrokenProduct } },
+  lines: [
+    {
+      itemId: "one",
+      name: unbrokenProduct,
+      unit: "piece",
+      asked: null,
+      offered: 1050.1234,
+      quantity: 1234567.5,
+      unitPrice: 1049.5,
+    },
+  ],
+};
+
 function unbrokenName(index: number): string {
   return `${unbrokenProduct}-${index === 0 ? "LEFT" : "RIGHT"}`;
 }
@@ -2972,6 +3074,7 @@ const unbrokenQuotedItem: QuotedItemFacts = {
 const ownersView: Extract<RequestView, { screen: "comparison" }> = {
   screen: "comparison",
   quotation: { number: "QT202701050001", sentAt: null },
+  orders: null,
   tender,
   members,
   timezone: "Asia/Bangkok",

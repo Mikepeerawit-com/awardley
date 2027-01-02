@@ -1251,6 +1251,11 @@ describe("the functions themselves", () => {
     last_quotation_note: { tender: id },
     send_quotation: { quotation: id, shown: "", typed: 1 },
     paper_picture_is_kept: { path: "" },
+    purchasing_now: { tender: id },
+    purchase_order_now: { purchase_order: id },
+    save_purchase_order: { tender: id, purchase_order: null, known: null, shown: "", source: "", terms: {}, lines: [] },
+    send_purchase_order: { tender: id, purchase_order: null, known: null, shown: "", source: "", terms: {}, lines: [] },
+    picture_is_on_an_order: { path: "" },
   };
   /** What these do is held to the caller's own rights, so they do not run as their owner. */
   const asTheCaller = ["remove_item_as_seen"];
@@ -1272,7 +1277,7 @@ describe("the functions themselves", () => {
         where p.pronamespace = 'public'::regnamespace
           and p.proname in ${sql(Object.keys(calls))}`;
 
-      expect(found).toHaveLength(13);
+      expect(found).toHaveLength(18);
 
       for (const { name, ...rest } of found) {
         expect(rest, name).toEqual({

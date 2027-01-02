@@ -87,6 +87,11 @@ const prefixed = async (prefix: string) => {
   if (prefix) await userEvent.type(typed, prefix);
   await userEvent.click(await button(words.usePrefix));
 };
+/** Nothing can be changed until the import has answered, and a press before that is lost. */
+const changeAfterImport = async () => {
+  await waitFor(async () => expect((await button(words.change)).matches(":disabled")).toBe(false));
+  await userEvent.click(await button(words.change));
+};
 
 it("sends a row that went in no second time, whatever is changed for the rest", async () => {
   server.bringIn.mockResolvedValueOnce({ added: 1, used: [{ number: "2612009", clientId: "lamps" }] });
@@ -95,9 +100,7 @@ it("sends a row that went in no second time, whatever is changed for the rest", 
   await prefixed("");
   await userEvent.click(await button(count(words.import, 1)));
 
-  // Nothing can be changed until the import has answered, and a press before that is lost.
-  await waitFor(async () => expect((await button(words.change)).matches(":disabled")).toBe(false));
-  await userEvent.click(await button(words.change));
+  await changeAfterImport();
   await prefixed("INV-");
   await resolveThePaidOne();
   await userEvent.click(await button(count(words.import, 1)));
@@ -123,7 +126,7 @@ it("asks the same again when the answer of an import was lost, and lets nothing 
   const [first, second] = asked();
 
   expect(second).toEqual(first);
-  await userEvent.click(await button(words.change));
+  await changeAfterImport();
   expect(await screen.findByLabelText(/^เลขที่ในไฟล์เป็นตัวเลขอย่างเดียว/)).toBeTruthy();
 });
 

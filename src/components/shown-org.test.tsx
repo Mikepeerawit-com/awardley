@@ -43,6 +43,7 @@ vi.mock("@/app/actions/admin", () => ({
   setWecomUseridAction: (...asked: Parameters<typeof answered>) => answered(...asked),
   sendTestMentionAction: (...asked: Parameters<typeof answered>) => answered(...asked),
   setMembershipDisabledAction: (...asked: Parameters<typeof answered>) => answered(...asked),
+  setAccountantAction: (...asked: Parameters<typeof answered>) => answered(...asked),
   setGroupRobotAction: (...asked: Parameters<typeof answered>) => answered(...asked),
   setFxBufferAction: (...asked: Parameters<typeof answered>) => answered(...asked),
 }));

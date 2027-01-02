@@ -24,13 +24,15 @@ export function PaperPage({
   pictures: PaperPictures<string>;
   label: string;
 }) {
-  const { company, to } = paper;
+  const { company, to, copies, payTo, signers } = paper;
+  const words = paper.words ?? paperWords;
+  const signing = signers[signers.length - 1];
 
   return (
     <div className="@container">
       <article
         aria-label={label}
-        lang="th"
+        lang={paper.title.en === "" ? "en" : "th"}
         className="relative flex min-h-[141.4cqw] flex-col overflow-hidden border border-[#dcdcdf] bg-white p-[5em] text-[1.52cqw] leading-[1.55] wrap-anywhere text-[#1d1d1f]"
       >
         {paper.sample ? (
@@ -38,12 +40,14 @@ export function PaperPage({
             aria-hidden
             className="absolute inset-0 flex rotate-[-28deg] flex-col items-center justify-center text-[9em] leading-tight font-bold text-[#ebecef]"
           >
-            <span>{paperWords.sample.th}</span>
-            <span>{paperWords.sample.en}</span>
+            <span>{words.sample.th}</span>
+            <span>{words.sample.en}</span>
           </p>
         ) : null}
         <div className="relative flex flex-1 flex-col">
-          <header className="grid grid-cols-[minmax(0,1fr)_38%] gap-x-[5em]">
+          <header
+            className={`grid gap-x-[5em] ${copies ? "grid-cols-[minmax(0,1fr)_44%]" : "grid-cols-[minmax(0,1fr)_38%]"}`}
+          >
             <div>
               {pictures.logo ? (
                 <Picture src={pictures.logo} className="mb-[1.5em] h-[6em]" />
@@ -57,24 +61,31 @@ export function PaperPage({
               {company.addressTh && company.addressEn ? (
                 <Small>{company.addressEn}</Small>
               ) : null}
-              <TaxNumber number={company.taxNumber} />
+              <TaxNumber words={words.taxNumber} number={company.taxNumber} />
               <p className="mt-[1.5em] text-[#6b6b70]">{both(to.label)}</p>
               <p>
                 <b className="font-semibold">{to.name}</b>
                 {to.branch ? ` (${to.branch})` : null}
               </p>
               <p className="whitespace-pre-line">{to.address}</p>
-              <TaxNumber number={to.taxNumber} />
+              <TaxNumber words={words.taxNumber} number={to.taxNumber} />
             </div>
             <div>
-              <h3 className="text-[2.1em] leading-tight font-semibold">{paper.title.th}</h3>
+              {copies ? (
+                <p className="text-right font-semibold">{both(copies[0])}</p>
+              ) : null}
+              <h3
+                className={`leading-tight font-semibold whitespace-pre-line ${copies ? "text-[1.45em]" : "text-[2.1em]"}`}
+              >
+                {paper.title.th}
+              </h3>
               <p className="border-b border-current pb-[0.7em] text-[1.1em] text-[#6b6b70]">
                 {paper.title.en}
               </p>
               <dl className="mt-[0.7em] grid grid-cols-[auto_minmax(0,1fr)] gap-x-[1.5em]">
-                <Fact label={paperWords.number}>{paper.number ?? "–"}</Fact>
+                <Fact label={words.number}>{paper.number ?? "–"}</Fact>
                 {paper.facts.map((fact) => (
-                  <Fact key={fact.label.en} label={fact.label}>
+                  <Fact key={fact.label.th} label={fact.label}>
                     {fact.value}
                   </Fact>
                 ))}
@@ -85,28 +96,33 @@ export function PaperPage({
           <table className="mt-[2em] w-full border-t border-current tabular-nums">
             <thead>
               <tr className="border-b border-[#b9b9bf] text-left align-bottom">
-                <th className="w-[5%] py-[0.5em]">#</th>
-                <Head words={paperWords.item} />
-                <Head words={paperWords.quantity} right />
-                <Head words={paperWords.unit} className="pl-[1em]" />
-                <Head words={paperWords.price} right />
-                <Head words={paperWords.amount} right />
+                {paper.words ? (
+                  <Head words={words.line} className="w-[9%]" />
+                ) : (
+                  <th className="w-[5%] py-[0.5em]">{words.line.th}</th>
+                )}
+                <Head words={words.item} />
+                <Head words={words.quantity} right />
+                <Head words={words.unit} className="pl-[1em]" />
+                <Head words={words.price} right />
+                <Head words={words.amount} right />
               </tr>
             </thead>
             <tbody>
-              {paper.lines.map((line) => (
-                <tr key={line.number} className="border-b border-[#dfdfe3] align-top">
+              {paper.lines.map((line, index) => (
+                <tr key={index} className="border-b border-[#dfdfe3] align-top">
                   <td className="py-[0.6em]">{line.number}</td>
                   <td className="py-[0.6em]">
                     {line.name}
+                    {line.theirs ? <Small>{line.theirs}</Small> : null}
                     {line.instead === null ? null : (
-                      <Small>{`${both(paperWords.instead)}: ${line.instead}`}</Small>
+                      <Small>{`${both(words.instead)}: ${line.instead}`}</Small>
                     )}
                   </td>
-                  <td className="py-[0.6em] text-right">{line.quantity}</td>
+                  <td className="py-[0.6em] text-right whitespace-nowrap">{line.quantity}</td>
                   <td className="py-[0.6em] pl-[1em]">{line.unit}</td>
-                  <td className="py-[0.6em] text-right">{line.price}</td>
-                  <td className="py-[0.6em] text-right">{line.amount}</td>
+                  <td className="py-[0.6em] pl-[1em] text-right whitespace-nowrap">{line.price}</td>
+                  <td className="py-[0.6em] pl-[1em] text-right whitespace-nowrap">{line.amount}</td>
                 </tr>
               ))}
             </tbody>
@@ -114,7 +130,7 @@ export function PaperPage({
 
           <div className="mt-[1.5em] ml-auto w-[47%] tabular-nums">
             {paper.totals.map(({ label, amount }) => (
-              <p key={label.en} className="flex justify-between gap-[1em] pb-[0.5em]">
+              <p key={label.th} className="flex justify-between gap-[1em] pb-[0.5em]">
                 <span>
                   {label.th} <span className="text-[#6b6b70]">{label.en}</span>
                 </span>
@@ -133,21 +149,48 @@ export function PaperPage({
             </p>
           </div>
 
+          {payTo ? (
+            <div className="mt-[2em]">
+              <p className="text-[#6b6b70]">{both(payTo.label)}</p>
+              <p className="whitespace-pre-line">{payTo.text}</p>
+            </div>
+          ) : null}
           {paper.note === "" ? null : (
             <div className="mt-[2em]">
-              <p className="text-[#6b6b70]">{both(paperWords.note)}</p>
+              <p className="text-[#6b6b70]">{both(words.note)}</p>
               <p className="whitespace-pre-line">{paper.note}</p>
             </div>
           )}
 
-          <div className="mt-auto grid grid-cols-2 gap-x-[8em] pt-[4em]">
-            <Signer signer={paper.signers[0]} />
-            <Signer
-              signer={paper.signers[1]}
-              signature={pictures.signature}
-              stamp={pictures.stamp}
-            />
-          </div>
+          {signers.length === 3 ? (
+            <div className="mt-auto pt-[4em]">
+              <p className="text-right">
+                {words.onBehalfOf.th} {signing.onBehalfOf}
+              </p>
+              <div className="grid grid-cols-3 gap-x-[4em]">
+                {signers.map((signer) => (
+                  <div key={signer.role.th}>
+                    <Signed pictures={signer === signing ? pictures : null} />
+                    <div className="border-t border-[#85858c] pt-[0.4em] text-center text-[0.9em]">
+                      <p>{both(signer.role)}</p>
+                      <p>{both(words.date)} ......../......../........</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="mt-auto grid grid-cols-2 gap-x-[8em] pt-[4em]">
+              {signers.map((signer) => (
+                <Signer
+                  key={signer.role.th}
+                  signer={signer}
+                  words={words}
+                  pictures={signer === signing ? pictures : null}
+                />
+              ))}
+            </div>
+          )}
           <p className="mt-[2em] text-right text-[0.9em] text-[#6b6b70]">{paper.number}</p>
         </div>
       </article>
@@ -163,10 +206,10 @@ function Small({ children }: { children: ReactNode }) {
   return <p className="text-[0.9em] whitespace-pre-line text-[#6b6b70]">{children}</p>;
 }
 
-function TaxNumber({ number }: { number: string }) {
+function TaxNumber({ words, number }: { words: Words; number: string }) {
   return number === "" ? null : (
     <p>
-      {paperWords.taxNumber.th} {number}
+      {words.th} {number}
     </p>
   );
 }
@@ -190,38 +233,45 @@ function Head({
   className?: string;
 }) {
   return (
-    <th className={`py-[0.5em] font-semibold ${right ? "text-right" : ""} ${className}`}>
+    <th className={`py-[0.5em] font-semibold whitespace-nowrap ${right ? "text-right" : ""} ${className}`}>
       {words.th}
       <span className="block text-[0.85em] font-normal text-[#6b6b70]">{words.en}</span>
     </th>
   );
 }
 
-/** Empty lines to sign on, or the pictures over them. */
+/** Somebody who signs for one of the two, with the day beside it. */
 function Signer({
   signer,
-  signature = null,
-  stamp = null,
+  words,
+  pictures,
 }: {
   signer: PaperSigner;
-  signature?: string | null;
-  stamp?: string | null;
+  words: typeof paperWords;
+  pictures: PaperPictures<string> | null;
 }) {
   return (
     <div>
       <p>
-        {paperWords.onBehalfOf.th} {signer.onBehalfOf}
+        {words.onBehalfOf.th} {signer.onBehalfOf}
       </p>
-      <div className="relative grid h-[7em] grid-cols-2 items-end gap-x-[2em]">
-        {signature ? <Picture src={signature} className="h-[5em]" /> : null}
-        {stamp ? (
-          <Picture src={stamp} className="absolute right-[20%] bottom-0 h-[6.5em]" />
-        ) : null}
-      </div>
+      <Signed pictures={pictures} />
       <div className="grid grid-cols-2 gap-x-[2em] text-center text-[0.9em]">
         <p className="border-t border-[#85858c] pt-[0.4em]">{both(signer.role)}</p>
-        <p className="border-t border-[#85858c] pt-[0.4em]">{both(paperWords.date)}</p>
+        <p className="border-t border-[#85858c] pt-[0.4em]">{both(words.date)}</p>
       </div>
+    </div>
+  );
+}
+
+/** Room to sign in, or the pictures that stand there. */
+function Signed({ pictures }: { pictures: PaperPictures<string> | null }) {
+  return (
+    <div className="relative grid h-[7em] grid-cols-2 items-end gap-x-[2em]">
+      {pictures?.signature ? <Picture src={pictures.signature} className="h-[5em]" /> : null}
+      {pictures?.stamp ? (
+        <Picture src={pictures.stamp} className="absolute right-[20%] bottom-0 h-[6.5em]" />
+      ) : null}
     </div>
   );
 }

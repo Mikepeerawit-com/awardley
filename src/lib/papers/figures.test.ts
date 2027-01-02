@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bahtWords } from "./baht-words";
+import { bahtWords, bahtWordsInEnglish } from "./baht-words";
 import { paperFigures } from "./figures";
 
 const lines = [
@@ -61,4 +61,12 @@ it.each([
   ["6912.20", "หกพันเก้าร้อยสิบสองบาทยี่สิบสตางค์"],
 ])("writes %s in Thai", (money, words) => {
   expect(bahtWords(money)).toBe(words);
+});
+
+it.each([
+  ["1000000000000.00", "One trillion baht only"],
+  // The most that 200 lines can come to: the largest quantity at the largest price, with VAT.
+  ["214000000000000000000000.00", "Two hundred fourteen sextillion baht only"],
+])("writes %s in English", (money, words) => {
+  expect(bahtWordsInEnglish(money)).toBe(words);
 });

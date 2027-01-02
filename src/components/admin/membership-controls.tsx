@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { setMembershipDisabledAction, type MembershipState } from "@/app/actions/admin";
+import { AccountantControl } from "@/components/admin/accountant-control";
 import { MemberMenu } from "@/components/admin/member-menu";
 import { TestMentionButton } from "@/components/admin/test-mention-button";
 import { useSettingsAction } from "@/components/admin/use-settings-action";
@@ -36,7 +37,8 @@ export function MembershipControls({
 }: {
   userId: string;
   disabledAt: string | null;
-  menu?: { name: string; hasUserid: boolean };
+  /** `isAccountant` is null for an Administrator, who never is one. */
+  menu?: { name: string; hasUserid: boolean; isAccountant: boolean | null };
 }) {
   const t = useTranslations("people.membership");
   const { state, formAction, problem, isPending } = useSettingsAction(
@@ -90,6 +92,9 @@ export function MembershipControls({
         {readmitting ? <Restore>{control}</Restore> : null}
         <MemberMenu name={menu.name} disabled={readmitting}>
           <TestMentionButton inMenu userId={userId} hasUserid={menu.hasUserid} />
+          {!readmitting && menu.isAccountant !== null ? (
+            <AccountantControl userId={userId} isAccountant={menu.isAccountant} />
+          ) : null}
           {!readmitting ? control : null}
           {!readmitting && !saved ? reply : null}
         </MemberMenu>

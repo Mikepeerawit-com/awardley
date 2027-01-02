@@ -3,9 +3,10 @@
  *
  * Written once because two pieces of navigation are drawn from it, the menu at the side on
  * a computer and the bar at the bottom on a phone, and a place in one and not in the other
- * would be a place half the readers cannot find.
+ * would be a place half the readers cannot find. The tax invoices stand before them for whoever
+ * may use those.
  */
-export type Place = "requests" | "new" | "myWork" | "settings";
+export type Place = "invoices" | "requests" | "new" | "myWork" | "settings";
 
 /**
  * Where the reader is, and whether this address *is* that place or something inside it.
@@ -14,6 +15,7 @@ export type Place = "requests" | "new" | "myWork" | "settings";
 export type At = { place: Place; exactly: boolean } | null;
 
 const roots = [
+  ["/tax-invoices", "invoices"],
   // Before `/tenders`, which it is also inside.
   ["/tenders/new", "new"],
   ["/tenders", "requests"],

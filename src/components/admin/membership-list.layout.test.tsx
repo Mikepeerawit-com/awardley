@@ -20,6 +20,7 @@ it.each(locales)("opens the last person's menu above the phone bar, in %s", asyn
     name: `Member ${i + 1}`,
     email: `member${i + 1}@example.test`,
     isOrgAdmin: i === 0,
+    isAccountant: false,
     wecomUserid: null,
     disabledAt: null,
   }));
@@ -44,8 +45,8 @@ it.each(locales)("opens the last person's menu above the phone bar, in %s", asyn
   await userEvent.keyboard("{Enter}");
   const menu = await screen.findByRole("dialog");
   const buttons = within(menu).getAllByRole("button");
-  expect(buttons).toHaveLength(2);
-  expect(buttons.map(undersized)).toEqual([null, null]);
+  expect(buttons).toHaveLength(3);
+  expect(buttons.map(undersized)).toEqual([null, null, null]);
   const bar = screen.getByRole("navigation", { name: messages.nav.destinations });
   await expect.poll(() => menu.getBoundingClientRect().bottom)
     .toBeLessThanOrEqual(bar.getBoundingClientRect().top);

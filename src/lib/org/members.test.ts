@@ -317,6 +317,7 @@ describe("listMemberships", () => {
       email: twins.find((twin) => twin.id === first)!.email,
       wecomUserid: null,
       isOrgAdmin: true,
+      isAccountant: false,
       disabledAt: null,
     });
   });

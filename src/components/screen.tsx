@@ -14,18 +14,23 @@ export function Screen({
   top,
   measure,
   flush,
+  fill,
   children,
 }: {
   top: Top;
   measure?: MeasureWidth;
   /** A page made of rows, which run from one edge of the panel to the other. */
   flush?: boolean;
+  /** On a computer the page ends where the panel does, however little is on it. */
+  fill?: boolean;
   children: ReactNode;
 }) {
   return (
     <>
       <TopLine top={top} />
-      <ScreenBody measure={measure} flush={flush}>{children}</ScreenBody>
+      <ScreenBody measure={measure} flush={flush} fill={fill}>
+        {children}
+      </ScreenBody>
     </>
   );
 }

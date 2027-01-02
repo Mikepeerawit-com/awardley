@@ -481,8 +481,9 @@ Quotation and used again for every Tender under the same client name.
 _Avoid_: customer, client record, contact
 
 **Company Details**:
-What the organisation's own papers say of it: its name, address, tax number, logo and stamp. An Org
-Admin's to change, in Settings. A member's signature is beside them and is that member's alone.
+What the organisation's own papers say of it: its name, address, tax number, logo and stamp, and the
+bank details that a Tax Invoice carries. An Org Admin's to change, in Settings. A member's signature is
+beside them and is that member's alone.
 _Label_: en "Papers" · zh 单据, in Settings.
 _Avoid_: seller, letterhead, company profile
 
@@ -529,6 +530,33 @@ person and how to reach them, which do not. Typed once on a Purchase Order and u
 every order to them.
 _Avoid_: vendor record, supplier profile
 
+### Invoicing
+
+What was delivered, and the paper a client pays on. Only an Org Admin and the Accountant have these
+pages, which are in Thai for everyone (ADR-0049).
+
+**Client PO**:
+The order a client sends us, kept as its number, its day, its VAT and its lines. It is read from the
+client's PDF or typed, a person checks it, and it stands alone: a Tender may be behind it and need not
+be. Rows from a spreadsheet are not pasted into it for now, because they can contradict their own sheet
+about VAT and prices and no rule covers every sheet (ADR-0049). The same number from the same client is
+the same one. It points the opposite way to a **Purchase Order**, which is ours to a Supplier.
+_Label_: th "PO" · "PO ของลูกค้า".
+_Avoid_: purchase order, sales order, client order
+
+**Tax Invoice**:
+The paper for what was delivered of one Client PO: delivery order, invoice and tax invoice in one, as
+an original and a copy. A **Draft** has no number. An **Issued** one has the next number of its series
+and never changes. What is invoiced of a PO is worked out from the issued ones, never stored.
+_Label_: th "ใบกำกับภาษี"; the states "ร่าง" / "ออกแล้ว". Where the rest of the app names it: en "tax
+invoice" · zh 税务发票.
+_Avoid_: bill, receipt, invoice number for a draft
+
+**Item Name**:
+What an Org calls a client's item on its invoices, remembered by the exact words in the PO once a
+person has checked it. A Tender Item's own name is another thing and is never read for it.
+_Avoid_: translation, dictionary, product
+
 ### Identity
 
 **Settings**:
@@ -562,7 +590,8 @@ _Avoid_: dark mode, night mode, colour scheme, skin
 **Org Admin**:
 A user who may invite others into one organisation. A capability, not a rank — an Org
 Admin has no extra visibility and no say over Tenders they don't own, save handing over
-the Tender of an Owner who has been **Disabled** (ADR-0044). Still a boolean and
+the Tender of an Owner who has been **Disabled** (ADR-0044). The company's Client POs and
+Tax Invoices are theirs and the **Accountant**'s alone (ADR-0049). Still a boolean and
 deliberately not a role enum, but it is a property of a **Membership** rather than of a
 person: admin of one organisation says nothing about any other. An organisation must
 always have at least one, so the last one cannot be Disabled (ADR-0017).
@@ -573,6 +602,15 @@ subscribe, or opens the billing portal (ADR-0041).
 _Label_: en "Administrator" · zh 组织管理员.
 _Avoid_: admin, owner, superuser, manager
 
+**Accountant**:
+A user who has the Client POs and Tax Invoices of one organisation, with the client and company details
+those need, and nothing else of it: no Tender, Supplier, price, cost or profit, and no signature or
+stamp. A capability on the **Membership**, like the
+Org Admin's and never together with it. Only an Org Admin gives it or takes it away, and nobody who
+still owns a Tender or is an Assignee can be given it (ADR-0049).
+_Label_: en "Accountant" · zh 会计.
+_Avoid_: bookkeeper, finance, external user, read-only
+
 **Invite**:
 The email an Org Admin sends to bring someone into *their* organisation. The only way a
 Membership of an existing organisation is ever created. It leaves through Supabase
@@ -581,7 +619,8 @@ since ADR-0034 made Email the floor for Reminders, the Digest and Outcome News.
 Scanning a WeCom QR code never creates an account. Signing up creates a new, empty
 organisation and never joins an existing one — so no stranger can put themselves inside
 another org's prices (ADR-0017, ADR-0039). An Invite grants Membership only; becoming an Org Admin
-is a separate deliberate act by an existing one.
+is a separate deliberate act by an existing one. It can make the person the **Accountant** from
+the start.
 _Avoid_: signup, registration, onboarding link, join request
 
 **Signing Up**:
@@ -653,7 +692,7 @@ cannot be Disabled, because nobody could then ever invite anyone into it again.
 _Avoid_: deleted, removed, deactivated, archived user
 
 **Membership**:
-One person's place in one organisation, and where their Org Admin capability lives. A
+One person's place in one organisation, and where their Org Admin or Accountant capability lives. A
 person may hold several. It is the Membership rather than the person that an Invite
 creates, that Disabling ends, and that RLS reads — which is why admin of one organisation
 grants nothing anywhere else. Nothing in the app yet creates a second one: the model

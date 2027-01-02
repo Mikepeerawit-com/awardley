@@ -37,7 +37,7 @@ export function MembershipList({ members, readerId }: { members: Membership[]; r
                   {member.name}
                 </span>
                 <span className="text-muted-foreground ml-2 text-xs">
-                  {[member.isOrgAdmin && t("orgAdmin"), member.id === readerId && t("you")]
+                  {[member.isOrgAdmin && t("orgAdmin"), member.isAccountant && t("accountant.label"), member.id === readerId && t("you")]
                     .filter(Boolean).join(" · ")}
                 </span>
               </span>
@@ -48,7 +48,11 @@ export function MembershipList({ members, readerId }: { members: Membership[]; r
               <MembershipControls
                 userId={member.id}
                 disabledAt={member.disabledAt}
-                menu={{ name: member.name, hasUserid: Boolean(member.wecomUserid) }}
+                menu={{
+                  name: member.name,
+                  hasUserid: Boolean(member.wecomUserid),
+                  isAccountant: member.isOrgAdmin ? null : member.isAccountant,
+                }}
               />
             </li>
           </Fragment>

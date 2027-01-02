@@ -48,12 +48,15 @@ export function ScreenBody({
   measure = "48rem",
   standIn = false,
   flush = false,
+  fill = false,
   children,
 }: {
   measure?: MeasureWidth;
   /** Drawn in place of a page that has not arrived, so it has no place of its own to keep. */
   standIn?: boolean;
   flush?: boolean;
+  /** As tall as the panel at least, for a foot that stands at the end of it. */
+  fill?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -61,11 +64,11 @@ export function ScreenBody({
       keeps={!standIn}
       className={`flex flex-1 flex-col pb-landmark lg:min-h-0 lg:overflow-auto ${
         flush ? "" : "p-4 lg:px-12 lg:pt-5"
-      }`}
+      } ${fill ? "lg:pb-0" : ""}`}
     >
       <main
         style={{ "--measure": measure } as CSSProperties}
-        className={`flex w-full flex-col ${flush ? "" : "max-w-7xl gap-landmark"}`}
+        className={`flex w-full flex-col ${flush ? "" : "max-w-7xl gap-landmark"} ${fill ? "flex-1" : ""}`}
       >
         {children}
       </main>

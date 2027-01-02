@@ -5,6 +5,8 @@ import { AppFrame } from "@/components/frame/app-frame";
 import { passwordPending } from "@/lib/auth/password";
 import { currentUser } from "@/lib/auth/session";
 import { isOnFor } from "@/lib/chat/connection";
+import { invoiceAccess } from "@/lib/invoices/access";
+import { thai } from "@/lib/invoices/thai";
 import { listHeldOrgs } from "@/lib/org/active-org";
 import { getThemeChoice } from "@/lib/theme/cookie";
 
@@ -38,7 +40,11 @@ export default async function AppLayout({ children, panel }: LayoutProps<"/">) {
   // and two indexed rows, on a layout that was already awaiting `currentUser`. The theme is
   // the cookie the root layout painted this request from, not the row that remembers it, so
   // the control in the menu always agrees with the page.
-  const [orgs, theme] = await Promise.all([listHeldOrgs(store), getThemeChoice()]);
+  const [orgs, theme, invoices] = await Promise.all([
+    listHeldOrgs(store),
+    getThemeChoice(),
+    invoiceAccess(store),
+  ]);
 
   return (
     <AppFrame
@@ -49,7 +55,8 @@ export default async function AppLayout({ children, panel }: LayoutProps<"/">) {
         activeOrgId: user.orgId,
         isOrgAdmin: user.isOrgAdmin,
         theme,
-        hasWechat: isOnFor(user.id),
+        hasWechat: isOnFor(user.id) && !invoices?.isAccountant,
+        invoices: invoices && { label: thai("nav")("taxInvoices"), only: invoices.isAccountant },
       }}
     >
       {children}

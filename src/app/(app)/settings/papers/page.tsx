@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { PapersForm } from "@/components/admin/papers-form";
 import { SettingsScreen } from "@/components/settings/settings-screen";
 import { currentUser } from "@/lib/auth/session";
+import { isAccountant } from "@/lib/invoices/access";
 import { listHeldOrgs } from "@/lib/org/active-org";
 import { orgSettingsOf } from "@/lib/org/org";
-import { companyDetails } from "@/lib/papers/company-details";
+import { companyBank, companyDetails } from "@/lib/papers/company-details";
 import { paperPicturePaths, pictureAddress } from "@/lib/papers/pictures";
 
 /**
@@ -20,10 +21,11 @@ export default async function PapersPage() {
   const store = await cookies();
   const user = await currentUser(store);
 
-  if (!user) notFound();
+  if (!user || (await isAccountant(store))) notFound();
 
-  const [details, paths, orgs, { plan }] = await Promise.all([
+  const [details, bank, paths, orgs, { plan }] = await Promise.all([
     companyDetails(user.orgId, store),
+    companyBank(user.orgId, store),
     paperPicturePaths(user, store),
     listHeldOrgs(store),
     orgSettingsOf(user.orgId),
@@ -43,7 +45,7 @@ export default async function PapersPage() {
     >
       <PapersForm
         company={orgs.find((org) => org.id === user.orgId)?.name ?? ""}
-        details={user.isOrgAdmin ? details : null}
+        details={user.isOrgAdmin ? { ...details, ...bank } : null}
         pictures={{ logo, stamp, signature }}
       />
     </SettingsScreen>

@@ -340,6 +340,23 @@ describe("invite", () => {
     expect(result).toEqual({ ok: false, reason: "already_invited" });
   });
 
+  it("makes an accountant's place when it is for one, and does not change the role of a place", async () => {
+    const store = await signedInAs(admin.email);
+    const email = `accountant-${run}@example.test`;
+    const first = await invite({ email, name: "Somsri", accountant: true }, store, instant);
+
+    if (!first.ok) throw new Error(`invite failed: ${first.reason}`);
+
+    invited.push(first.userId);
+
+    const role = async () =>
+      (await service.from("memberships").select("is_accountant").eq("user_id", first.userId)).data;
+
+    expect(await role()).toEqual([{ is_accountant: true }]);
+    expect(await invite({ email, name: "Somsri" }, store, instant)).toEqual({ ok: false, reason: "other_role" });
+    expect(await role()).toEqual([{ is_accountant: true }]);
+  });
+
   it("sends an open Invite again, on a full plan too, and adds nobody", async () => {
     const store = await signedInAs(admin.email);
     const email = `again-${run}@example.test`;

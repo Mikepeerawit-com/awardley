@@ -5,7 +5,11 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { postedShownOrg } from "@/lib/org/posted-shown-org";
-import { setCompanyDetails, type CompanyDetailsStatus } from "@/lib/papers/company-details";
+import {
+  setCompanyDetails,
+  type CompanyDetailsStatus,
+  type TypedCompany,
+} from "@/lib/papers/company-details";
 import type { KnownDraft } from "@/lib/papers/draft";
 import {
   changeSentQuotation,
@@ -121,30 +125,39 @@ export async function saveClientDetailsAction(
   return { status: result.ok ? "saved" : result.reason };
 }
 
-export type CompanyDetailsState = { status?: CompanyDetailsStatus };
+/** `known` is what this form last saved itself, if it did. */
+export type CompanyDetailsState = { status?: CompanyDetailsStatus; known?: TypedCompany };
 
 export async function setCompanyDetailsAction(
-  _previous: CompanyDetailsState,
+  previous: CompanyDetailsState,
   formData: FormData,
 ): Promise<CompanyDetailsState> {
+  const details = {
+    nameTh: text(formData, "nameTh"),
+    nameEn: text(formData, "nameEn"),
+    addressTh: text(formData, "addressTh"),
+    addressEn: text(formData, "addressEn"),
+    taxNumber: text(formData, "taxNumber"),
+    branch: text(formData, "branch"),
+    bankTh: text(formData, "bankTh"),
+    bankEn: text(formData, "bankEn"),
+  };
+  // A page from before this was asked does not say it.
+  const known = text(formData, "known");
   const status = await setCompanyDetails(
     {
-      details: {
-        nameTh: text(formData, "nameTh"),
-        nameEn: text(formData, "nameEn"),
-        addressTh: text(formData, "addressTh"),
-        addressEn: text(formData, "addressEn"),
-        taxNumber: text(formData, "taxNumber"),
-        branch: text(formData, "branch"),
-      },
+      details,
+      known: known === "" ? null : (JSON.parse(known) as TypedCompany),
       shownOrgId: postedShownOrg(formData),
     },
     await cookies(),
   );
 
-  if (status === "saved") revalidatePath("/settings/papers");
+  if (status !== "saved") return { ...previous, status };
 
-  return { status };
+  revalidatePath("/settings/papers");
+
+  return { status, known: details };
 }
 
 function drawAgain(tenderId: string) {

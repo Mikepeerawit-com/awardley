@@ -321,7 +321,8 @@ export async function waitHidden(locator: Locator): Promise<void> {
 /**
  * Signs in through the real `/login` screen. For `zh-Hans` journeys, flips the
  * signed-out language switcher to 简体中文 first so the login form itself is also
- * exercised in Simplified Chinese.
+ * exercised in Simplified Chinese. `landsOn` is the title of the first page, where that is not
+ * the client requests.
  */
 export async function signInInBrowser(
   page: Page,
@@ -330,7 +331,8 @@ export async function signInInBrowser(
     email,
     password,
     locale = "en",
-  }: { email: string; password: string; locale?: Locale },
+    landsOn,
+  }: { email: string; password: string; locale?: Locale; landsOn?: string },
 ): Promise<void> {
   const t = messagesFor(locale);
 
@@ -347,7 +349,7 @@ export async function signInInBrowser(
   await page.getByLabel(t.login.password).fill(password);
   await page.getByRole("button", { name: t.login.submit }).click();
 
-  await waitVisible(page.getByRole("heading", { level: 1, name: t.tenders.title }));
+  await waitVisible(page.getByRole("heading", { level: 1, name: landsOn ?? t.tenders.title }));
 }
 
 export async function signOutInBrowser(page: Page, locale: Locale): Promise<void> {

@@ -12,7 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { PaperCompany, PaperPictures } from "@/lib/papers/paper";
+import type { TypedCompany } from "@/lib/papers/company-details";
+import type { PaperPictures } from "@/lib/papers/paper";
 import {
   papersBucket,
   paperPictureType,
@@ -31,7 +32,7 @@ export function PapersForm({
   pictures,
 }: {
   company: string;
-  details: PaperCompany | null;
+  details: TypedCompany | null;
   pictures: PaperPictures<string>;
 }) {
   const t = useTranslations("papers");
@@ -68,12 +69,26 @@ const fields = [
   { name: "addressEn", long: true, most: 500 },
   { name: "taxNumber", long: false, most: 40 },
   { name: "branch", long: false, most: 80 },
+  { name: "bankTh", long: true, most: 500 },
+  { name: "bankEn", long: true, most: 500 },
 ] as const;
 
-function Details({ details }: { details: PaperCompany }) {
+function Details({ details }: { details: TypedCompany }) {
   const t = useTranslations("papers");
+  // What the boxes began with, or what was saved from them since, also where a later answer is lost.
+  // The page may be read again under them, after a picture was added, and then has what somebody else
+  // saved meanwhile, which the boxes do not.
+  const [begun, setBegun] = useState(details);
   const { state, formAction, problem, isPending, form } = useSettingsAction(
-    setCompanyDetailsAction,
+    async (previous: CompanyDetailsState, data: FormData) => {
+      data.set("known", JSON.stringify(begun));
+
+      const answer = await setCompanyDetailsAction(previous, data);
+
+      if (answer.known) setBegun(answer.known);
+
+      return answer;
+    },
     initialState,
   );
   const { keep, typed } = useTyped(state.status);
@@ -92,7 +107,7 @@ function Details({ details }: { details: PaperCompany }) {
               name={name}
               maxLength={most}
               autoComplete="off"
-              defaultValue={typed(name, details[name])}
+              defaultValue={typed(name, begun[name])}
             />
           </div>
         );

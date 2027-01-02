@@ -7,8 +7,15 @@ import { migrationsOnDiskEnv } from "./src/lib/schema/migrations-on-disk.mts";
 const nextConfig: NextConfig = {
   // It reads files of its own beside its code, so it is left in node_modules.
   serverExternalPackages: ["pdfkit"],
-  // The fonts of a PDF are read by name at run time, which the build cannot see.
+  // What is read by name at run time, which the build cannot see: the fonts of a PDF, and PDF.js's
+  // character maps and standard fonts, for reading a client's PO.
   outputFileTracingIncludes: {
+    "/tax-invoices/new": [
+      "node_modules/pdfjs-dist/package.json",
+      "node_modules/pdfjs-dist/cmaps/*",
+      "node_modules/pdfjs-dist/standard_fonts/*",
+    ],
+    "/tax-invoices/\\[invoiceId\\]/pdf": ["src/lib/papers/fonts/*"],
     "/tenders/\\[id\\]/quotation/\\[quotationId\\]": ["src/lib/papers/fonts/*"],
     "/tenders/\\[id\\]/order/\\[orderId\\]": ["src/lib/papers/fonts/*"],
   },

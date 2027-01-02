@@ -548,7 +548,7 @@ type Member = { email: string; locale: Locale };
 
 /**
  * A **Disabled** user is sent nothing on any channel — revoking access revokes it
- * everywhere — so they are absent from this map rather than filtered at each use. The
+ * everywhere — and an accountant nothing about requests, so they are absent from this map rather than filtered at each use. The
  * address comes from the user row, which already carries a unique, non-null email; the
  * locale is null until their first sign-in, and `defaultLocale` is what a null reads
  * as, so an invited colleague who has never signed in is still reached in *some*
@@ -567,7 +567,8 @@ async function activeMembers(orgId: string): Promise<Map<string, Member>> {
     // read on this path already makes, and the reason the boundary is written out.
     .select("id, email, locale, memberships!inner(org_id, disabled_at)")
     .eq("memberships.org_id", orgId)
-    .is("memberships.disabled_at", null);
+    .is("memberships.disabled_at", null)
+    .eq("memberships.is_accountant", false);
 
   if (error !== null) {
     throw new Error(`Could not read who to email: ${error.message}`, { cause: error });
@@ -1406,7 +1407,8 @@ async function wecomUserids(
       .select("id, wecom_userid, memberships!inner(org_id, disabled_at)")
       .in("id", batch)
       .eq("memberships.org_id", orgId)
-      .is("memberships.disabled_at", null);
+      .is("memberships.disabled_at", null)
+      .eq("memberships.is_accountant", false);
 
     if (error !== null) {
       throw new Error(`Could not read who to mention: ${error.message}`, { cause: error });

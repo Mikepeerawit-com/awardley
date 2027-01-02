@@ -24,7 +24,7 @@ import { MembershipControls } from "./membership-controls";
  */
 
 const submitted: FormData[] = [];
-let answer: { status?: string } = {};
+let answer: { status?: string; work?: string } = {};
 
 vi.mock("@/app/actions/admin", () => ({
   setMembershipDisabledAction: (_previous: unknown, formData: FormData) => {
@@ -32,6 +32,12 @@ vi.mock("@/app/actions/admin", () => ({
 
     return answer;
   },
+  setAccountantAction: (_previous: unknown, formData: FormData) => {
+    submitted.push(formData);
+
+    return answer;
+  },
+  sendTestMentionAction: vi.fn(),
 }));
 
 function draw(disabledAt: string | null) {
@@ -95,5 +101,32 @@ describe("the control on a member's row", () => {
     expect((await screen.findByRole("status")).textContent).toBe(
       messages.people.membership.status.disabled,
     );
+  });
+
+  it("gives the accountant's role from the menu, and says which work comes first", async () => {
+    answer = { status: "has_work", work: "T-1012, T-1013" };
+
+    const menu = (isAccountant: boolean | null) => (
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <MembershipControls
+          userId="wirat"
+          disabledAt={null}
+          menu={{ name: "Wirat", hasUserid: false, isAccountant }}
+        />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(menu(false));
+
+    await userEvent.click(screen.getByRole("button", { name: "More for Wirat" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Make accountant" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("T-1012, T-1013");
+    expect(submitted[0].get("intent")).toBe("give");
+
+    rerender(menu(true));
+    expect(screen.getByRole("button", { name: "Make a member again" })).toBeTruthy();
+    // An Administrator is never one.
+    rerender(menu(null));
+    expect(screen.queryByRole("button", { name: /accountant|member again/ })).toBeNull();
   });
 });

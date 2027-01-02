@@ -21,6 +21,8 @@ export type Membership = Member & {
   email: string;
   wecomUserid: string | null;
   isOrgAdmin: boolean;
+  /** Uses the tax invoices and nothing else (CONTEXT.md, **Accountant**). */
+  isAccountant: boolean;
   disabledAt: string | null;
 };
 
@@ -28,7 +30,8 @@ export type Membership = Member & {
 export type OwnerOption = Member & { former: boolean };
 
 /**
- * Everyone who can still be given work: the org's members, disabled ones left out.
+ * Everyone who can still be given work: the org's members, without the disabled ones and the
+ * accountants.
  *
  * `orgId` is the caller's own from `currentUser`, never a value that was posted: it is what
  * scopes this, so that a form names one organisation and offers its people and no other's,
@@ -54,6 +57,7 @@ export async function listMembers(orgId: string): Promise<Member[]> {
     // others'; `users.disabled_at` is the dashboard's account-wide switch and is not what
     // this question is about.
     .is("memberships.disabled_at", null)
+    .eq("memberships.is_accountant", false)
     // Two colleagues can share a name — this is a picker, and an option that moves
     // between two openings of the same form is one a person clicks the wrong one of.
     // `id` decides that rather than the heap.
@@ -88,7 +92,7 @@ export async function listMemberships(orgId: string): Promise<Membership[]> {
     // between organisations, and whether they are an admin and whether they are still here
     // do not. `!inner` with the org named is what keeps everybody else out, and what makes
     // the embedded row's presence something the mapper can rely on.
-    .select("id, name, email, wecom_userid, memberships!inner(is_org_admin, disabled_at)")
+    .select("id, name, email, wecom_userid, memberships!inner(is_org_admin, is_accountant, disabled_at)")
     .eq("memberships.org_id", orgId)
     // The same rule as {@link listMembers}, stated the same way: names are not unique, and
     // this is the table an admin reads down looking for one person.
@@ -130,6 +134,7 @@ export async function listMemberships(orgId: string): Promise<Membership[]> {
       email: row.email,
       wecomUserid: row.wecom_userid,
       isOrgAdmin: membership.is_org_admin,
+      isAccountant: membership.is_accountant,
       disabledAt: membership.disabled_at,
     };
   });

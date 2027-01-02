@@ -1256,9 +1256,22 @@ describe("the functions themselves", () => {
     save_purchase_order: { tender: id, purchase_order: null, known: null, shown: "", source: "", terms: {}, lines: [] },
     send_purchase_order: { tender: id, purchase_order: null, known: null, shown: "", source: "", terms: {}, lines: [] },
     picture_is_on_an_order: { path: "" },
+    invoice_org_id: {},
+    next_invoice_number: { day: "2027-01-12" },
+    invoice_clients: {},
+    known_item_names: { names: [] },
+    tax_invoice_start: {},
+    client_po_now: { client_po: id },
+    save_company_details: { known: {}, says: {} },
+    save_invoice_client: { client: id, known: 1, says: {} },
+    save_client_po: { client_po: null, known: null, says: {}, lines: [] },
+    save_tax_invoice: { client_po: id, tax_invoice: null, known: null, says: {} },
+    issue_tax_invoice: { client_po: id, tax_invoice: null, known: null, shown: "", says: {} },
+    client_po_file_is_kept: { path: "" },
+    picture_is_on_an_invoice: { path: "" },
   };
   /** What these do is held to the caller's own rights, so they do not run as their owner. */
-  const asTheCaller = ["remove_item_as_seen"];
+  const asTheCaller = ["remove_item_as_seen", "save_company_details"];
 
   it.each(Object.entries(calls))("%s refuses somebody signed out", async (name, args) => {
     expect((await anonClient().rpc(name, args)).error?.code).toBe("42501");
@@ -1277,7 +1290,7 @@ describe("the functions themselves", () => {
         where p.pronamespace = 'public'::regnamespace
           and p.proname in ${sql(Object.keys(calls))}`;
 
-      expect(found).toHaveLength(18);
+      expect(found).toHaveLength(31);
 
       for (const { name, ...rest } of found) {
         expect(rest, name).toEqual({

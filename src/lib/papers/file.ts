@@ -22,7 +22,10 @@ import { linesOf } from "./text-lines";
  * It is the page beside the form (`components/papers/paper-page.tsx`) on A4: the same order, the
  * same measures in `em`, the same words. What only a file has is its second page. The column heads
  * stand again on each, at least one line goes with the totals, and the totals and the signatures
- * are never parted. A note too long to stand between those two goes before them.
+ * are never parted. A note too long to stand between those two goes before them. A paper that says
+ * which copies there are of it is in the file once as each, with pages counted for itself. One that
+ * says how it goes on has its whole head on every page, and those words on each but the last. Where
+ * that head is too tall for it, who it is from and to goes across the page under the title, closer.
  */
 export async function paperFile(
   paper: Paper,
@@ -32,13 +35,16 @@ export async function paperFile(
     font("Sarabun-Regular.ttf"),
     font("Sarabun-Bold.ttf"),
   ]);
-  const title = [paper.title.en, paper.number].filter(Boolean).join(" ");
+  const isEnglish = paper.title.en === "";
+  const title = [isEnglish ? paper.title.th.replace("\n", " ") : paper.title.en, paper.number]
+    .filter(Boolean)
+    .join(" ");
   const doc = new PDFDocument({
     size: [sheet.width, sheet.height],
     margin: 0,
     bufferPages: true,
     autoFirstPage: false,
-    lang: "th",
+    lang: isEnglish ? "en" : "th",
     displayTitle: true,
     // A title, and no name: it goes to somebody else's computer.
     info: { Title: title, Producer: "Awardley", Creator: "Awardley" },
@@ -55,13 +61,15 @@ export async function paperFile(
 
   const has = { regular: coverOf(doc, "regular"), bold: coverOf(doc, "bold") };
 
+  let otherHas: Has = () => false;
+
   // 8 MB, so only for a paper with a character that the first one has no shape for.
   if ([...wordsOf(paper)].some((letter) => !has.regular(letter))) {
     doc.registerFont("other", await font("NotoSansSC-Regular.otf"));
-    draw(doc, paper, pictures, has, coverOf(doc, "other"));
-  } else {
-    draw(doc, paper, pictures, has, () => false);
+    otherHas = coverOf(doc, "other");
   }
+
+  for (const copy of paper.copies ?? [null]) draw(doc, paper, copy, pictures, has, otherHas);
 
   doc.end();
 
@@ -89,11 +97,20 @@ const quiet = "#6b6b70";
 function draw(
   doc: Doc,
   paper: Paper,
+  copy: Words | null,
   pictures: PaperPictures<Uint8Array>,
   has: { regular: Has; bold: Has },
   otherHas: Has,
 ) {
+  const named = paper.words ?? paperWords;
+  const before = doc.bufferedPageRange().count;
   let y = edge;
+  /** How much of every page the head takes: none, where only the first has it. */
+  let again = 0;
+  /** The size of the text across the page, where the head is too tall as it is drawn otherwise. */
+  let across: number | null = null;
+  /** Nothing is drawn, only how far down it would come. */
+  let isMeasuring = false;
 
   /** The text in stretches of one font each. One that no font has a shape for stays, as a box. */
   function runs(text: string, { size = 1, bold = false }: Look) {
@@ -135,15 +152,17 @@ function draw(
     let at = align === "right" ? x - width : align === "center" ? x - width / 2 : x;
 
     for (const run of all) {
-      doc
-        .font(run.font)
-        .fontSize(size)
-        .fillColor(look.color ?? ink)
-        // On one baseline, whichever font it is in.
-        .text(run.text, at, top + size * (leading / 2 + 0.34), {
-          lineBreak: false,
-          baseline: "alphabetic",
-        });
+      if (!isMeasuring) {
+        doc
+          .font(run.font)
+          .fontSize(size)
+          .fillColor(look.color ?? ink)
+          // On one baseline, whichever font it is in.
+          .text(run.text, at, top + size * (leading / 2 + 0.34), {
+            lineBreak: false,
+            baseline: "alphabetic",
+          });
+      }
       at += run.width;
     }
 
@@ -160,6 +179,8 @@ function draw(
   }
 
   function rule(x: number, to: number, at: number, color: string, width = 0.75) {
+    if (isMeasuring) return;
+
     doc.moveTo(x, at).lineTo(to, at).lineWidth(width).strokeColor(color).stroke();
   }
 
@@ -167,26 +188,30 @@ function draw(
     doc.addPage();
     y = edge;
 
-    if (!paper.sample) return;
-
-    doc.save().rotate(-28, { origin: [sheet.width / 2, sheet.height / 2] });
-    put(paperWords.sample.th, sheet.width / 2, sheet.height / 2 - 12 * em, mark, "center");
-    put(paperWords.sample.en, sheet.width / 2, sheet.height / 2 - 1 * em, mark, "center");
-    doc.restore();
+    if (paper.sample) {
+      doc.save().rotate(-28, { origin: [sheet.width / 2, sheet.height / 2] });
+      put(named.sample.th, sheet.width / 2, sheet.height / 2 - 12 * em, mark, "center");
+      put(named.sample.en, sheet.width / 2, sheet.height / 2 - 1 * em, mark, "center");
+      doc.restore();
+    }
+    if (again > 0) head();
   }
 
   function head() {
-    const split = edge + 0.62 * inner;
-    const leftWidth = split - edge - 5 * em;
+    const split = edge + (copy ? 0.56 : 0.62) * inner;
+    const beside = split - edge - 5 * em;
+    const leftWidth = across === null ? beside : inner;
+    const size = across ?? 1;
     const { company, to } = paper;
 
     if (pictures.logo) {
-      putPicture(doc, pictures.logo, edge, y, leftWidth, 6 * em);
+      if (!isMeasuring) putPicture(doc, pictures.logo, edge, y, beside, 6 * em);
       y += 7.5 * em;
     }
+    if (across !== null) y = Math.max(y, titleAndFacts(split)) + 1 * em;
 
     function party(name: string, branch: string) {
-      const lines = wrapped(name, leftWidth, { bold: true });
+      const lines = wrapped(name, leftWidth, { bold: true, size });
       const last = lines.pop();
 
       y = putAll(lines, edge, y);
@@ -194,18 +219,21 @@ function draw(
 
       const aside = branch === "" ? "" : ` (${branch})`;
 
-      if (widthOf(last.text, last.look) + widthOf(aside) <= leftWidth) {
-        put(aside, put(last.text, edge, y, last.look), y);
+      if (widthOf(last.text, last.look) + widthOf(aside, { size }) <= leftWidth) {
+        put(aside, put(last.text, edge, y, last.look), y, { size });
         y += heightOf([last]);
       } else {
-        y = putAll([last, ...wrapped(aside.trim(), leftWidth)], edge, y);
+        y = putAll([last, ...wrapped(aside.trim(), leftWidth, { size })], edge, y);
       }
     }
     const say = (text: string, look: Look = {}) => {
-      if (text !== "") y = putAll(wrapped(text, leftWidth, look), edge, y);
+      const said = across === null ? text : text.replace(/\s*\n\s*/g, " ");
+
+      if (text === "") return;
+      y = putAll(wrapped(said, leftWidth, { ...look, size: (look.size ?? 1) * size }), edge, y);
     };
     const taxNumber = (number: string) =>
-      say(number === "" ? "" : `${paperWords.taxNumber.th} ${number}`);
+      say(number === "" ? "" : `${named.taxNumber.th} ${number}`);
 
     party(company.nameTh || company.nameEn, company.branch);
     if (company.nameTh && company.nameEn) say(company.nameEn, small);
@@ -217,18 +245,36 @@ function draw(
     party(to.name, to.branch);
     say(to.address);
     taxNumber(to.taxNumber);
+    if (across === null) y = Math.max(y, titleAndFacts(split));
+    y += 2 * em;
+  }
 
+  /** At the top, from `split` to the right. Answers where it ends. */
+  function titleAndFacts(split: number): number {
     const facts = [
-      { label: paperWords.number, value: paper.number ?? "–" },
+      { label: named.number, value: paper.number ?? "–" },
       ...paper.facts,
     ].map(({ label, value }) => ({ label: both(label), value }));
     const labels = Math.max(...facts.map(({ label }) => widthOf(label))) + 1.5 * em;
     let top = edge;
 
-    put(paper.title.th, split, top, { size: 2.1, bold: true });
-    top += 2.1 * 1.35 * em;
-    put(paper.title.en, split, top, { size: 1.1, color: quiet });
-    top += (1.1 * leading + 0.7) * em;
+    if (copy) {
+      put(both(copy), right, top, { bold: true }, "right");
+      top += leading * em;
+    }
+
+    // Three titles in one are smaller, and may still take two lines.
+    const title = { size: copy ? 1.6 : 2.1, bold: true };
+
+    for (const { text } of wrapped(paper.title.th, right - split, title)) {
+      put(text, split, top, title);
+      top += title.size * 1.35 * em;
+    }
+    if (paper.title.en !== "") {
+      put(paper.title.en, split, top, { size: 1.1, color: quiet });
+      top += 1.1 * leading * em;
+    }
+    top += 0.7 * em;
     rule(split, right, top, ink);
     top += 0.7 * em;
 
@@ -237,7 +283,7 @@ function draw(
       top = putAll(wrapped(value, right - split - labels), split + labels, top);
     }
 
-    y = Math.max(y, top) + 2 * em;
+    return top;
   }
 
   const columns = measure();
@@ -252,23 +298,26 @@ function draw(
     const gap = 1.2 * em;
     const amount = Math.max(
       0.16 * inner,
-      widest((line) => line.amount, paperWords.amount) + gap,
+      widest((line) => line.amount, named.amount) + gap,
     );
-    const price = Math.max(0.15 * inner, widest((line) => line.price, paperWords.price) + gap);
+    const price = Math.max(0.15 * inner, widest((line) => line.price, named.price) + gap);
     const unit = Math.min(
       0.16 * inner,
-      Math.max(0.1 * inner, widest((line) => line.unit, paperWords.unit) + gap),
+      Math.max(0.1 * inner, widest((line) => line.unit, named.unit) + gap),
     );
     const quantity = Math.max(
       0.08 * inner,
-      widest((line) => line.quantity, paperWords.quantity),
+      widest((line) => line.quantity, named.quantity),
     );
-    const number = Math.max(0.05 * inner, widthOf(String(paper.lines.length)) + gap);
+    const number = paper.words
+      ? Math.min(0.15 * inner, widest((line) => String(line.number), named.line) + gap)
+      : Math.max(0.05 * inner, widthOf(String(paper.lines.length)) + gap);
     const priceRight = right - amount;
     const unitLeft = priceRight - price - unit + gap;
     const quantityRight = unitLeft - 0.8 * em;
 
     return {
+      numberWidth: number - gap,
       name: edge + number,
       nameWidth: quantityRight - quantity - gap - edge - number,
       quantityRight,
@@ -278,7 +327,8 @@ function draw(
     };
   }
 
-  const headsHeight = (1 + 0.5 + 0.5) * em + 0.85 * leading * em + 0.55 * em;
+  const headsHeight =
+    (1 + 0.5 + 0.5) * em + (named.item.en === "" ? 0 : 0.85 * leading * em) + 0.55 * em;
 
   function heads() {
     const top = y + 0.5 * em;
@@ -289,12 +339,13 @@ function draw(
     };
 
     rule(edge, right, y, ink);
-    put("#", edge, under - 0.1 * em, { bold: true });
-    one(paperWords.item, columns.name);
-    one(paperWords.quantity, columns.quantityRight, "right");
-    one(paperWords.unit, columns.unitLeft);
-    one(paperWords.price, columns.priceRight, "right");
-    one(paperWords.amount, right, "right");
+    if (paper.words) one(named.line, edge);
+    else put(named.line.th, edge, under - 0.1 * em, { bold: true });
+    one(named.item, columns.name);
+    one(named.quantity, columns.quantityRight, "right");
+    one(named.unit, columns.unitLeft);
+    one(named.price, columns.priceRight, "right");
+    one(named.amount, right, "right");
     y += headsHeight;
     rule(edge, right, y, "#b9b9bf");
   }
@@ -302,27 +353,32 @@ function draw(
   const rows = paper.lines.map((line) => {
     const name = [
       ...wrapped(line.name, columns.nameWidth),
+      ...(line.theirs ? wrapped(line.theirs, columns.nameWidth, small) : []),
       ...(line.instead === null
         ? []
-        : wrapped(`${both(paperWords.instead)}: ${line.instead}`, columns.nameWidth, small)),
+        : wrapped(`${both(named.instead)}: ${line.instead}`, columns.nameWidth, small)),
     ];
     const unit = wrapped(line.unit, columns.unitWidth);
+    const number = paper.words
+      ? wrapped(String(line.number), columns.numberWidth)
+      : [{ text: String(line.number), look: {} }];
 
     return {
       line,
+      number,
       name,
       unit,
-      height: Math.max(heightOf(name), heightOf(unit)),
+      height: Math.max(heightOf(number), heightOf(name), heightOf(unit)),
     };
   });
   /** Over and under each line. Closer when it takes more than one page. */
   let air = 0.6 * em;
 
-  function row({ line, name, unit, height }: (typeof rows)[number]) {
+  function row({ line, number, name, unit, height }: (typeof rows)[number]) {
     let top = y + air;
     let rest = name;
 
-    put(String(line.number), edge, top);
+    putAll(number, edge, top);
     put(line.quantity, columns.quantityRight, top, {}, "right");
     putAll(unit, columns.unitLeft, top);
     put(line.price, columns.priceRight, top, {}, "right");
@@ -346,7 +402,10 @@ function draw(
   }
 
   // What stands under the lines, measured before any of it is drawn.
-  const half = (inner - 8 * em) / 2;
+  const isThree = paper.signers.length === 3;
+  const between = isThree ? 3.5 * em : 8 * em;
+  /** As wide as each signs. */
+  const each = (inner - between * (paper.signers.length - 1)) / paper.signers.length;
   const totalsWidth = Math.max(
     0.47 * inner,
     ...paper.totals.map(
@@ -356,10 +415,18 @@ function draw(
   const totalsLeft = right - totalsWidth;
   const words =
     paper.inWords === null ? [] : wrapped(`(${paper.inWords})`, inner - totalsWidth - 2 * em);
-  const note = paper.note === "" ? [] : wrapped(paper.note, inner);
-  const noteHeight = note.length === 0 ? 0 : 2 * em + leading * em + heightOf(note);
+  const notes = [
+    ...(paper.payTo ? [paper.payTo] : []),
+    ...(paper.note === "" ? [] : [{ label: named.note, text: paper.note }]),
+  ].map(({ label, text }) => ({ label, lines: wrapped(text, inner) }));
+  const noteHeight = notes.reduce(
+    (sum, { lines }) => sum + 2 * em + leading * em + heightOf(lines),
+    0,
+  );
   const onBehalf = paper.signers.map(({ onBehalfOf }) =>
-    wrapped(`${paperWords.onBehalfOf.th} ${onBehalfOf}`, half),
+    onBehalfOf === ""
+      ? []
+      : wrapped(`${named.onBehalfOf.th} ${onBehalfOf}`, isThree ? inner / 2 : each),
   );
   const totalRow = (leading + 0.5) * em;
   const totalsHeight =
@@ -367,11 +434,36 @@ function draw(
     paper.totals.length * totalRow +
     0.5 * em +
     Math.max(1.1 * leading * em, heightOf(words));
-  const signersHeight = Math.max(...onBehalf.map(heightOf)) + (7 + 0.4 + 0.9 * leading) * em;
+  /** Under the line somebody signs on: who, and for three the day as well. */
+  const underLine = (0.4 + (isThree ? 2 : 1) * 0.9 * leading) * em;
+  const signersHeight = Math.max(...onBehalf.map(heightOf)) + 7 * em + underLine;
   /** The totals and the signatures, which are never parted. */
   const closing = totalsHeight + 3 * em + signersHeight;
-  const fresh = foot - edge - headsHeight;
+
   const lastRow = (rows.at(-1)?.height ?? 0) + 2 * air;
+
+  /** Whether the head leaves a page room for the totals, the signatures and `more`. */
+  function leavesRoom(size: number | null, more: number): boolean {
+    isMeasuring = true;
+    across = size;
+    y = edge;
+    head();
+    isMeasuring = false;
+
+    return y + headsHeight + closing + more <= foot;
+  }
+
+  // With the last line and the note if it can be, and otherwise with one line. At the smallest of
+  // these there is room for the longest names and addresses that can be saved.
+  if (paper.goesOn && ![null, 1].some((size) => leavesRoom(size, lastRow + noteHeight))) {
+    [null, 1, 0.9, 0.8, 0.7, 0.6].some((size) => leavesRoom(size, 4 * em));
+  }
+
+  newPage();
+  head();
+  if (paper.goesOn) again = y - edge;
+
+  const fresh = foot - edge - again - headsHeight;
   const noteFirst = closing + noteHeight + lastRow > fresh;
   const after = closing + (noteFirst ? 0 : noteHeight);
 
@@ -394,17 +486,17 @@ function draw(
     return top + own + under > foot && own <= fresh;
   }
 
-  function noteHere() {
-    if (note.length === 0) return;
+  function notesHere() {
+    for (const { label, lines } of notes) {
+      if (y + (2 + 2 * leading) * em > foot) newPage();
+      else y += 2 * em;
+      put(both(label), edge, y, { color: quiet });
+      y += leading * em;
 
-    if (y + (2 + 2 * leading) * em > foot) newPage();
-    else y += 2 * em;
-    put(both(paperWords.note), edge, y, { color: quiet });
-    y += leading * em;
-
-    for (const line of note) {
-      if (y + heightOf([line]) > foot) newPage();
-      y = putAll([line], edge, y);
+      for (const line of lines) {
+        if (y + heightOf([line]) > foot) newPage();
+        y = putAll([line], edge, y);
+      }
     }
   }
 
@@ -429,38 +521,50 @@ function draw(
     y += Math.max(1.1 * leading * em, heightOf(words));
   }
 
-  function signer({ role }: PaperSigner, behalf: Line[], x: number, signs: boolean) {
-    const line = foot - (0.4 + 0.9 * leading) * em;
-    const each = (half - 2 * em) / 2;
+  function signer({ role }: PaperSigner, index: number) {
+    const x = edge + index * (each + between);
+    const line = foot - underLine;
+    const signs = index === paper.signers.length - 1;
+    const width = (each - 2 * em) / 2;
 
-    putAll(behalf, x, foot - signersHeight);
+    if (isThree) putAll(onBehalf[index], right, foot - signersHeight, "right");
+    else putAll(onBehalf[index], x, foot - signersHeight);
 
     if (signs && pictures.signature) {
-      putPicture(doc, pictures.signature, x, line - 5 * em, each, 5 * em);
+      putPicture(doc, pictures.signature, x, line - 5 * em, width, 5 * em);
     }
     if (signs && pictures.stamp) {
       putPicture(
         doc,
         pictures.stamp,
-        x + 0.3 * half,
+        x + 0.3 * each,
         line - 6.5 * em,
-        half / 2,
+        each / 2,
         6.5 * em,
         "right",
       );
     }
 
+    if (isThree) {
+      const middle = x + each / 2;
+      const day = `${both(named.date)} ......../......../........`;
+
+      rule(x, x + each, line, "#85858c");
+      put(both(role), middle, line + 0.4 * em, { size: 0.9 }, "center");
+      put(day, middle, line + (0.4 + 0.9 * leading) * em, { size: 0.9 }, "center");
+
+      return;
+    }
+
     for (const [at, label] of [
       [x, role],
-      [x + each + 2 * em, paperWords.date],
+      [x + width + 2 * em, named.date],
     ] as const) {
-      rule(at, at + each, line, "#85858c");
-      put(both(label), at + each / 2, line + 0.4 * em, { size: 0.9 }, "center");
+      rule(at, at + width, line, "#85858c");
+      put(both(label), at + width / 2, line + 0.4 * em, { size: 0.9 }, "center");
     }
   }
 
-  newPage();
-  head();
   space();
   // The heads go with the first line, so that no page has them alone.
   if (y + headsHeight + 4 * em > foot || isOverleaf(0, y + headsHeight)) {
@@ -477,27 +581,28 @@ function draw(
     row(each);
   });
 
-  if (noteFirst) noteHere();
+  if (noteFirst) notesHere();
   if (y + after > foot) newPage();
   totals();
-  if (!noteFirst) noteHere();
-  signer(paper.signers[0], onBehalf[0], edge, false);
-  signer(paper.signers[1], onBehalf[1], edge + half + 8 * em, true);
+  if (!noteFirst) notesHere();
+  paper.signers.forEach(signer);
 
-  const { count } = doc.bufferedPageRange();
+  const count = doc.bufferedPageRange().count - before;
 
   for (let page = 0; page < count; page++) {
-    doc.switchToPage(page);
+    doc.switchToPage(before + page);
 
-    const place = `${paperWords.page.th} ${page + 1}/${count}`;
+    const place = `${named.page.th} ${page + 1}/${count}`;
+    const under = sheet.height - edge - 0.9 * leading * em;
 
     put(
       paper.number === null ? place : `${paper.number}, ${place}`,
       right,
-      sheet.height - edge - 0.9 * leading * em,
+      under,
       { size: 0.9, color: quiet },
       "right",
     );
+    if (paper.goesOn && page + 1 < count) put(both(paper.goesOn), edge, under, { size: 0.9 });
   }
 }
 

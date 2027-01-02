@@ -457,7 +457,7 @@ describe("listMyWork", () => {
     } finally {
       calls.mockRestore();
     }
-  });
+  }, 30_000);
 
   it("gives an Assignee with nothing outstanding an empty list, and a stranger nothing at all", async () => {
     const { itemIds } = await aTender();

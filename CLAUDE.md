@@ -1,15 +1,4 @@
-# awardley
-
-## Issues
-
-Issues live as GitHub issues in `mikepeerawit/awardley`, managed with the `gh` CLI.
-
-## Domain docs
-
-Single-context: the glossary is `CONTEXT.md` and the decisions are `docs/adr/`, both at the repo root. Read the ADRs that touch an area before working in it.
-
-- Name domain concepts (in issues, code, tests, commits) with the terms `CONTEXT.md` defines; don't drift to synonyms it avoids.
-- If a change contradicts an ADR, say so explicitly rather than silently overriding it.
+Before working in an area, read its ADRs in `docs/adr/`; if a change contradicts one, say so. Use the terms of `CONTEXT.md`, not the synonyms it avoids.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

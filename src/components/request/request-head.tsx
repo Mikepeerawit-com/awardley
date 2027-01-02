@@ -22,6 +22,7 @@ export function RequestHead({
   tender,
   state,
   isOwner,
+  isOrdering,
   today,
   timezone,
   children,
@@ -29,6 +30,8 @@ export function RequestHead({
   tender: Tender;
   state: RequestState;
   isOwner: boolean;
+  /** Something won is still to be ordered, which takes the place of the result below. */
+  isOrdering: boolean;
   /** The org's day. */
   today: string;
   timezone: string;
@@ -68,6 +71,11 @@ export function RequestHead({
         >
           {over ? (
             <>
+              {isOrdering && step.kind === "result" ? (
+                <Fact label={t("request.result")}>
+                  {t("request.wonOf", { won: step.won, offered: step.offered })}
+                </Fact>
+              ) : null}
               {tender.submittedAt === null ? null : (
                 <Fact label={t("request.sentOn")}>{say(dayOf(tender.submittedAt))}</Fact>
               )}

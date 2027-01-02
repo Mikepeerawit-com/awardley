@@ -1,5 +1,7 @@
 import "server-only";
 
+import { createHash } from "node:crypto";
+
 import { currentUser, type SessionUser } from "@/lib/auth/session";
 import { shownElsewhere } from "@/lib/org/shown-org";
 import { createSessionClient, type SessionCookieStore } from "@/lib/supabase/session-client";
@@ -51,6 +53,41 @@ export async function pictureAddress(
     .createSignedUrl(path, readLinkSeconds);
 
   return data?.signedUrl ?? null;
+}
+
+/** The pictures beside a paper's form, and what a download of it is held to. */
+export type PagePictures = {
+  /** Addresses good for the hour. The signature is the reader's own, and the stamp an Org Admin's. */
+  pictures: PaperPictures<string>;
+  /** Says which signature and stamp are on the page, so that a tick is for them and no others. */
+  signMark: string;
+  /** There is one and it could not be read. No file is made without it that should have it. */
+  isLogoMissing: boolean;
+  isSignatureOrStampMissing: boolean;
+};
+
+export async function pagePictures(
+  logoPath: string | null,
+  paths: { signature: string | null; stamp: string | null },
+  store: SessionCookieStore,
+): Promise<PagePictures> {
+  const [logo, signature, stamp] = await Promise.all([
+    pictureAddress(logoPath, store),
+    pictureAddress(paths.signature, store),
+    pictureAddress(paths.stamp, store),
+  ]);
+
+  return {
+    pictures: { logo, signature, stamp },
+    signMark: createHash("sha256")
+      .update(JSON.stringify([signature && paths.signature, stamp && paths.stamp]))
+      .digest("hex")
+      .slice(0, 16),
+    isLogoMissing: logoPath !== null && logo === null,
+    isSignatureOrStampMissing:
+      (paths.signature !== null && signature === null) ||
+      (paths.stamp !== null && stamp === null),
+  };
 }
 
 /**

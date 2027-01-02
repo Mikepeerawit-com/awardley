@@ -137,6 +137,25 @@ it("keeps what was typed while its own save was on its way", async () => {
   );
 });
 
+it("keeps a note that was put back while the save before it was on its way", async () => {
+  draw(unsaved);
+
+  const answer = hold(server.save);
+
+  await userEvent.type(note(), "Delivered");
+  await userEvent.tab();
+  await userEvent.clear(note());
+  await userEvent.tab();
+  await answer({ id: "a-draft", version: 1 });
+
+  expect(server.save).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      draft: { id: "a-draft", version: 1 },
+      terms: expect.objectContaining({ note: "" }),
+    }),
+  );
+});
+
 it("shows terms that another tab brought back, though this one had them once", async () => {
   const readAgain = draw(unsaved);
 

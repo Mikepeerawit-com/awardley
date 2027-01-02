@@ -621,6 +621,29 @@ describe("the next step when every item has a price chosen", () => {
     }
   });
 
+  it("keeps a won item to order when its chosen price is gone, and leads to a price", () => {
+    const item = (id: string, quotes: ReturnType<typeof aPrice>[]) =>
+      anItem({ id, productName: "Gauze", quotes, selectedQuoteId: null, outcome: "won" });
+    const view = (...items: ReturnType<typeof item>[]) =>
+      ownersView(items, {
+        orders: { toOrder: [], withoutPrice: items.map(({ id }) => id), orders: [], isUnread: false },
+      });
+    const names = (text: string) => (name: string) => name.startsWith(`${text}: `);
+    const { container, unmount } = draw(view(item("one", [aPrice({ id: "a", tenderItemId: "one" })])));
+    const step = () => container.querySelector("[aria-labelledby='next-step'] p")!.textContent;
+
+    expect(step()).toBe("Choose a price for item 1.");
+    expect(screen.getByRole("region", { name: messages.purchaseOrder.toOrder }).textContent)
+      .toContain("Gauze");
+    expect(screen.getAllByRole("button", { name: names("Choose price") })).toHaveLength(2);
+    unmount();
+
+    draw(view(item("one", [])));
+    for (const link of screen.getAllByRole("button", { name: names("Add price") })) {
+      expect(link.getAttribute("href")).toBe("/tenders/a-tender/items/one/quote");
+    }
+  });
+
   it("can still be marked as sent by hand when something could not be read", async () => {
     const item = anItem({ id: "one", quotes: [aPrice({ id: "a" })], selectedQuoteId: "a" });
 

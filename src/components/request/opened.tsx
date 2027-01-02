@@ -109,7 +109,7 @@ export function GoToItem({
   itemId: string;
   what?: "item" | "people";
   children: ReactNode;
-} & Pick<ComponentProps<typeof Button>, "variant" | "size" | "className">) {
+} & Pick<ComponentProps<typeof Button>, "variant" | "size" | "className" | "aria-label">) {
   const { open, setPeople } = useOpened();
 
   function go(event: MouseEvent) {

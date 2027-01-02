@@ -103,6 +103,12 @@ vi.mock("@/app/actions/paper-pictures", () => ({
   signPaperPictureAction: async () => ({ ok: false, reason: "failed" }),
   keepPaperPictureAction: async () => ({ ok: false, reason: "failed" }),
 }));
+vi.mock("@/app/actions/orders", () => ({
+  saveOrderAction: async () => ({ id: "an-order" }),
+  sendOrderAction: async () => ({}),
+  deleteDraftOrderAction: async () => ({}),
+  saveSupplierDetailsAction: async () => ({}),
+}));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: async () => ({}),
   updateQuoteAction: async () => ({}),

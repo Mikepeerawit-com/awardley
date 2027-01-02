@@ -9,6 +9,7 @@ import { listMembers, type Member } from "@/lib/org/members";
 import { orgSettingsOf } from "@/lib/org/org";
 import { noPlan, referenceImageCap, remainingUnderCap } from "@/lib/plan/plan";
 import { readPriceSheetItems } from "@/lib/price-sheet/items";
+import { requestOrders, type RequestOrders } from "@/lib/orders/current";
 import { currentQuotation, type CurrentQuotation } from "@/lib/quotation/current";
 import {
   priceSheetSummary,
@@ -106,6 +107,8 @@ export type TenderScreenData =
       groupMark: string | null;
       /** The draft, or the quotation that stands. Null where none was made. */
       quotation: CurrentQuotation | null;
+      /** What is still to be ordered, and the Purchase Orders there are. */
+      orders: RequestOrders | null;
     })
   | (TenderScreenFacts & {
       screen: "sourcing";
@@ -213,7 +216,7 @@ export async function loadTenderScreen(
 ): Promise<TenderScreenData> {
   const tenderRead = getTender(tenderId, orgId, store);
   const settingsRead = orgSettingsOf(orgId);
-  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems, toGroup, quotation] =
+  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems, toGroup, quotation, orders] =
     await Promise.all([
     tenderRead,
     listMembers(orgId),
@@ -231,6 +234,7 @@ export async function loadTenderScreen(
     ),
     // The database answers it to the Owner alone.
     currentQuotation(tenderId, store),
+    requestOrders(tenderId, store),
   ]);
 
   // Read beside the Tender and by its id alone, so they are its only once it is there: no Tender
@@ -283,6 +287,7 @@ export async function loadTenderScreen(
             : priceSheetSummary(tender?.clientName ?? "", sheetItems),
     groupMark: toGroup,
     quotation,
+    orders,
   };
 }
 

@@ -549,7 +549,8 @@
         "unread": "暂时无法读取全部内容，请刷新页面。",
         "client": "请记下客户的答复：还有 {count} 个产品项尚未答复。",
         "won": "{offered} 个产品项里中标 {won} 个。",
-        "nothing": "这里没有需要你处理的。"
+        "nothing": "这里没有需要你处理的。",
+        "order": "还有 {count} 个中标产品项要向 {suppliers} 家供应商采购。"
       },
       "key": {
         "sell": "填写售价",
@@ -640,7 +641,8 @@
       "notSaved": {
         "offline": "没有网络连接，内容没有发出。恢复联网后请重试。",
         "unanswered": "Awardley 还没有回应，网络连接就中断了，这项操作可能已经完成。再次点击之前，请先刷新页面查看。"
-      }
+      },
+      "wonOf": "{offered} 个产品项里中标 {won} 个"
     }
   },
   "quotes": {
@@ -1237,6 +1239,71 @@
     "file": {
       "cannotDownload": "无法下载此报价书，请返回并刷新页面。",
       "changed": "此报价书的内容已有变动，因此没有生成 PDF。请返回并刷新页面，重新查看。"
+    }
+  },
+  "purchaseOrder": {
+    "title": "采购单",
+    "plural": "采购单",
+    "about": "{supplier} · {count, plural, other {# 个中标产品项}}",
+    "toOrder": "待采购",
+    "suppliers": "{count, plural, other {# 家供应商}}",
+    "itemNumbers": "{count, plural, other {第 {numbers} 项}}",
+    "make": "制作采购单",
+    "orderFrom": "向 {supplier} 采购",
+    "orderFromIn": "向 {supplier} 采购（{currency}）",
+    "leaves": "全部下单后，供应商会从此列表中消失。",
+    "unread": "部分采购信息无法读取。",
+    "buyer": "采购人员",
+    "status": "状态",
+    "supplier": "供应商",
+    "sentOn": "{date} 已发出",
+    "kept": "此采购单保留发出时的原样。",
+    "quantityIn": "数量，{unit}",
+    "theyOffered": "供应商报价 {price}",
+    "otherUnit": "价格按每{unit}计，而客户询价的数量是 {quantity} {asked}。请核对数量。",
+    "leftOff": "不会列出客户名称和你的售价。",
+    "namesTheClient": "这里有客户的名称，供应商会看到。",
+    "deliverBy": "最迟交货日期",
+    "supplierReference": "供应商参考编号",
+    "note": "给供应商的备注",
+    "deliveryPlace": "交货地点",
+    "deliverTo": "送至 {place}",
+    "send": "标记为已发出",
+    "page": "供应商收到的内容",
+    "problem": {
+      "not_found": "无法更改此采购单，请返回客户询价。",
+      "not_on_plan": "你的套餐不包含采购单。",
+      "not_to_order": "这里有产品项不再需要向此供应商采购，请返回客户询价。",
+      "already_ordered": "这里有产品项已在另一份采购单上，请返回客户询价。",
+      "out_of_date": "这里有产品项不再是中标，或选定的价格已有变动。请删除此草稿，重新制作采购单。",
+      "changed": "打开此页面后内容已有变动，请重新查看。",
+      "invalid_quantity": "请填写大于零的数量。",
+      "invalid_price": "请填写价格，如 92 或 92.50。",
+      "invalid_date": "请选择今天或之后的日期。",
+      "too_long": "文字太长。",
+      "failed": "保存失败，请重试。"
+    },
+    "file": {
+      "cannotDownload": "无法下载此采购单，请返回并刷新页面。",
+      "changed": "此采购单的内容已有变动，因此没有生成 PDF。请返回并刷新页面，重新查看。"
+    }
+  },
+  "supplierDetails": {
+    "legalName": "法定名称",
+    "address": "地址",
+    "taxNumber": "税号",
+    "branch": "分支机构",
+    "contactPerson": "联系人",
+    "phone": "电话",
+    "email": "邮箱",
+    "help": "给此供应商的每份采购单都会使用。",
+    "save": "保存",
+    "saving": "保存中…",
+    "problem": {
+      "changed": "打开此页面后资料已有变动，请重新查看。",
+      "not_found": "无法更改此供应商，请刷新页面。",
+      "too_long": "文字太长。",
+      "failed": "保存失败，请重试。"
     }
   },
   "papers": {

@@ -138,6 +138,8 @@ describe("the v1 schema", () => {
     "clients",
     "quotations",
     "quotation_lines",
+    "purchase_orders",
+    "purchase_lines",
     "no_supplier_found",
     "fx_rates",
     "reminders",

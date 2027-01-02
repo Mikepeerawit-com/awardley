@@ -6,10 +6,12 @@ import type { ReactNode } from "react";
 import { PanelLink } from "@/components/panel/panel-link";
 import { AskForEveryItem, GoToItem } from "@/components/request/opened";
 import { RecordSubmissionButton } from "@/components/tenders/outcome-controls";
+import { lacks, orderFrom, PriceFor, suppliersIn } from "@/components/request/request-orders";
 import { together, type Names } from "@/components/tenders/request-step";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDay } from "@/components/use-day";
 import { todayIn } from "@/lib/calendar-date";
+import type { RequestOrders } from "@/lib/orders/current";
 import type { CurrentQuotation } from "@/lib/quotation/current";
 import type { NextStep } from "@/lib/tenders/next-step";
 import type { RequestItem } from "@/lib/tenders/request-items";
@@ -27,6 +29,7 @@ export function RequestNextStep({
   items,
   names,
   quotation,
+  orders,
   today,
   timezone,
 }: {
@@ -36,12 +39,19 @@ export function RequestNextStep({
   names: Names;
   /** The one to go back to. Its Owner's, and null for everybody else. */
   quotation: CurrentQuotation | null;
+  /** What is still to be ordered. As above. */
+  orders: RequestOrders | null;
   today: string;
   timezone: string;
 }) {
   const t = useTranslations("tenders.request");
   const list = useTranslations("tenders");
   const paper = useTranslations("quotation");
+  const order = useTranslations("purchaseOrder");
+  const toOrder = step.kind === "result" ? (orders?.toOrder ?? []) : [];
+  // Won, and not to be ordered before it has a price again.
+  const priceless =
+    step.kind === "result" ? items.filter(({ id }) => orders?.withoutPrice.includes(id)) : [];
   const say = useDay(today);
   const quotationPage = `/tenders/${tenderId}/quotation`;
   const { sentence, quiet, action } = says();
@@ -53,7 +63,7 @@ export function RequestNextStep({
   return (
     <section aria-labelledby="next-step" className="mt-5 lg:mt-4">
       <h2 id="next-step" className="text-ink-faint text-[13px] leading-5 lg:text-xs lg:leading-4">
-        {step.kind === "result" ? t("result") : list("columns.next")}
+        {step.kind === "result" && toOrder.length + priceless.length === 0 ? t("result") : list("columns.next")}
       </h2>
       <div className="mt-0.5 flex flex-col items-start gap-x-3 gap-y-3 lg:mt-1 lg:flex-row lg:flex-wrap lg:items-center lg:gap-y-1">
         <p className="min-w-0 text-sm font-medium break-words">{sentence}</p>
@@ -202,6 +212,37 @@ export function RequestNextStep({
           action: go(step.items[0], t("key.answer", { count: step.items.length })),
         };
       case "result":
+        if (toOrder.length > 0) {
+          return {
+            sentence: t("step.order", {
+              count: toOrder.flatMap(({ items }) => items).length,
+              suppliers: suppliersIn({ toOrder }),
+            }),
+            action: (
+              <Link
+                href={`/tenders/${tenderId}/order?item=${toOrder[0].items[0]}`}
+                prefetch={false}
+                className={buttonVariants()}
+              >
+                {orderFrom(order, toOrder[0], toOrder)}
+              </Link>
+            ),
+          };
+        }
+        if (priceless.length > 0) {
+          const [first] = priceless;
+          const why = lacks(first);
+          const alike = priceless.filter((one) => lacks(one) === why).map(({ id }) => id);
+
+          return {
+            sentence: t(
+              `step.${why}`,
+              which(alike, why === "answeredUnpriced" ? "itemsFirst" : "items"),
+            ),
+            action: <PriceFor tenderId={tenderId} item={first} />,
+          };
+        }
+
         return {
           sentence:
             step.won > 0

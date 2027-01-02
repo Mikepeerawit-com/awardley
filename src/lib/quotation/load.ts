@@ -1,14 +1,12 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
-
 import { currentUser } from "@/lib/auth/session";
 import { plusDays, todayIn } from "@/lib/calendar-date";
 import { inOrg } from "@/lib/org/in-org";
 import { orgSettingsOf } from "@/lib/org/org";
 import type { VatChoice } from "@/lib/papers/figures";
-import type { PaperPictures } from "@/lib/papers/paper";
-import { paperPicturePaths, pictureAddress } from "@/lib/papers/pictures";
+import { companySaid, type CompanyNow } from "@/lib/papers/company-details";
+import { pagePictures, paperPicturePaths, type PagePictures } from "@/lib/papers/pictures";
 import { createSessionClient, type SessionCookieStore } from "@/lib/supabase/session-client";
 import { ownsTender } from "@/lib/tenders/viewer";
 
@@ -16,7 +14,7 @@ import type { QuotationSays, QuotationTerms } from "./paper";
 import { isSameClient } from "./terms";
 
 /** Everything the quotation page draws, for the Tender's Owner and nobody else (ADR-0047). */
-export type QuotationView = {
+export type QuotationView = PagePictures & {
   tender: {
     id: string;
     reference: string;
@@ -50,13 +48,6 @@ export type QuotationView = {
   mark: string;
   /** What the company knows of this client, for a change of it to be made over. */
   client: { id: string | null; version: number | null };
-  /** Addresses good for the hour. The signature is the reader's own, and the stamp an Org Admin's. */
-  pictures: PaperPictures<string>;
-  /** Says which signature and stamp are on the page, so that a tick is for them and no others. */
-  signMark: string;
-  /** There is one and it could not be read. No file is made without it that should have it. */
-  isLogoMissing: boolean;
-  isSignatureOrStampMissing: boolean;
   mayStamp: boolean;
   /** The draft that is to replace the sent quotation on the page. */
   draft: string | null;
@@ -131,10 +122,8 @@ export async function loadQuotation(
   const isOfAnother =
     row !== undefined && !sent && !isSameClient(row.request_client, tender.client_name);
   const logoPath = sent ? row.company_logo_path : live.company.logo_path;
-  const [logo, signature, stamp, lastNote] = await Promise.all([
-    pictureAddress(logoPath, store),
-    pictureAddress(paths.signature, store),
-    pictureAddress(paths.stamp, store),
+  const [pictures, lastNote] = await Promise.all([
+    pagePictures(logoPath, paths, store),
     row === undefined || isOfAnother
       ? supabase.rpc("last_quotation_note", { tender: tenderId })
       : null,
@@ -178,15 +167,7 @@ export async function loadQuotation(
     leftOff: sent ? [] : live.left_off,
     mark: live.mark,
     client: { id: live.client_id, version: live.client_version },
-    pictures: { logo, signature, stamp },
-    signMark: createHash("sha256")
-      .update(JSON.stringify([signature && paths.signature, stamp && paths.stamp]))
-      .digest("hex")
-      .slice(0, 16),
-    isLogoMissing: logoPath !== null && logo === null,
-    isSignatureOrStampMissing:
-      (paths.signature !== null && signature === null) ||
-      (paths.stamp !== null && stamp === null),
+    ...pictures,
     mayStamp: caller.isOrgAdmin,
     draft: (sent && rows.find(({ sent_at }) => sent_at === null)?.number) || null,
     others: rows.flatMap(({ id, number, sent_at, replaced_by_id }) =>
@@ -226,14 +207,7 @@ function saidNow({ seller, client, company, lines }: QuotationNow): QuotationSay
       taxNumber: client.tax_number,
       branch: client.branch,
     },
-    company: {
-      nameTh: company.name_th,
-      nameEn: company.name_en,
-      addressTh: company.address_th,
-      addressEn: company.address_en,
-      taxNumber: company.tax_number,
-      branch: company.branch,
-    },
+    company: companySaid(company),
     lines: lines.map(lineOf),
   };
 }
@@ -296,15 +270,7 @@ export type QuotationNow = {
   client_version: number | null;
   seller: string;
   client: { name: string; address: string; tax_number: string; branch: string };
-  company: {
-    name_th: string;
-    name_en: string;
-    address_th: string;
-    address_en: string;
-    tax_number: string;
-    branch: string;
-    logo_path: string | null;
-  };
+  company: CompanyNow;
   lines: LineDbRow[];
   left_off: string[];
 };

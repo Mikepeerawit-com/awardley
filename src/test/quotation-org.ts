@@ -142,6 +142,7 @@ async function makeAdministrator(userId: string) {
 }
 
 const papers = [
+  "purchase_lines", "purchase_orders",
   "quotation_lines", "quotations", "document_counters", "clients", "signatures", "org_stamps",
   "org_paper_details",
 ];

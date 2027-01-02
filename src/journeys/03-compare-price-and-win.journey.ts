@@ -52,6 +52,7 @@ const fixturesByLocale: Record<
     /** The next step once a price is chosen, and once the client has said yes. */
     sellNext: string;
     won: string;
+    orderNext: string;
   }
 > = {
   en: {
@@ -70,7 +71,8 @@ const fixturesByLocale: Record<
     outcomeLabel: "Client's answer for Disposable isolation gowns",
     coveragePriced: "1 of 1 item with a selling price",
     sellNext: "Fill in the selling price for item 1, then make the quotation.",
-    won: "Won 1 of 1 item.",
+    won: "Won 1 of 1 item",
+    orderNext: "Order 1 won item from 1 supplier.",
   },
   "zh-Hans": {
     orgName: "椴木健康伙伴",
@@ -88,7 +90,8 @@ const fixturesByLocale: Record<
     outcomeLabel: "客户对 一次性隔离衣 的答复",
     coveragePriced: "共 1 个产品项，1 个有售价",
     sellNext: "请先填写第 1 项的售价，再制作报价书。",
-    won: "1 个产品项里中标 1 个。",
+    won: "1 个产品项里中标 1 个",
+    orderNext: "还有 1 个中标产品项要向 1 家供应商采购。",
   },
 };
 
@@ -297,6 +300,8 @@ describe.each<Locale>(["en", "zh-Hans"])(
         // Asked first, because the people who gave a price are told at once.
         await page.getByRole("button", { name: t.tenders.outcome.mark.won, exact: true }).click();
         await waitVisible(page.getByText(data.won, { exact: true }));
+        // What was won is still to be ordered, and that is the next step.
+        await waitVisible(page.getByText(data.orderNext, { exact: true }));
 
         // Return to the worklist: a fully won Tender leaves the open list.
         await goBack(page, t);

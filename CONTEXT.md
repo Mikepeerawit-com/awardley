@@ -200,7 +200,7 @@ _Avoid_: status, stage, state
 
 **Next Step**:
 The one thing a Tender asks of the person reading it: ask somebody for prices, add a price,
-wait for a colleague, choose, make the quotation, write down the client's answers. Derived
+wait for a colleague, choose, make the quotation, write down the client's answers, order what was won. Derived
 on every read from what that reader may already know, never stored, and therefore different
 for two people looking at one Tender. The Owner's follows everybody's answers; an Item they
 find prices for themselves and have not answered is said under it, as **Not Yet Sourced** is
@@ -497,8 +497,8 @@ Its states are facts — **Draft**, **Sent**, **Confirmed**, **Cancelled** — r
 dates the way Progress is, not a column somebody sets. Sent is the human's record that
 the Supplier was given the document, by whatever channel; the app does not send it.
 Confirmed carries the day the Supplier promised. A Draft may be deleted; a Sent order is
-only ever Cancelled, because the Supplier has seen it.
-_Not built yet_.
+only ever Cancelled, because the Supplier has seen it. Confirmed and Cancelled are not built
+yet, and until they are a Sent order stays as it is (ADR-0048).
 _Label_: en "Purchase order" · zh 采购单; the states en "Draft" / "Sent" / "Confirmed" /
 "Cancelled" · zh 草稿 / 已发出 / 已确认 / 已取消.
 _Avoid_: PO as a label (it is fine in conversation), order, sales order, requisition
@@ -508,8 +508,8 @@ One Tender Item on one Purchase Order: quantity, unit price and currency, pre-fi
 from the Selected Quote and then edited, because clients award fewer than they asked for
 and suppliers move on price once the order is real. Keeps a pointer to the Quote it came
 from, and **never writes back to it or to Landed Cost** — what was quoted, what the Bid
-was costed on and what we actually bought at are three facts (ADR-0042).
-_Not built yet_.
+was costed on and what we actually bought at are three facts (ADR-0042). It carries the name of what the Supplier offered, which on an
+Alternative is not the name the client asked for.
 _Label_: the document shows items, not "lines"; the word is ours.
 _Avoid_: line item, order item, PO line
 
@@ -517,10 +517,17 @@ _Avoid_: line item, order item, PO line
 A won Tender Item whose ordered quantity — summed over its Purchase Lines on orders not
 Cancelled — is short of what was won. Derived, never stored. The purchasing counterpart
 of Not Yet Sourced: the finishable list of what the win still obliges us to buy, which
-empties by raising orders and refills when one is Cancelled or an Outcome is cleared.
-_Not built yet_.
+empties by raising orders and refills when one is Cancelled or an Outcome is cleared. For now an
+Item is on one order at most, and one that is on a Draft or a Sent order is off the list whatever
+its quantity (ADR-0048).
 _Label_: named by what is owed rather than by its condition — en "To order" · zh 待采购.
 _Avoid_: unordered, pending purchase, open, backlog
+
+**Supplier Details**:
+A Supplier's legal name, address, tax number and branch as they stand on a paper, and the contact
+person and how to reach them, which do not. Typed once on a Purchase Order and used again for
+every order to them.
+_Avoid_: vendor record, supplier profile
 
 ### Identity
 

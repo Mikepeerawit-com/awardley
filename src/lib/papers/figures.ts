@@ -53,14 +53,19 @@ export function paperFigures(
   };
 }
 
-/** `"1,920.5"` as `"1920.50"`, a blank as nothing off, and null for what is not an amount. */
-export function parseMoney(typed: string): Money | null {
+/**
+ * `"1,920.5"` as `"1920.50"`, a blank as nothing off, and null for what is not an amount.
+ * A price each may have the four decimals it is stored with.
+ */
+export function parseMoney(typed: string, decimals: 2 | 4 = 2): Money | null {
   const text = plainForms(typed).trim();
 
   if (text === "") return "0.00";
-  if (!/^(\d{1,12}|\d{1,3}(,\d{3}){1,3})(\.\d{1,2})?$/.test(text)) return null;
+  if (!/^(\d{1,12}|\d{1,3}(,\d{3}){1,3})(\.\d{1,4})?$/.test(text)) return null;
 
   const [whole, part = ""] = text.replaceAll(",", "").split(".");
+
+  if (part.length > decimals) return null;
 
   return `${whole.replace(/^0+(?=\d)/, "")}.${part.padEnd(2, "0")}`;
 }

@@ -65,3 +65,26 @@ export async function setCompanyDetails(
 
   return error.code === "23514" ? "too_long" : "save_failed";
 }
+
+/** As the database answers it for a paper. */
+export type CompanyNow = {
+  name_th: string;
+  name_en: string;
+  address_th: string;
+  address_en: string;
+  tax_number: string;
+  branch: string;
+  logo_path: string | null;
+};
+
+/** Each field by name, and no path of a picture among them. */
+export function companySaid(company: CompanyNow): PaperCompany {
+  return {
+    nameTh: company.name_th,
+    nameEn: company.name_en,
+    addressTh: company.address_th,
+    addressEn: company.address_en,
+    taxNumber: company.tax_number,
+    branch: company.branch,
+  };
+}

@@ -669,11 +669,14 @@ describe("listWorklist", () => {
           viewerId: reader.id,
         });
 
+        const calls = sent.mock.calls.map(
+          ([input, init]) => `${input instanceof Request ? input.url : input} ${init?.body ?? ""}`,
+        );
+
         // The two questions about answers: who was Quoted, and who found no supplier.
-        return sent.mock.calls
-          .map(([input, init]) => `${input instanceof Request ? input.url : input} ${init?.body ?? ""}`)
-          .filter((call) => /items_with_quotes|no_supplier_found|\/quotes\?/.test(call))
-          .join("\n");
+        return [/items_with_quotes|\/quotes\?/, /no_supplier_found/].map((question) =>
+          calls.filter((call) => question.test(call)).join("\n"),
+        );
       } finally {
         sent.mockRestore();
       }
@@ -683,12 +686,15 @@ describe("listWorklist", () => {
     await addAssignee({ tenderItemId: finished.itemIds[0], userId: colleague.id }, store);
 
     for (const reader of [owner, colleague]) {
-      const mine = await askedAbout(landingFilter, reader);
+      for (const calls of await askedAbout(landingFilter, reader)) {
+        expect(calls).toContain(open.itemIds[0]);
+        expect(calls).not.toContain(finished.itemIds[0]);
+      }
 
-      expect(mine).toContain(open.itemIds[0]);
-      expect(mine).not.toContain(finished.itemIds[0]);
-      // Everything draws it, so there it is asked about.
-      expect(await askedAbout(everything, reader)).toContain(finished.itemIds[0]);
+      // Everything draws it, so there both are asked about it.
+      for (const calls of await askedAbout(everything, reader)) {
+        expect(calls).toContain(finished.itemIds[0]);
+      }
     }
   });
 

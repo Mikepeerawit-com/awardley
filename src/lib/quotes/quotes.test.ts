@@ -953,6 +953,28 @@ describe("No Supplier Found", () => {
     ]);
   });
 
+  it("is read at once, and the same, where the Items are known already", async () => {
+    const store = await signedInAs(assignee.email);
+
+    await recordNoSupplierFound({ tenderItemId: itemId, note: null }, store);
+
+    const readHere = await listItemSourcing(tenderId, store);
+    const sent = vi.spyOn(globalThis, "fetch");
+
+    try {
+      const sourcing = await listItemSourcing(tenderId, store, [itemId]);
+      const tables = sent.mock.calls
+        .map(([input]) => new URL(input instanceof Request ? input.url : input).pathname)
+        .map((path) => path.split("/").at(-1));
+
+      expect(tables.sort()).toEqual(["no_supplier_found", "quotes"]);
+      expect(sourcing).toEqual(readHere);
+      expect(sourcing.get(itemId)?.noSupplierFound).toHaveLength(1);
+    } finally {
+      sent.mockRestore();
+    }
+  });
+
   it("takes a second press as the same record, not a conflict", async () => {
     const store = await signedInAs(assignee.email);
 

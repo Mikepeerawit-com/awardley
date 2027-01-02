@@ -832,21 +832,17 @@ export async function itemsAllRuledOut(
  * is **Not Yet Sourced** — the third state, and the only one that is overdue: nobody has
  * quoted it and nobody has said they could not. That absence is the whole point, so it is
  * left as an absence rather than materialised into a row of zeroes.
+ *
+ * `known` is every Item of the Tender, from a caller who has just read them. Without it they are
+ * read here first, and everything else waits for that.
  */
 export async function listItemSourcing(
   tenderId: string,
   store: SessionCookieStore,
+  known?: string[],
 ): Promise<Map<string, ItemSourcing>> {
   const supabase = createSessionClient(store);
-  const items = await everyRow<{ id: string }>((from, to) =>
-    supabase
-      .from("tender_items")
-      .select("id")
-      .eq("tender_id", tenderId)
-      .order("id")
-      .range(from, to),
-  );
-  const itemIds = items.map((item) => item.id);
+  const itemIds = known ?? (await itemIdsOf(tenderId, supabase));
   const sourcing = new Map<string, ItemSourcing>();
 
   if (itemIds.length === 0) return sourcing;
@@ -859,31 +855,32 @@ export async function listItemSourcing(
     return existing;
   };
 
-  const quotes = await everyRowAbout<{ tender_item_id: string }>(itemIds, (ids, from, to) =>
-    supabase
-      .from("quotes")
-      .select("tender_item_id")
-      .in("tender_item_id", ids)
-      .order("id")
-      .range(from, to),
-  );
+  const [quotes, refusals] = await Promise.all([
+    everyRowAbout<{ tender_item_id: string }>(itemIds, (ids, from, to) =>
+      supabase
+        .from("quotes")
+        .select("tender_item_id")
+        .in("tender_item_id", ids)
+        .order("id")
+        .range(from, to),
+    ),
+    everyRowAbout<NoSupplierFoundDbRow>(itemIds, (ids, from, to) =>
+      supabase
+        .from("no_supplier_found")
+        .select("tender_item_id, user_id, note, created_at, user:users(name)")
+        .in("tender_item_id", ids)
+        // Oldest first, so the refusals read in the order they were entered. `no_supplier_found`
+        // has no `id`; `user_id` is the other half of its key, and it is what settles two
+        // colleagues who answered inside the same clock tick. The Item is the rest of the key.
+        .order("created_at")
+        .order("user_id")
+        .order("tender_item_id")
+        .range(from, to)
+        .overrideTypes<NoSupplierFoundDbRow[], { merge: false }>(),
+    ),
+  ]);
 
   for (const quote of quotes) entry(quote.tender_item_id).quoteCount += 1;
-
-  const refusals = await everyRowAbout<NoSupplierFoundDbRow>(itemIds, (ids, from, to) =>
-    supabase
-      .from("no_supplier_found")
-      .select("tender_item_id, user_id, note, created_at, user:users(name)")
-      .in("tender_item_id", ids)
-      // Oldest first, so the refusals read in the order they were entered. `no_supplier_found`
-      // has no `id`; `user_id` is the other half of its key, and it is what settles two
-      // colleagues who answered inside the same clock tick. The Item is the rest of the key.
-      .order("created_at")
-      .order("user_id")
-      .order("tender_item_id")
-      .range(from, to)
-      .overrideTypes<NoSupplierFoundDbRow[], { merge: false }>(),
-  );
 
   for (const refusal of refusals) {
     entry(refusal.tender_item_id).noSupplierFound.push({
@@ -895,6 +892,19 @@ export async function listItemSourcing(
   }
 
   return sourcing;
+}
+
+async function itemIdsOf(tenderId: string, supabase: SupabaseClient): Promise<string[]> {
+  const items = await everyRow<{ id: string }>((from, to) =>
+    supabase
+      .from("tender_items")
+      .select("id")
+      .eq("tender_id", tenderId)
+      .order("id")
+      .range(from, to),
+  );
+
+  return items.map((item) => item.id);
 }
 
 /**

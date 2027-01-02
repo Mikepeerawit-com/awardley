@@ -9,6 +9,7 @@ import { listMembers, type Member } from "@/lib/org/members";
 import { orgSettingsOf } from "@/lib/org/org";
 import { noPlan, referenceImageCap, remainingUnderCap } from "@/lib/plan/plan";
 import { readPriceSheetItems } from "@/lib/price-sheet/items";
+import { currentQuotation, type CurrentQuotation } from "@/lib/quotation/current";
 import {
   priceSheetSummary,
   type PriceSheetSummary,
@@ -103,6 +104,8 @@ export type TenderScreenData =
        * {@link groupMark} has it. Null where there is none.
        */
       groupMark: string | null;
+      /** The draft, or the quotation that stands. Null where none was made. */
+      quotation: CurrentQuotation | null;
     })
   | (TenderScreenFacts & {
       screen: "sourcing";
@@ -210,7 +213,8 @@ export async function loadTenderScreen(
 ): Promise<TenderScreenData> {
   const tenderRead = getTender(tenderId, orgId, store);
   const settingsRead = orgSettingsOf(orgId);
-  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems, toGroup] = await Promise.all([
+  const [tender, members, settings, pictures, itsFiles, itsSheet, sheetItems, toGroup, quotation] =
+    await Promise.all([
     tenderRead,
     listMembers(orgId),
     settingsRead,
@@ -225,6 +229,8 @@ export async function loadTenderScreen(
     tenderRead.then((read) =>
       ownsTender({ ownerUserId: read?.ownerUserId ?? null, callerId }) ? groupMark(orgId) : null,
     ),
+    // The database answers it to the Owner alone.
+    currentQuotation(tenderId, store),
   ]);
 
   // Read beside the Tender and by its id alone, so they are its only once it is there: no Tender
@@ -276,6 +282,7 @@ export async function loadTenderScreen(
             ? "unreadable"
             : priceSheetSummary(tender?.clientName ?? "", sheetItems),
     groupMark: toGroup,
+    quotation,
   };
 }
 

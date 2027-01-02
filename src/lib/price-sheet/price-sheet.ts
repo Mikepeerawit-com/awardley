@@ -188,6 +188,8 @@ export function priceSheet(
 }
 
 // ── Money, in whole cents ───────────────────────────────────────────────────────────
+//
+// The papers the company sends are added up with these too (`lib/papers/figures`).
 
 type Cents = { net: bigint; vat: bigint };
 
@@ -203,7 +205,10 @@ export function netCents(perUnit: number, quantity: number): bigint {
   return divided(scaled(perUnit, 4) * scaled(quantity, 3), 100_000);
 }
 
-function lineCents(item: PriceSheetSource, rate: VatRate): Cents | null {
+export function lineCents(
+  item: Pick<PriceSheetSource, "sellingPricePerUnit" | "quantity">,
+  rate: VatRate,
+): Cents | null {
   if (item.sellingPricePerUnit === null) return null;
 
   const net = netCents(item.sellingPricePerUnit, item.quantity);
@@ -217,7 +222,7 @@ function scaled(value: number, decimals: number): bigint {
 }
 
 /** Half up. Nothing here is ever negative. */
-function divided(amount: bigint, by: number): bigint {
+export function divided(amount: bigint, by: number): bigint {
   return (amount + BigInt(by / 2)) / BigInt(by);
 }
 

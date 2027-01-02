@@ -57,10 +57,11 @@ describe.each([
   ["en", en],
   ["zh-Hans", zhHans],
 ])("Settings, in %s", (locale, messages) => {
-  const four: [string, string][] = [
+  const five: [string, string][] = [
     ["/settings/people", messages.nav.people],
     ["/settings/group-robot", messages.nav.groupRobot],
     ["/settings/currency-conversion", messages.nav.currencyConversion],
+    ["/settings/papers", messages.nav.papers],
     ["/settings/billing", messages.nav.billing],
   ];
 
@@ -91,13 +92,13 @@ describe.each([
     },
   );
 
-  it("offers an Org Admin the company's four pages, under the company's name", () => {
+  it("offers an Org Admin the company's five pages, under the company's name", () => {
     index(administrator);
 
-    expect(rowsIn(screen.getByRole("region", { name: "Siam Harbor Trading" }))).toEqual(four);
+    expect(rowsIn(screen.getByRole("region", { name: "Siam Harbor Trading" }))).toEqual(five);
     expect(
       rowsIn(screen.getByRole("navigation", { name: messages.nav.settingsPages })),
-    ).toEqual(four);
+    ).toEqual(five);
   });
 
   it("offers a member who is not an Org Admin none of them, and no heading over nothing", () => {
@@ -115,12 +116,12 @@ describe.each([
 
     // Plan is where the money layer is bought (#180), so withholding it with the page it
     // buys would hide the upgrade behind the upgrade.
-    const three = four.filter(([href]) => href !== "/settings/currency-conversion");
+    const fourLeft = five.filter(([href]) => href !== "/settings/currency-conversion");
 
-    expect(rowsIn(screen.getByRole("region", { name: "Siam Harbor Trading" }))).toEqual(three);
+    expect(rowsIn(screen.getByRole("region", { name: "Siam Harbor Trading" }))).toEqual(fourLeft);
     expect(
       rowsIn(screen.getByRole("navigation", { name: messages.nav.settingsPages })),
-    ).toEqual(three);
+    ).toEqual(fourLeft);
   });
 
   it("gives everybody their company, their language, light or dark and the way out", () => {
@@ -175,7 +176,7 @@ describe("every page of Settings", () => {
     const paths = [...new Set(rowsIn(drawn).map(([href]) => href))];
 
     // The empty case would pass the comparison below in silence.
-    expect(paths).toHaveLength(4);
+    expect(paths).toHaveLength(5);
     expect(
       paths.map((path) => [
         path,

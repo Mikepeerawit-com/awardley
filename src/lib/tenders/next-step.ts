@@ -101,7 +101,11 @@ export type NextStep =
   | { kind: "no_supplier"; items: string[] }
   /** Won or lost, says the client's answer, and nobody has recorded a price for them. */
   | { kind: "answered_unpriced"; items: string[] }
-  /** Every price is chosen; `unsold` are the Items on the sheet without a selling price. */
+  /**
+   * Every price is chosen, and the quotation is to be made. One Item with a selling price is
+   * enough for it: the quotation leaves the rest off and says which. `unsold` are the Items to
+   * price first, which is all of them or none.
+   */
   | { kind: "price_sheet"; unsold: string[] }
   /** Every price is chosen, on a plan without a price sheet to send anybody to. */
   | { kind: "chosen" }
@@ -256,7 +260,10 @@ function ownersStep(
 
   switch (priceSheet) {
     case "yes":
-      return { kind: "price_sheet", unsold: ids(offered.filter((item) => item.sold !== true)) };
+      return {
+        kind: "price_sheet",
+        unsold: offered.some((item) => item.sold === true) ? [] : ids(offered),
+      };
     case "no":
       return { kind: "chosen" };
     case "unread":

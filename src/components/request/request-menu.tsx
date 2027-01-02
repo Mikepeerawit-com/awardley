@@ -17,9 +17,9 @@ import { whileBusy } from "@/components/ui/keeps-focus";
 import type { Member } from "@/lib/org/members";
 
 /**
- * **What can be done with the whole client request**, behind the "···" at the top: the price
- * sheet, the people for every Item with no price yet, marking it as sent and taking that back,
- * and its form. The next step opens the same box of people, and it then stands under that.
+ * **What can be done with the whole client request**, behind the "···" at the top: the first
+ * quotation, the price sheet, the people for every Item with no price yet, marking it as sent and
+ * taking that back, and its form. The next step opens the same box of people, and it then stands under that.
  *
  * `owner` is null for a colleague, who may correct the client request and nothing else here:
  * only the Owner records what was sent and has a price sheet (ADR-0044).
@@ -32,6 +32,8 @@ export function RequestMenu({
   owner: {
     /** False on a plan without one, or on a plan that could not be read. */
     priceSheet: boolean;
+    /** None was made yet. Once one is, the next step leads to it. */
+    mayMakeQuotation: boolean;
     isSent: boolean;
     /** Who is on each Item with no price yet, and who there is to ask. */
     asking: { finders: string[][]; members: Member[]; readerId: string };
@@ -39,6 +41,7 @@ export function RequestMenu({
 }) {
   const t = useTranslations("tenders");
   const sheet = useTranslations("priceSheet");
+  const quotation = useTranslations("quotation");
   const { people, setPeople } = useOpened();
   const [view, setView] = useState<"menu" | "people" | null>(null);
   // Every Item priced, there is nobody to ask, and the box is not offered.
@@ -74,6 +77,11 @@ export function RequestMenu({
         <PeopleForAll tenderId={tenderId} {...asking} />
       ) : (
         <>
+          {owner?.mayMakeQuotation ? (
+            <Link href={`/tenders/${tenderId}/quotation`} prefetch={false} className={menuRow}>
+              {quotation("make")}
+            </Link>
+          ) : null}
           {owner?.priceSheet ? (
             <Link href={`/tenders/${tenderId}/price-sheet/edit`} prefetch={false} className={menuRow}>
               {sheet("open")}

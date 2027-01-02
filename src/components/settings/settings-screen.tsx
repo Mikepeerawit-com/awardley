@@ -30,6 +30,7 @@ const pages = [
     // money layer has nothing to set here, and the page itself refuses with `notFound()`.
     moneyLayerOnly: true,
   },
+  { at: "papers", href: "/settings/papers", label: "papers" },
   // Deliberately **not** `moneyLayerOnly` (#180). It is where the plan is bought, and
   // withholding it from a free organisation would hide the upgrade behind the upgrade.
   { at: "billing", href: "/settings/billing", label: "billing" },
@@ -121,17 +122,20 @@ export function SettingsScreen({
   at,
   moneyLayer,
   orgId,
+  isOrgAdmin = true,
   children,
 }: {
   at: SettingsPageName;
   moneyLayer: boolean;
+  /** False only on Papers, where everybody has a signature of their own. */
+  isOrgAdmin?: boolean;
   /** Whose page this is, for the forms on it to say. */
   orgId: string;
   children: ReactNode;
 }) {
   return (
     <PageOrg orgId={orgId}>
-      <SettingsTop at={at} isOrgAdmin moneyLayer={moneyLayer} />
+      <SettingsTop at={at} isOrgAdmin={isOrgAdmin} moneyLayer={moneyLayer} />
       <ScreenBody measure="42rem" flush>
         <ShownOrg orgId={orgId}>{children}</ShownOrg>
       </ScreenBody>

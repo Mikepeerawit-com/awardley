@@ -5,6 +5,12 @@ import { refuseMixedDeployment } from "./src/lib/deploy/live-project.mts";
 import { migrationsOnDiskEnv } from "./src/lib/schema/migrations-on-disk.mts";
 
 const nextConfig: NextConfig = {
+  // It reads files of its own beside its code, so it is left in node_modules.
+  serverExternalPackages: ["pdfkit"],
+  // The fonts of a PDF are read by name at run time, which the build cannot see.
+  outputFileTracingIncludes: {
+    "/tenders/\\[id\\]/quotation/\\[quotationId\\]": ["src/lib/papers/fonts/*"],
+  },
   env: {
     // Read from `supabase/migrations/` here, at build time, because `supabase/` is not
     // part of a deployed bundle and `/api/health` has to know what this build expects in

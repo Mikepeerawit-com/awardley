@@ -39,6 +39,8 @@ import { EditTenderForm } from "@/components/tenders/edit-tender-form";
 import { ListScreen } from "@/components/tenders/list-screen";
 import { MyWorkList } from "@/components/tenders/my-work-list";
 import { PriceSheetScreen } from "@/components/price-sheet/price-sheet-screen";
+import { PapersForm } from "@/components/admin/papers-form";
+import { QuotationScreen } from "@/components/quotation/quotation-screen";
 import { NewTenderForm } from "@/components/tenders/new-tender-form";
 import { ReferenceImageGallery } from "@/components/tenders/reference-image-gallery";
 import { ReferenceImageUploader } from "@/components/tenders/reference-image-uploader";
@@ -57,6 +59,7 @@ import { instantDayFormat } from "@/lib/calendar-date";
 // imported from it would throw the moment a browser test loaded this file.
 import type { SheetItem } from "@/lib/comparison/sheet";
 import { rankQuotes } from "@/lib/comparison/ranking";
+import type { QuotationView } from "@/lib/quotation/load";
 import type { QuotePhoto } from "@/lib/images/quote-photos";
 import type { TenderFile } from "@/lib/files/files";
 import type { ReferenceImage } from "@/lib/images/reference-images";
@@ -475,6 +478,19 @@ export function screens(m: Messages) {
       flush: true,
       at: "requests",
       body: <PriceSheetScreen view={{ ...readyView, priceSheet: "unreadable" }} today={fixtureToday} />,
+    },
+    "a quotation, not yet sent": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <QuotationScreen view={quotationView} today={fixtureToday} />,
+    },
+    // One that replaced another, with the longest words there are and no VAT of ours.
+    "a quotation, sent": {
+      measure: null,
+      flush: true,
+      at: "requests",
+      body: <QuotationScreen view={sentQuotationView} today={fixtureToday} />,
     },
     // Sent, and answered for by the client in part: the Outcome comes first in an opened Item.
     "a tender, with the client": {
@@ -939,6 +955,19 @@ export function screens(m: Messages) {
             <ConvertedInto currency={tender.reportingCurrency} />
           </SettingsHead>
           <CurrencyConversionForm percent={2.5} />
+        </SettingsBody>
+      ),
+    },
+    "the papers screen": {
+      measure: 672,
+      at: "settings",
+      body: (
+        <SettingsBody at="papers">
+          <PapersForm
+            company={company}
+            details={quotationView.says.company}
+            pictures={{ logo: null, stamp: null, signature: null }}
+          />
         </SettingsBody>
       ),
     },
@@ -2750,6 +2779,144 @@ const unbrokenSheetItems: SheetItem[] = items.slice(0, 2).map((item, index) => {
 });
 
 /** Two of them that differ only at the end. */
+const quotationView: QuotationView = {
+  tender: {
+    id: "a-tender",
+    reference: "T-1012",
+    clientName: "Laem Chabang Packaging",
+    title: "Carton sealer spare parts",
+    currency: "THB",
+  },
+  quotation: {
+    id: "a-quotation",
+    number: "QT202701050001",
+    version: 1,
+    sentOn: null,
+    replacedBy: null,
+  },
+  date: "2027-01-05",
+  vatRate: 700,
+  terms: {
+    discount: "920.00",
+    goodUntil: "2027-02-04",
+    note: "ราคารวมค่าจัดส่งแล้ว\nชำระเงินภายใน 30 วันหลังส่งสินค้า",
+    vat: "before",
+  },
+  noteIsTheLast: true,
+  isTypedForAnother: true,
+  noteOfAnother: { clientName: unbrokenProduct, note: "Delivered" },
+  says: {
+    seller: "Mali Chen",
+    client: {
+      name: "Laem Chabang Packaging Co., Ltd.",
+      address: "99/1 Sample Road, Bangkok 10000",
+      taxNumber: "0-0000-00000-00-0",
+      branch: "",
+    },
+    company: {
+      nameTh: "บริษัท ตัวอย่างการค้า จำกัด",
+      nameEn: "Sample Trading Co., Ltd.",
+      addressTh: "99/2 ถนนตัวอย่าง กรุงเทพมหานคร 10000",
+      addressEn: "99/2 Sample Road, Bangkok 10000",
+      taxNumber: "0-0000-00000-00-0",
+      branch: "สำนักงานใหญ่",
+    },
+    lines: [
+      {
+        name: "Cutting blade, 120 mm",
+        offeredInstead: null,
+        quantity: 20,
+        unit: "piece",
+        unitPrice: 260,
+      },
+      {
+        name: "Rubber drive belt, 50 mm",
+        offeredInstead: null,
+        quantity: 12,
+        unit: "piece",
+        unitPrice: 560,
+      },
+      {
+        name: "Pressure roller, 40 mm",
+        offeredInstead: "Pressure roller, 42 mm",
+        quantity: 8,
+        unit: "piece",
+        unitPrice: 1050,
+      },
+      {
+        name: "Tape head spring set",
+        offeredInstead: null,
+        quantity: 30,
+        unit: "set",
+        unitPrice: 140,
+      },
+      {
+        name: "Gear motor, 90 W, 220 V",
+        offeredInstead: null,
+        quantity: 2,
+        unit: "piece",
+        unitPrice: 5200,
+      },
+    ],
+  },
+  leftOff: ["Photo sensor, M18"],
+  mark: "a-mark",
+  pictures: {
+    logo: null,
+    signature: "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
+    stamp: null,
+  },
+  client: { id: "a-client", version: 1 },
+  signMark: "a-signature",
+  isLogoMissing: false,
+  isSignatureOrStampMissing: false,
+  mayStamp: true,
+  draft: null,
+  others: [],
+};
+
+const sentQuotationView: QuotationView = {
+  ...quotationView,
+  tender: {
+    ...quotationView.tender,
+    clientName: unbrokenProduct,
+    currency: "USD",
+  },
+  quotation: {
+    id: "a-quotation",
+    number: "QT202701050002",
+    version: 1,
+    sentOn: "2027-01-05",
+    replacedBy: null,
+  },
+  terms: { ...quotationView.terms, vat: "none" },
+  noteIsTheLast: false,
+  isTypedForAnother: false,
+  noteOfAnother: null,
+  says: {
+    ...quotationView.says,
+    client: { ...quotationView.says.client, name: unbrokenProduct },
+    lines: [
+      {
+        name: unbrokenProduct,
+        offeredInstead: unbrokenProduct,
+        quantity: 1234567.5,
+        unit: "piece",
+        unitPrice: 1050.1234,
+      },
+    ],
+  },
+  leftOff: [],
+  others: [
+    {
+      id: "another",
+      number: "QT202701050001",
+      sentOn: "2027-01-04",
+      isReplaced: true,
+    },
+  ],
+};
+
 function unbrokenName(index: number): string {
   return `${unbrokenProduct}-${index === 0 ? "LEFT" : "RIGHT"}`;
 }
@@ -2804,6 +2971,7 @@ const unbrokenQuotedItem: QuotedItemFacts = {
 
 const ownersView: Extract<RequestView, { screen: "comparison" }> = {
   screen: "comparison",
+  quotation: { number: "QT202701050001", sentAt: null },
   tender,
   members,
   timezone: "Asia/Bangkok",

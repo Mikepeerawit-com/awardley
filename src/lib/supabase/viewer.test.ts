@@ -1246,6 +1246,11 @@ describe("the functions themselves", () => {
     find_or_create_supplier: { supplier_name: "Ace Medical" },
     supplier_is_ours: { supplier: id },
     remove_item_as_seen: { item: id, seen: "" },
+    i_am_org_admin: {},
+    quotation_now: { tender: id },
+    last_quotation_note: { tender: id },
+    send_quotation: { quotation: id, shown: "", typed: 1 },
+    paper_picture_is_kept: { path: "" },
   };
   /** What these do is held to the caller's own rights, so they do not run as their owner. */
   const asTheCaller = ["remove_item_as_seen"];
@@ -1267,7 +1272,7 @@ describe("the functions themselves", () => {
         where p.pronamespace = 'public'::regnamespace
           and p.proname in ${sql(Object.keys(calls))}`;
 
-      expect(found).toHaveLength(8);
+      expect(found).toHaveLength(13);
 
       for (const { name, ...rest } of found) {
         expect(rest, name).toEqual({

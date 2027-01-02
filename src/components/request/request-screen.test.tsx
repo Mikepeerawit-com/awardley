@@ -514,8 +514,8 @@ describe("the next step when every item has a price chosen", () => {
       offeredInstead: null,
     }) as const;
   const makeIt = {
-    en: "Make the price sheet and send it to the client.",
-    "zh-Hans": "制作价格表并发给客户。",
+    en: "Make the quotation and send it to the client.",
+    "zh-Hans": "制作报价书并发给客户。",
   };
   const sendIt = {
     en: "Every price is chosen. Send the prices to the client.",
@@ -529,19 +529,24 @@ describe("the next step when every item has a price chosen", () => {
   it.each([
     ["none missing", [line(5), line(6)], makeIt],
     [
-      "one missing",
+      "one without, which the quotation leaves off",
       [line(5), line(null)],
+      makeIt,
+    ],
+    [
+      "the only one missing",
+      [line(null)],
       {
-        en: "Fill in the selling price for item 2, then make the price sheet.",
-        "zh-Hans": "请先填写第 2 项的售价，再制作价格表。",
+        en: "Fill in the selling price for item 1, then make the quotation.",
+        "zh-Hans": "请先填写第 1 项的售价，再制作报价书。",
       },
     ],
     [
       "several missing",
-      [line(5), line(null), line(null)],
+      [line(null), line(null)],
       {
-        en: "Fill in the selling price for items 2 and 3, then make the price sheet.",
-        "zh-Hans": "请先填写第 2、3 项的售价，再制作价格表。",
+        en: "Fill in the selling price for items 1 and 2, then make the quotation.",
+        "zh-Hans": "请先填写第 1、2 项的售价，再制作报价书。",
       },
     ],
     [
@@ -561,10 +566,10 @@ describe("the next step when every item has a price chosen", () => {
     ["a plan that could not be read", "unknown" as const, unread],
     [
       "one missing on an item already won, which the sheet has a line for",
-      [line(5), line(null, "won")],
+      [line(null), line(null, "won")],
       {
-        en: "Fill in the selling price for item 2, then make the price sheet.",
-        "zh-Hans": "请先填写第 2 项的售价，再制作价格表。",
+        en: "Fill in the selling price for items 1 and 2, then make the quotation.",
+        "zh-Hans": "请先填写第 1、2 项的售价，再制作报价书。",
       },
     ],
     ["a plan without the money layer, which has no price sheet", null, sendIt],
@@ -595,12 +600,12 @@ describe("the next step when every item has a price chosen", () => {
       const step = container.querySelector("[aria-labelledby='next-step'] p")!;
 
       expect(step.textContent).toBe(says[locale]);
-      // Where there is no price sheet to make, nothing on the page offers one.
+      // Where there is no quotation to make, nothing on the page offers one.
       const link = screen.queryByRole("link", {
-        name: (locale === "en" ? messages : zhHans).priceSheet.open,
+        name: (locale === "en" ? messages : zhHans).quotation.make,
       });
       if (says === makeIt) {
-        expect(link?.getAttribute("href")).toBe("/tenders/a-tender/price-sheet/edit");
+        expect(link?.getAttribute("href")).toBe("/tenders/a-tender/quotation");
       } else {
         expect(link).toBeNull();
       }
@@ -626,6 +631,25 @@ describe("the next step when every item has a price chosen", () => {
 
     await userEvent.click(more.getByRole("button", { name: "Mark as sent" }));
     expect(posted.calls).toEqual([["sent", { tenderId: "a-tender" }]]);
+  });
+
+  it("can still have its first quotation made once it is marked as sent", async () => {
+    const item = anItem({
+      id: "one",
+      quotes: [aPrice({ id: "a" })],
+      selectedQuoteId: "a",
+      sellingPricePerUnit: 5,
+    });
+    const view = ownersView([item]);
+
+    draw({ ...view, tender: { ...view.tender, submittedAt: "2027-01-05T03:00:00Z" } });
+
+    const make = { name: messages.quotation.make };
+
+    expect(screen.queryByRole("link", make)).toBeNull();
+    expect((await menu("More")).getByRole("link", make).getAttribute("href")).toBe(
+      "/tenders/a-tender/quotation",
+    );
   });
 
   it("does not count an item as chosen because it is won", () => {

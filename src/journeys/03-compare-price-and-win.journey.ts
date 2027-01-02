@@ -69,7 +69,7 @@ const fixturesByLocale: Record<
     sellingLabel: "Selling price, each, for Disposable isolation gowns, in THB",
     outcomeLabel: "Client's answer for Disposable isolation gowns",
     coveragePriced: "1 of 1 item with a selling price",
-    sellNext: "Fill in the selling price for item 1, then make the price sheet.",
+    sellNext: "Fill in the selling price for item 1, then make the quotation.",
     won: "Won 1 of 1 item.",
   },
   "zh-Hans": {
@@ -87,7 +87,7 @@ const fixturesByLocale: Record<
     sellingLabel: "一次性隔离衣 的售价，每单位（THB）",
     outcomeLabel: "客户对 一次性隔离衣 的答复",
     coveragePriced: "共 1 个产品项，1 个有售价",
-    sellNext: "请先填写第 1 项的售价，再制作价格表。",
+    sellNext: "请先填写第 1 项的售价，再制作报价书。",
     won: "1 个产品项里中标 1 个。",
   },
 };

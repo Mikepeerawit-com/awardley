@@ -1,13 +1,16 @@
 import { ChevronDown } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { PanelLink } from "@/components/panel/panel-link";
-import { PriceSheetStep } from "@/components/price-sheet/price-sheet-step";
 import { AskForEveryItem, GoToItem } from "@/components/request/opened";
 import { RecordSubmissionButton } from "@/components/tenders/outcome-controls";
 import { together, type Names } from "@/components/tenders/request-step";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { useDay } from "@/components/use-day";
+import { todayIn } from "@/lib/calendar-date";
+import type { CurrentQuotation } from "@/lib/quotation/current";
 import type { NextStep } from "@/lib/tenders/next-step";
 import type { RequestItem } from "@/lib/tenders/request-items";
 
@@ -23,14 +26,24 @@ export function RequestNextStep({
   step,
   items,
   names,
+  quotation,
+  today,
+  timezone,
 }: {
   tenderId: string;
   step: NextStep;
   items: RequestItem[];
   names: Names;
+  /** The one to go back to. Its Owner's, and null for everybody else. */
+  quotation: CurrentQuotation | null;
+  today: string;
+  timezone: string;
 }) {
   const t = useTranslations("tenders.request");
   const list = useTranslations("tenders");
+  const paper = useTranslations("quotation");
+  const say = useDay(today);
+  const quotationPage = `/tenders/${tenderId}/quotation`;
   const { sentence, quiet, action } = says();
   // The step is the whole request's, and a colleague's answer moves it on. What the reader
   // still owes themselves does not go with it, and is on their My work until they answer.
@@ -47,6 +60,24 @@ export function RequestNextStep({
         {action ? <div className="flex flex-wrap items-start gap-2">{action}</div> : null}
       </div>
       {quiet ? <p className="field-label mt-1">{quiet}</p> : null}
+      {quotation === null ? null : (
+        <p className="mt-2 text-sm lg:mt-1">
+          <Link
+            href={quotationPage}
+            prefetch={false}
+            className="text-signal-ink inline-flex min-h-11 items-center hover:underline lg:min-h-7"
+          >
+            {paper("title")} {quotation.number}
+          </Link>{" "}
+          <span className="text-muted-foreground">
+            {quotation.sentAt === null
+              ? paper("draft")
+              : paper("sentOn", {
+                  date: say(todayIn(timezone, new Date(quotation.sentAt))),
+                })}
+          </span>
+        </p>
+      )}
       {owed.length === 0 ? null : (
         <div className="mt-3 flex flex-col items-start gap-x-3 gap-y-2 lg:mt-1.5 lg:flex-row lg:flex-wrap lg:items-center">
           <p className="text-muted-foreground min-w-0 text-sm break-words">
@@ -150,7 +181,9 @@ export function RequestNextStep({
               sentence: t("step.priceSheet"),
               action: (
                 <>
-                  <PriceSheetStep tenderId={tenderId} />
+                  <Link href={quotationPage} prefetch={false} className={buttonVariants()}>
+                    {paper("make")}
+                  </Link>
                   <RecordSubmissionButton tenderId={tenderId} variant="outline" />
                 </>
               ),

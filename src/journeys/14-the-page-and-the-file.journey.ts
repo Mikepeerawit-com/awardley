@@ -13,6 +13,7 @@ import {
   journeyBaseUrl,
   launchJourneyBrowser,
   messagesFor,
+  openRequestMenu,
   signInInBrowser,
   waitHidden,
   waitVisible,
@@ -204,7 +205,9 @@ describe.each<Locale>(["en", "zh-Hans"])(
       }
 
       async function openSheet(page: Page) {
-        await page.getByRole("link", { name: t.priceSheet.open, exact: true }).click();
+        const menu = await openRequestMenu(page, t);
+
+        await menu.getByRole("link", { name: t.priceSheet.open, exact: true }).click();
         await waitVisible(page.getByLabel(t.priceSheet.vat, { exact: true }));
       }
 

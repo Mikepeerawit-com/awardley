@@ -130,7 +130,8 @@
     "billing": "Plan",
     "settingsPages": "Settings pages",
     "here": "You are here",
-    "account": "Account of {name}"
+    "account": "Account of {name}",
+    "papers": "Papers"
   },
   "images": {
     "viewing": "{position} of {total}",
@@ -475,7 +476,7 @@
       "wait": "Waiting for {count, plural, =1 {# price} other {# prices}}",
       "choose": "{count, plural, =1 {Choose price} other {Choose prices}}",
       "noSupplier": "No supplier for {count, plural, =1 {# item} other {# items}}",
-      "priceSheet": "Make the price sheet",
+      "priceSheet": "Make quotation",
       "chosen": "All prices chosen",
       "client": "{count, plural, =0 {No answer yet} =1 {# answer to come} other {# answers to come}}",
       "won": "Won {won} of {offered, plural, =1 {# item} other {# items}}",
@@ -542,8 +543,8 @@
         "allRuledOut": "Every price for {items} is ruled out. Reopen one, or add another.",
         "noSupplier": "No supplier was found for {items}. Add a price, or set the client's answer to “Not offered”.",
         "answeredUnpriced": "{items} {count, plural, =1 {has} other {have}} the client's answer but no price. Add a price, or correct the answer.",
-        "unsold": "Fill in the selling price for {items}, then make the price sheet.",
-        "priceSheet": "Make the price sheet and send it to the client.",
+        "unsold": "Fill in the selling price for {items}, then make the quotation.",
+        "priceSheet": "Make the quotation and send it to the client.",
         "chosen": "Every price is chosen. Send the prices to the client.",
         "unread": "Awardley could not read everything just now. Reload the page.",
         "client": "Write down the client's answers: {count, plural, =1 {# item has} other {# items have}} no answer yet.",
@@ -1146,5 +1147,139 @@
   "settingsReply": {
     "failed": "Something went wrong. Check the page before trying again.",
     "unanswered": "The connection was lost before Awardley answered. Check whether the change went through before trying again."
+  },
+  "quotation": {
+    "title": "Quotation",
+    "make": "Make quotation",
+    "number": "Number",
+    "numberLater": "Given when saved",
+    "date": "Date",
+    "seller": "Seller",
+    "client": "Client",
+    "change": "Change",
+    "taxNumber": "Tax number {number}",
+    "items": "Items",
+    "count": "{priced} of {total}, {currency}",
+    "changePrices": "Change prices",
+    "item": "Item",
+    "quantity": "Quantity",
+    "priceEach": "Price each",
+    "amount": "Amount",
+    "each": "{quantity} · {price} each",
+    "offeredInstead": "Offered instead: {name}",
+    "leftOff": "{names} {count, plural, =1 {has no selling price, so it is left off.} other {have no selling price, so they are left off.}}",
+    "nothingOnIt": "No item has a selling price yet.",
+    "discount": "Discount, {currency}",
+    "goodUntil": "Good until",
+    "note": "Note to the client",
+    "noteIsTheLast": "Filled in from the last one. Change it if this one is different.",
+    "noteOfAnother": "The note for {client} was left out, because this request is now for another client.",
+    "useNote": "Use that note",
+    "more": "More",
+    "vat": "VAT",
+    "vatIs": {
+      "before": "Prices are before VAT",
+      "included": "Prices include VAT",
+      "none": "No VAT"
+    },
+    "sign": {
+      "both": "Add my signature and the company stamp",
+      "signature": "Add my signature",
+      "stamp": "Add the company stamp",
+      "none": "There is no picture of your signature yet.",
+      "add": "Add it in Settings"
+    },
+    "company": {
+      "missing": "Your company's name, address or tax number is missing from this page.",
+      "fill": "Fill it in",
+      "ask": "An Administrator can fill it in under Settings."
+    },
+    "totalWithVat": "Total with VAT",
+    "total": "Total",
+    "download": "Download PDF",
+    "send": "Mark as sent",
+    "sending": "Saving…",
+    "see": "See the page",
+    "hide": "Hide the page",
+    "page": "What the client gets",
+    "draft": "Draft",
+    "sentOn": "Sent {date}",
+    "replacedBy": "Replaced by {number}. It is kept as it was sent.",
+    "replaced": "Replaced",
+    "kept": "This quotation is kept as it was sent.",
+    "changeSent": "Change quotation",
+    "changeSentHelp": "Makes a new quotation with a new number. This one is marked as replaced when the new one is marked as sent.",
+    "delete": "Delete draft",
+    "deleting": "Deleting…",
+    "deleteHelp": "Its number is not used again.",
+    "others": "Other quotations",
+    "details": {
+      "name": "Legal name",
+      "address": "Address",
+      "taxNumber": "Tax number",
+      "branch": "Branch",
+      "help": "Kept for every quotation to this client.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved."
+    },
+    "problem": {
+      "not_found": "This quotation cannot be changed. Go back to the request.",
+      "changed": "Something has changed since you opened this page. Look at it again.",
+      "already_sent": "This quotation is already marked as sent.",
+      "nothing_on_it": "No item has a selling price yet.",
+      "invalid_discount": "Enter an amount, like 920 or 920.50.",
+      "discount_too_large": "The discount is larger than the total of the items.",
+      "invalid_date": "Choose today or a later date.",
+      "too_long": "This text is too long.",
+      "failed": "Could not save. Try again."
+    },
+    "file": {
+      "cannotDownload": "This quotation cannot be downloaded. Go back and refresh the page.",
+      "changed": "Something in this quotation has changed, so no PDF was made. Go back, refresh the page and look at it again."
+    }
+  },
+  "papers": {
+    "title": "Papers",
+    "description": "What your quotations say of your company.",
+    "details": "Company details",
+    "nameTh": "Name in Thai",
+    "nameEn": "Name in English",
+    "addressTh": "Address in Thai",
+    "addressEn": "Address in English",
+    "taxNumber": "Tax number",
+    "branch": "Branch",
+    "save": "Save",
+    "saving": "Saving…",
+    "status": {
+      "saved": "Saved.",
+      "not_admin": "Only an Administrator can change this.",
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
+      "too_long": "One of these is too long.",
+      "save_failed": "That could not be saved. Try again."
+    },
+    "picture": {
+      "logo": "Logo",
+      "stamp": "Company stamp",
+      "signature": "My signature"
+    },
+    "pictureHelp": {
+      "logo": "On every quotation.",
+      "stamp": "Only Administrators can see and use it.",
+      "signature": "Only you can see and use it."
+    },
+    "choose": "Choose picture",
+    "replace": "Choose another picture",
+    "uploading": "Uploading…",
+    "added": "Saved.",
+    "none": "No picture yet",
+    "problem": {
+      "wrong_type": "Choose a PNG or JPEG picture.",
+      "too_large": "Choose a picture under 5 MB.",
+      "unreadable": "This picture could not be read. Choose another file.",
+      "not_yours": "You cannot change this picture.",
+      "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",
+      "failed": "Could not save the picture. Try again."
+    }
   }
 }

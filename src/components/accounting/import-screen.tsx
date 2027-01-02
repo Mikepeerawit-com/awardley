@@ -288,6 +288,7 @@ function Batches({ batches }: { batches: ImportBatch[] }) {
 
 function Batch({ batch }: { batch: ImportBatch }) {
   const t = useTranslations("accounting.old");
+  const explain = useTranslations("accounting.problem");
   const { isAsking, ask, keep, opener, back } = useAsking(batch.id);
   const { undone } = batch;
 
@@ -320,6 +321,7 @@ function Batch({ batch }: { batch: ImportBatch }) {
           ask={t("undoAsk")}
           says={[t("undoSays", { count: batch.rowsIn })]}
           yes={t("undo")}
+          explain={explain}
           onKeep={keep}
           back={back}
         />

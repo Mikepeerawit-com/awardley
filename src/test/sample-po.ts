@@ -11,7 +11,7 @@ import { cutting } from "@/test/invoice-org";
  */
 
 /** Words, and where they stand: from the left, and down from the top, in points. */
-type Word = readonly [text: string, left: number, top: number, size?: number];
+export type Word = readonly [text: string, left: number, top: number, size?: number];
 
 const printed: Record<string, string> = {
   "200": "55,640.00", "12": "7,190.40", "8": "8,988.00", "30": "21,828.00", "2": "11,128.00",
@@ -120,7 +120,9 @@ function pdfOf(objects: string[]): Uint8Array<ArrayBuffer> {
 /** A file of the second maker: the words come in no order, as some makers leave them. */
 export async function jumbledPdf(
   words: readonly Word[],
-  { password, pages = 1 }: { password?: string; pages?: number } = {},
+  {
+    password, pages = 1, inside = [],
+  }: { password?: string; pages?: number; inside?: { name: string; text: string }[] } = {},
 ): Promise<Uint8Array<ArrayBuffer>> {
   const doc = new PDFDocument({ size: [595, 842], margin: 0, autoFirstPage: false, userPassword: password });
   const parts: Buffer[] = [];
@@ -142,6 +144,8 @@ export async function jumbledPdf(
       doc.font("all").fontSize(size).text(text, left, top + size, { lineBreak: false, baseline: "alphabetic" });
     }
   }
+
+  for (const { name, text } of inside) doc.file(Buffer.from(text), { name });
 
   doc.end();
 

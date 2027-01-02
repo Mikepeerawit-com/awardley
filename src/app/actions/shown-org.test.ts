@@ -104,6 +104,7 @@ const comparison = await import("./comparison");
 const paperPictures = await import("./paper-pictures");
 const invoices = await import("./tax-invoices");
 const accounting = await import("./accounting");
+const bills = await import("./bills");
 const suppliers = await import("./suppliers");
 const quotes = await import("./quotes");
 const quotePhotos = await import("./quote-photos");
@@ -455,6 +456,16 @@ it("gives a paper of a payment nowhere to go from another organisation", async (
   await expect(
     accounting.signPaymentFileAction({ file, shownOrgId: orgs.active }),
   ).resolves.toMatchObject({ path: expect.stringContaining(orgs.active) });
+});
+
+it("adds no supplier from a bill to another organisation", async () => {
+  await changeTo(orgs.active);
+
+  const says = { name: `Bolts ${run}`, legalName: "", taxNumber: "", branch: "" };
+  const add = (shownOrgId: string) => bills.addBillSupplierAction({ says, sure: true, shownOrgId });
+
+  await expect(add(orgs.shown)).resolves.toEqual({ error: "other_org" });
+  await expect(add(orgs.active)).resolves.toEqual({ id: expect.any(String) });
 });
 
 it("brings no old sales list into another organisation", async () => {

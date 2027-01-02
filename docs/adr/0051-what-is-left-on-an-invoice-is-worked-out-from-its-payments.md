@@ -94,7 +94,8 @@ Each is in one place, and is changed there:
 
 ## What comes later
 
-- Suppliers' bills and money out. `payments` has a direction, and takes only money in until then.
+- Suppliers' bills and money out are there since
+  [ADR-0052](0052-a-suppliers-bill-is-saved-by-a-person-and-the-accountant-is-told-four-things-of-a-supplier.md).
 - Month end.
 - Credit notes, and cancelling or replacing an invoice.
 - Matching payments with a bank statement.

@@ -5,6 +5,8 @@ Decided 1 January 2027. Takes the parts of [ADR-0047](0047-a-quotation-is-kept-a
 company's details, the signature and stamp, the figures, the words and the page. What those papers do
 is unchanged.
 
+> **2 January 2027.** The accountant records suppliers' bills as well. For that they are told four things of a supplier and four of an order, and nothing else is opened: [ADR-0052](0052-a-suppliers-bill-is-saved-by-a-person-and-the-accountant-is-told-four-things-of-a-supplier.md).
+
 ## Decision
 
 **A tax invoice says what was delivered of a client's PO.** The PO is saved first, read from the

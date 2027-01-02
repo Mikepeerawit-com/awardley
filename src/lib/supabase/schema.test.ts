@@ -157,6 +157,8 @@ describe("the v1 schema", () => {
     "payment_files",
     "receipts",
     "receipt_series",
+    "supplier_bills",
+    "bill_files",
     "no_supplier_found",
     "fx_rates",
     "reminders",

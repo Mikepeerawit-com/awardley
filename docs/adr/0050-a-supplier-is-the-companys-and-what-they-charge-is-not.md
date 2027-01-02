@@ -10,6 +10,8 @@ only the suppliers whose prices they can see, and of
 a request with a Quote of theirs corrects one. The rule for prices is unchanged. Suppliers are one
 place more in the bar of [ADR-0021](0021-two-destinations-and-the-device-follows-the-role.md).
 
+> **2 January 2027.** To record a supplier's bill the accountant is told its name, legal name, tax number and branch, and can add a supplier with those four. The pages and everything else of a supplier stay closed to them: [ADR-0052](0052-a-suppliers-bill-is-saved-by-a-person-and-the-accountant-is-told-four-things-of-a-supplier.md).
+
 ## Decision
 
 **Everybody in the company sees and corrects its suppliers**: the names, the contact, what they sell

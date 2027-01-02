@@ -21,8 +21,7 @@ import {
 } from "@/lib/accounting/old-list";
 import type { AccountingProblem, AskedImport } from "@/lib/accounting/save";
 import { listLimits, type ListProblem } from "@/lib/item-list/lines";
-import { isOldWorkbook, oldWorkbookGrid } from "@/lib/item-list/old-workbook";
-import type { GridResult } from "@/lib/item-list/sheet";
+import { workbookGrid } from "@/lib/item-list/workbook-grid";
 
 /** What is picked, and everything a person said of it. It is in the browser until it goes in. */
 type Picked = {
@@ -102,9 +101,7 @@ export function useOldList(view: ImportView) {
     setProblem(null);
     setIsReading(true);
 
-    const read = await gridIn(file).catch(
-      (): GridResult => ({ ok: false, problem: "unreadable_file" }),
-    );
+    const read = await workbookGrid(file);
 
     if (latest.current !== mine) return;
 
@@ -252,14 +249,3 @@ export function useOldList(view: ImportView) {
 }
 
 export type OldListOnPage = ReturnType<typeof useOldList>;
-
-async function gridIn(file: File): Promise<GridResult> {
-  if (file.size > listLimits.fileBytes) return { ok: false, problem: "file_too_big" };
-
-  const data = new Uint8Array(await file.arrayBuffer());
-
-  // By what is in it. Only an old one has the library loaded for it.
-  return isOldWorkbook(data)
-    ? oldWorkbookGrid(data)
-    : (await import("@/lib/item-list/read-xlsx")).xlsxGrid(data);
-}

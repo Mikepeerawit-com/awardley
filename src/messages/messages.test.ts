@@ -18,7 +18,9 @@ import { fileProblems } from "@/lib/files/files";
 import { unopened } from "@/lib/invoices/po-words";
 import { unusable } from "@/lib/invoices/read-po";
 import { oldColumns, oldRowProblems } from "@/lib/accounting/old-list";
+import { unreadReasons } from "@/lib/accounting/bill-file";
 import { accountingProblems } from "@/lib/accounting/save";
+import { billProblems } from "@/lib/accounting/save-bills";
 import { invoiceProblems } from "@/lib/invoices/save";
 import { fxBufferStatuses } from "@/lib/org/fx-buffer";
 import { accountantStatuses } from "@/lib/org/accountant";
@@ -1149,6 +1151,8 @@ describe("keys written into the source", () => {
         ...[...invoiceProblems, "unanswered"].map((problem) => `taxInvoices.problem.${problem}`),
         ...[...unopened, ...unusable].map((problem) => `taxInvoices.unread.${problem}`),
         ...[...accountingProblems, "unanswered"].map((problem) => `accounting.problem.${problem}`),
+        ...[...billProblems, "unanswered"].map((problem) => `accounting.bills.problem.${problem}`),
+        ...unreadReasons.map((reason) => `accounting.bills.state.${reason}`),
         ...oldRowProblems.map((problem) => `accounting.old.problem.${problem}`),
         ...oldColumns.map((column) => `accounting.old.column.${column}`),
         ...listProblems.map((problem) => `accounting.old.file.${problem}`),
@@ -1476,6 +1480,19 @@ describe("what the words claim is what the code does", () => {
   ])("gives a view and a Progress that differ two names, in %s", (_, all) => {
     expect(all.get("tenders.progress.sourcing")).not.toBe(all.get("tenders.filter.notYetSourced"));
     expect(all.get("tenders.progress.submitted")).toBe(all.get("tenders.filter.sent"));
+  });
+
+  // `bill_suppliers` and `bill_orders` tell the accountant these, and an Administrator reads it
+  // before they give the role (ADR-0052).
+  it.each([
+    ["en", english],
+    ["zh-Hans", chinese],
+  ])("says what the accountant sees of a supplier and an order, in %s", (_, all) => {
+    const help = all.get("people.accountant.roleHelp")!.toLowerCase();
+
+    for (const key of ["supplierDetails.legalName", "supplierDetails.taxNumber", "supplierDetails.branch", "purchaseOrder.title", "quotes.currencyName.THB"]) {
+      expect(help, key).toContain(all.get(key)!.toLowerCase());
+    }
   });
 
   // An Item every price of which was ruled out is still `quoted`, and there is nothing on

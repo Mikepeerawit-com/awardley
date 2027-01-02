@@ -963,7 +963,7 @@
       "label": "Accountant",
       "role": "Role",
       "member": "Member",
-      "roleHelp": "An accountant uses only the accounting pages, and never sees client requests, suppliers, supplier prices, costs or profit.",
+      "roleHelp": "An accountant uses only the accounting pages. They see tax invoices, payments, and suppliers' bills with their amounts. To record a bill they also see each supplier's name, company name, tax number and branch, and the number, date and total of every purchase order in Thai baht sent to that supplier. They never see client requests, the prices suppliers gave for them, suppliers' contacts, costs or profit.",
       "give": "Make accountant",
       "giving": "Saving…",
       "take": "Make a member again",

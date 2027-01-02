@@ -2,12 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-/** One file at a time, on its way to Storage. `send` answers what is wrong with it, or null. */
-export function useUpload<P extends string>(send: (file: File) => Promise<P | "failed" | null>) {
-  const [isSending, setIsSending] = useState(false);
-  const [problem, setProblem] = useState<P | "failed" | null>(null);
-
-  // A file let go beside the box would otherwise open in place of the app.
+/** A file let go beside the box would otherwise open in place of the app. */
+export function useHeldDrops() {
   useEffect(() => {
     function hold(event: DragEvent) {
       if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
@@ -21,6 +17,14 @@ export function useUpload<P extends string>(send: (file: File) => Promise<P | "f
       window.removeEventListener("drop", hold);
     };
   }, []);
+}
+
+/** One file at a time, on its way to Storage. `send` answers what is wrong with it, or null. */
+export function useUpload<P extends string>(send: (file: File) => Promise<P | "failed" | null>) {
+  const [isSending, setIsSending] = useState(false);
+  const [problem, setProblem] = useState<P | "failed" | null>(null);
+
+  useHeldDrops();
 
   return {
     problem,

@@ -10,6 +10,7 @@ import { createSessionClient } from "@/lib/supabase/session-client";
 import { outcomeAudience } from "@/lib/tenders/outcome-news";
 import { invoiceOrg, issue, lamps, lineIds, savePo, type InvoiceOrg } from "@/test/invoice-org";
 import { bringIn, invoiceOver, pay } from "@/test/money-in";
+import { aSupplier, saveBill, sendFile } from "@/test/supplier-bills";
 
 /**
  * What the accountant's role opens, and that the database refuses it all the rest (ADR-0049).
@@ -21,16 +22,19 @@ import { bringIn, invoiceOver, pay } from "@/test/money-in";
 /** Everything in these is the accountant's to read, in their own Org. */
 const opens = {
   tables: [
-    "client_po_lines", "client_pos", "import_batches", "import_columns", "imported_invoices", "item_names",
-    "org_bank_details", "payment_files", "payment_lines", "payments", "receipts", "tax_invoice_lines",
-    "tax_invoices", "tax_rates",
+    "bill_files", "client_po_lines", "client_pos", "import_batches", "import_columns", "imported_invoices", "item_names",
+    "org_bank_details", "payment_files", "payment_lines", "payments", "receipts", "supplier_bills",
+    "tax_invoice_lines", "tax_invoices", "tax_rates",
   ],
   functions: [
-    "add_payment_file", "client_po_file_is_kept", "client_po_now", "import_invoices", "import_start",
+    "add_bill_file", "add_bill_supplier", "add_payment_file", "bill_file_waits", "bill_now", "bill_orders",
+    "bill_payment_form", "bill_payment_now", "bill_start", "bill_suppliers", "bill_with_number", "bills_paid",
+    "cancel_bill", "client_po_file_is_kept", "client_po_now", "import_invoices", "import_start",
     "invoice_clients", "invoice_numbers_used", "invoice_org_id", "issue_tax_invoice", "known_item_names",
-    "money_in", "money_received", "next_invoice_number", "offered_receipt_number", "payment_file_is_kept",
-    "payment_form", "payment_now", "picture_is_on_an_invoice", "save_client_po", "save_invoice_client",
-    "save_payment", "save_tax_invoice", "tax_invoice_start", "undo_import", "undo_payment",
+    "money_in", "money_out", "money_received", "next_invoice_number", "offered_receipt_number", "pay_bills",
+    "payment_file_is_kept", "payment_form", "payment_now", "picture_is_on_an_invoice", "remove_bill_file",
+    "save_bill", "save_client_po", "save_invoice_client", "save_payment", "save_tax_invoice",
+    "set_bill_file_read", "tax_invoice_start", "undo_bill_payment", "undo_import", "undo_payment",
   ],
 };
 /** Of these, their own row and no other. */
@@ -66,7 +70,7 @@ let its: InvoiceOrg;
 beforeAll(async () => {
   its = await invoiceOrg();
 
-  // A row in each table of money in.
+  // A row in each table of money in and of money out.
   const id = await invoiceOver(its, its.lampWorks, 100);
   const path = `${its.orgId}/${randomUUID()}.pdf`;
   const slips = service.storage.from("payment-files");
@@ -80,7 +84,9 @@ beforeAll(async () => {
 
   const old = await bringIn(its.owner, [{ client_id: its.lampWorks, number: "INV-2611001", total: "107.00" }]);
 
-  expect([paid.data, old.data]).toMatchObject([{ answer: "saved" }, { answer: "imported" }]);
+  const bill = await saveBill(its.owner, await aSupplier(its.orgId, "Rayong Bolts"), { files: [(await sendFile(its.owner, its.orgId)).id] });
+
+  expect([paid.data, old.data, bill.data]).toMatchObject([{ answer: "saved" }, { answer: "imported" }, { answer: "saved" }]);
 });
 afterAll(async () => {
   await sql.end();
@@ -151,7 +157,7 @@ describe("everything in the database is decided for the accountant", () => {
   it("every store of files", async () => {
     const found = await sql`select id from storage.buckets order by id`;
 
-    expect(found.map(({ id }) => id)).toEqual(["client-pos", "files", "images", "papers", "payment-files"]);
+    expect(found.map(({ id }) => id)).toEqual(["bill-files", "client-pos", "files", "images", "papers", "payment-files"]);
   });
 
   it("and every rule of a refused table asks whose Org it is", async () => {

@@ -536,13 +536,14 @@ _Avoid_: vendor record, supplier profile
 
 ### Invoicing
 
-What was delivered, the paper a client pays on, and what they paid. Only an Org Admin and the
-Accountant have these pages, which are in Thai for everyone (ADR-0049, ADR-0051).
+What was delivered, the paper a client pays on, what they paid, and what we pay our Suppliers. Only an
+Org Admin and the Accountant have these pages, which are in Thai for everyone (ADR-0049, ADR-0051,
+ADR-0052).
 
 **Accounting**:
 The place in the menu where all of this is. Its tabs are the parts that exist: **Money In**, which is
-who has not paid, and the **Tax Invoices**.
-_Label_: th "บัญชี", for every reader, with "เก็บเงิน" and "ใบกำกับภาษี".
+who has not paid, **Money Out**, which is the **Supplier Bills**, and the **Tax Invoices**.
+_Label_: th "บัญชี", for every reader, with "เก็บเงิน", "จ่ายเงิน" and "ใบกำกับภาษี".
 _Avoid_: finance, billing, bookkeeping
 
 **Client PO**:
@@ -571,14 +572,17 @@ _Avoid_: translation, dictionary, product
 Money that one Client paid for one Tax Invoice or several, on one day. The money that reached the bank
 and the **Tax Held Back** come to exactly what it pays of them. What is **Left** on an invoice is its
 total less its payments, worked out and never stored. A wrong one is **Undone** with a reason, and is
-never corrected or deleted (ADR-0051).
-_Label_: th "รับเงิน" · "ค้างจ่าย" · "ยกเลิกการรับเงิน".
+never corrected or deleted (ADR-0051). One that goes out is to one Supplier for one **Supplier Bill**
+or several, by the same rules. It is a person's record of what they paid at the bank: the app pays
+nobody (ADR-0052).
+_Label_: th "รับเงิน" · "ค้างจ่าย" · "ยกเลิกการรับเงิน"; out "จ่ายแล้ว" · "รอจ่าย".
 _Avoid_: transaction, settlement, a "paid" mark
 
 **Tax Held Back**:
 What a client keeps of an invoice and pays to the tax office for us, worked out on the value before
-VAT. It counts as paid.
-_Label_: th "ลูกค้าหัก ณ ที่จ่าย".
+VAT. It counts as paid. Of a **Supplier Bill** it is what we keep. The rate is suggested by what the
+bill is for, and a person says it.
+_Label_: th "ลูกค้าหัก ณ ที่จ่าย"; on a bill "หัก ณ ที่จ่าย".
 _Avoid_: withholding, discount, deduction
 
 **Receipt**:
@@ -594,6 +598,20 @@ be paid like any other, and has no PDF and no Receipt. An **Import** is the rows
 in together, and can be undone while nothing in it was changed.
 _Label_: th "จากรายการเดิม" · "นำเข้าจาก Excel".
 _Avoid_: Tax Invoice for one of these, migration, legacy invoice
+
+**Supplier Bill**:
+What a Supplier asks us to pay, kept as its number, its day, when it is due, its amounts and the files it
+came as. It is there once a person has saved it, and the same number from the same Supplier is the same
+one. It can come before its tax invoice, and can name the **Purchase Order** it is for. It is changed only
+while nothing is paid on it, and a wrong one is cancelled with a reason (ADR-0052).
+_Label_: th "บิลซัพพลายเออร์".
+_Avoid_: Tax Invoice (that is ours to a client), expense, payable, purchase invoice
+
+**Waiting File**:
+A file that was brought in and is not a Supplier Bill yet. It stands with what was **read** from it, which
+nobody has verified, or with why nothing was. It counts nowhere, and can be removed.
+_Label_: th "รอตรวจ".
+_Avoid_: draft bill, upload, inbox
 
 ### Identity
 
@@ -629,7 +647,8 @@ _Avoid_: dark mode, night mode, colour scheme, skin
 A user who may invite others into one organisation. A capability, not a rank — an Org
 Admin has no extra visibility and no say over Tenders they don't own, save handing over
 the Tender of an Owner who has been **Disabled** (ADR-0044). The company's Client POs,
-Tax Invoices and Payments are theirs and the **Accountant**'s alone (ADR-0049, ADR-0051). Still a boolean and
+Tax Invoices, Supplier Bills and Payments are theirs and the **Accountant**'s alone (ADR-0049, ADR-0051,
+ADR-0052). Still a boolean and
 deliberately not a role enum, but it is a property of a **Membership** rather than of a
 person: admin of one organisation says nothing about any other. An organisation must
 always have at least one, so the last one cannot be Disabled (ADR-0017).
@@ -641,9 +660,11 @@ _Label_: en "Administrator" · zh 组织管理员.
 _Avoid_: admin, owner, superuser, manager
 
 **Accountant**:
-A user who has the Client POs, Tax Invoices and Payments of one organisation, with the client and company
-details those need, and nothing else of it: no Tender, Supplier, price, cost or profit, and no signature or
-stamp. A capability on the **Membership**, like the
+A user who has the Client POs, Tax Invoices, Supplier Bills and Payments of one organisation, with the
+client and company details those need, and nothing else of it: no Tender, price, cost or profit, and no
+signature or stamp. To record a bill they are told a Supplier's name, legal name, tax number and branch,
+and the number, day and total of the Purchase Orders sent to it, and no more of either (ADR-0052). A
+capability on the **Membership**, like the
 Org Admin's and never together with it. Only an Org Admin gives it or takes it away, and nobody who
 still owns a Tender or is an Assignee can be given it (ADR-0049).
 _Label_: en "Accountant" · zh 会计.

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useActionState, useId, useState } from "react";
 
@@ -12,9 +13,8 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PaymentView } from "@/lib/accounting/load";
 import { sumOf } from "@/lib/accounting/money-in";
-import { paymentFileKinds } from "@/lib/accounting/payment-file";
+import { paymentFileKinds, type PaymentFileKind } from "@/lib/accounting/payment-file";
 import { receiptPaper } from "@/lib/accounting/receipt-paper";
-import type { AccountingProblem } from "@/lib/accounting/save";
 import { groupedMoney } from "@/lib/papers/figures";
 import { paperDate } from "@/lib/papers/paper";
 import { cn } from "@/lib/utils";
@@ -70,27 +70,10 @@ export function PaymentScreen({ view, isOld }: { view: PaymentView; isOld: boole
               </Fact>
             )}
           </dl>
-          <table className="w-full tabular-nums">
-            <caption className="text-ink-faint pb-1 text-left text-xs">{t("received.for")}</caption>
-            <tbody>
-              {payment.lines.map(({ number, amount }) => (
-                <tr key={number} className="border-hairline-soft border-t">
-                  <td className="py-2">{number}</td>
-                  <td className="py-2 pl-3 text-right whitespace-nowrap">{groupedMoney(amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-            {payment.lines.length < 2 ? null : (
-              <tfoot>
-                <tr className="border-hairline border-t font-semibold">
-                  <td className="py-2">{t("payment.total")}</td>
-                  <td className="py-2 pl-3 text-right whitespace-nowrap">
-                    {groupedMoney(sumOf(payment.lines.map(({ amount }) => amount)))}
-                  </td>
-                </tr>
-              </tfoot>
-            )}
-          </table>
+          <PaidLines
+            title={t("received.for")}
+            lines={payment.lines.map(({ number, amount }) => ({ id: number, number, amount }))}
+          />
 
           {receipt ? (
             <section
@@ -131,43 +114,26 @@ export function PaymentScreen({ view, isOld }: { view: PaymentView; isOld: boole
             </section>
           ) : null}
 
-          {undone && payment.files.length === 0 ? null : (
-            <section
-              aria-label={t("file.title")}
-              className="border-hairline-soft flex flex-col gap-2 border-t pt-4"
-            >
-              {payment.files.length === 0 ? null : (
-                <ul>
-                  {payment.files.map(({ id, kind }) => (
-                    <li key={id}>
-                      <a
-                        href={`/accounting/received/${payment.id}/file/${id}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className={wordKey}
-                      >
-                        {t(`file.open.${kind}`)}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {undone ? null : (
-                <div className="flex flex-wrap items-start gap-3">
-                  {paymentFileKinds.map((kind) => (
-                    <AttachButton
-                      key={kind}
-                      kind={kind}
-                      onLanded={async (file) =>
-                        (await addPaymentFileAction({ paymentId: payment.id, file })).error ?? null
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
+          <PaymentPapers
+            title={t("file.title")}
+            at={`/accounting/received/${payment.id}`}
+            payment={payment}
+            kinds={paymentFileKinds}
+          />
+          {undone ? null : (
+            <UndoPayment
+              paymentId={payment.id}
+              action={undoPaymentAction}
+              press={t("payment.undo")}
+              ask={t("payment.undoAsk")}
+              says={[
+                t("payment.undoSays"),
+                ...(receipt ? [t("payment.undoReceipt", { number: receipt.number })] : []),
+              ]}
+              yes={t("payment.undoYes")}
+              explain={(problem) => t(`problem.${problem}`)}
+            />
           )}
-          {undone ? null : <Undo paymentId={payment.id} receipt={receipt?.number ?? null} />}
         </div>
         {receipt ? (
           <section
@@ -194,53 +160,145 @@ export function PaymentScreen({ view, isOld }: { view: PaymentView; isOld: boole
   );
 }
 
-/** A payment that was entered wrongly. Why is asked for, and stays on it. */
-function Undo({ paymentId, receipt }: { paymentId: string; receipt: string | null }) {
+/** What a payment was for, with the sum of it where there is more than one. */
+export function PaidLines({
+  title,
+  lines,
+}: {
+  title: string;
+  lines: { id: string; number: string; href?: string; amount: string }[];
+}) {
   const t = useTranslations("accounting");
+
+  return (
+    <table className="w-full tabular-nums">
+      <caption className="text-ink-faint pb-1 text-left text-xs">{title}</caption>
+      <tbody>
+        {lines.map(({ id, number, href, amount }) => (
+          <tr key={id} className="border-hairline-soft border-t">
+            <td className="py-2">
+              {href ? (
+                <Link href={href} prefetch={false} className={`${wordKey} -my-2.5 lg:-my-1`}>
+                  {number}
+                </Link>
+              ) : (
+                number
+              )}
+            </td>
+            <td className="py-2 pl-3 text-right whitespace-nowrap">{groupedMoney(amount)}</td>
+          </tr>
+        ))}
+      </tbody>
+      {lines.length < 2 ? null : (
+        <tfoot>
+          <tr className="border-hairline border-t font-semibold">
+            <td className="py-2">{t("payment.total")}</td>
+            <td className="py-2 pl-3 text-right whitespace-nowrap">
+              {groupedMoney(sumOf(lines.map(({ amount }) => amount)))}
+            </td>
+          </tr>
+        </tfoot>
+      )}
+    </table>
+  );
+}
+
+/** The papers that are with a payment, and a place for another while it holds. */
+export function PaymentPapers({
+  title,
+  at,
+  payment: { id: paymentId, files, undone },
+  kinds,
+}: {
+  title: string;
+  /** The page of the payment. The files are under it. */
+  at: string;
+  payment: { id: string; files: { id: string; kind: PaymentFileKind }[]; undone: object | null };
+  kinds: readonly PaymentFileKind[];
+}) {
+  const t = useTranslations("accounting.file");
+
+  return undone && files.length === 0 ? null : (
+    <section
+      aria-label={title}
+      className="border-hairline-soft flex flex-col gap-2 border-t pt-4"
+    >
+      {files.length === 0 ? null : (
+        <ul>
+          {files.map(({ id, kind }) => (
+            <li key={id}>
+              <a href={`${at}/file/${id}`} target="_blank" rel="noreferrer" className={wordKey}>
+                {t(`open.${kind}`)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {undone ? null : (
+        <div className="flex flex-wrap items-start gap-3">
+          {kinds.map((kind) => (
+            <AttachButton
+              key={kind}
+              kind={kind}
+              onLanded={async (file) =>
+                (await addPaymentFileAction({ paymentId, file })).error ?? null
+              }
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A payment that was entered wrongly. Why is asked for, and stays on it. */
+export function UndoPayment<P extends string>({
+  paymentId,
+  press,
+  ...question
+}: {
+  paymentId: string;
+  /** What the button says that asks. */
+  press: string;
+} & Pick<UndoQuestion<P>, "action" | "ask" | "says" | "yes" | "explain">) {
   const { isAsking, ask, keep, opener, back } = useAsking(paymentId);
 
   return (
     <div className="border-hairline-soft border-t pt-4">
       {isAsking ? (
-        <UndoForm
-          action={undoPaymentAction}
-          named={{ payment: paymentId }}
-          ask={t("payment.undoAsk")}
-          says={[
-            t("payment.undoSays"),
-            ...(receipt === null ? [] : [t("payment.undoReceipt", { number: receipt })]),
-          ]}
-          yes={t("payment.undoYes")}
-          onKeep={keep}
-          back={back}
-        />
+        <UndoForm {...question} named={{ payment: paymentId }} onKeep={keep} back={back} />
       ) : (
         <Button ref={opener} variant="outline" onClick={ask}>
-          {t("payment.undo")}
+          {press}
         </Button>
       )}
     </div>
   );
 }
 
-/** The question before something is undone, with the reason that has to be given. */
-export function UndoForm<P extends AccountingProblem>({
-  action,
-  named,
-  ask,
-  says,
-  yes,
-  onKeep,
-  back,
-}: {
+type UndoQuestion<P extends string> = {
   action: (previous: { error?: P }, data: FormData) => Promise<{ error?: P }>;
   named: Record<string, string>;
   ask: string;
   says: string[];
   yes: string;
+  /** A refusal, in words. */
+  explain: (problem: P) => string;
   onKeep: () => void;
   back: () => HTMLElement | null;
-}) {
+};
+
+/** The question before something is undone, with the reason that has to be given. */
+export function UndoForm<P extends string>({
+  action,
+  named,
+  ask,
+  says,
+  yes,
+  explain,
+  onKeep,
+  back,
+}: UndoQuestion<P>) {
   const t = useTranslations("accounting");
   const [state, formAction, isPending] = useActionState<{ error?: P }, FormData>(action, {});
   const [why, setWhy] = useState("");
@@ -277,7 +335,7 @@ export function UndoForm<P extends AccountingProblem>({
         problem={
           state.error ? (
             <p role="alert" className="text-destructive">
-              {t(`problem.${state.error as AccountingProblem}`)}
+              {explain(state.error)}
             </p>
           ) : null
         }

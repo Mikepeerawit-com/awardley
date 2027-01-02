@@ -56,15 +56,28 @@ const sameLine = 6;
 const sameRow = 3;
 /** Two words closer than this were written as one; further apart than that, in two columns. */
 const touching = 1;
+/** And further apart than this they are not in one sentence. */
+const widest = 12;
 const sameColumn = 5;
 
 const number = /^(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/;
 const chinese = /\p{Script=Han}/u;
 const ownScript = /[\p{Script=Han}\p{Script=Thai}]/u;
 
+const inPlainForms = (words: PoWord[]): PoWord[] =>
+  words.map((word) => ({ ...word, text: plainForms(withoutInvisibles(word.text)) }));
+
+/** All that a file says, a row at a time, each from the left. */
+const rowsIn = (words: PoWord[]): string[] =>
+  rowsOf(inPlainForms(words)).map((row) => joined(row));
+
+/** The same with a tab where two words stand further apart than in a sentence. */
+export const cellsIn = (words: PoWord[]): string[] =>
+  rowsOf(inPlainForms(words)).map((row) => joined(row, "\t"));
+
 export function readPo(words: PoWord[]): PoRead {
-  const plain = words.map((word) => ({ ...word, text: plainForms(withoutInvisibles(word.text)) }));
-  const rows = rowsOf(plain).map((row) => joined(row));
+  const plain = inPlainForms(words);
+  const rows = rowsIn(words);
   const lines = plain
     .flatMap((word) => lineAt(word, plain) ?? [])
     .sort((a, b) => a.page - b.page || a.top - b.top);
@@ -175,7 +188,7 @@ function columnsOf(words: PoWord[]): PoWord[][] {
 
 /** A column's text. Chinese goes on in the next row with nothing between, as it is written. */
 function textOf(column: PoWord[]): string {
-  const rows = rowsOf(column).map(joined);
+  const rows = rowsOf(column).map((row) => joined(row));
 
   return rows.join(chinese.test(rows.join("")) ? "" : " ");
 }
@@ -193,14 +206,17 @@ function rowsOf(words: PoWord[]): PoWord[][] {
   return rows;
 }
 
-function joined(row: PoWord[]): string {
+function joined(row: PoWord[], apart = " "): string {
   return [...row]
     .sort((a, b) => a.left - b.left)
     .reduce(
-      (text, word, at, all) =>
-        at === 0
-          ? word.text
-          : `${text}${word.left - all[at - 1].right < touching ? "" : " "}${word.text}`,
+      (text, word, at, all) => {
+        if (at === 0) return word.text;
+
+        const gap = word.left - all[at - 1].right;
+
+        return `${text}${gap < touching ? "" : gap > widest ? apart : " "}${word.text}`;
+      },
       "",
     );
 }

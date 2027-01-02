@@ -130,7 +130,8 @@
     "billing": "套餐",
     "settingsPages": "设置页面",
     "here": "当前位置",
-    "account": "{name} 的账户"
+    "account": "{name} 的账户",
+    "papers": "单据"
   },
   "images": {
     "viewing": "第 {position} 张，共 {total} 张",
@@ -475,7 +476,7 @@
       "wait": "还差 {count, number} 个价格",
       "choose": "{count, plural, other {选择价格}}",
       "noSupplier": "{count, number} 项找不到供应商",
-      "priceSheet": "制作价格表",
+      "priceSheet": "制作报价书",
       "chosen": "价格都已选定",
       "client": "{count, plural, =0 {尚未答复} other {还差 # 项答复}}",
       "won": "{offered, number} 项里中标 {won} 项",
@@ -542,8 +543,8 @@
         "allRuledOut": "{items}的价格都已排除。请重新纳入一个，或再填一个价格。",
         "noSupplier": "{items}找不到供应商。请填写价格，或把“客户的答复”设为“未报价”。",
         "answeredUnpriced": "{items}已有客户的答复，但还没有价格。请填写价格，或更正客户的答复。",
-        "unsold": "请先填写{items}的售价，再制作价格表。",
-        "priceSheet": "制作价格表并发给客户。",
+        "unsold": "请先填写{items}的售价，再制作报价书。",
+        "priceSheet": "制作报价书并发给客户。",
         "chosen": "价格都已选定，可以发给客户了。",
         "unread": "暂时无法读取全部内容，请刷新页面。",
         "client": "请记下客户的答复：还有 {count} 个产品项尚未答复。",
@@ -1146,5 +1147,139 @@
   "settingsReply": {
     "failed": "操作出错。请先查看页面，再重试。",
     "unanswered": "连接已断开，未收到 Awardley 的答复。请先确认操作是否成功，再重试。"
+  },
+  "quotation": {
+    "title": "报价书",
+    "make": "制作报价书",
+    "number": "编号",
+    "numberLater": "保存时生成",
+    "date": "日期",
+    "seller": "销售人员",
+    "client": "客户",
+    "change": "更改",
+    "taxNumber": "税号 {number}",
+    "items": "产品项",
+    "count": "共 {total} 项，列入 {priced} 项，{currency}",
+    "changePrices": "更改售价",
+    "item": "产品项",
+    "quantity": "数量",
+    "priceEach": "单价",
+    "amount": "金额",
+    "each": "{quantity} · 单价 {price}",
+    "offeredInstead": "提供的替代品：{name}",
+    "leftOff": "{names}{count, plural, other {没有售价，因此未列入。}}",
+    "nothingOnIt": "还没有产品项有售价。",
+    "discount": "折扣，{currency}",
+    "goodUntil": "有效期至",
+    "note": "给客户的备注",
+    "noteIsTheLast": "已填入上一份报价书的备注。如有不同，请修改。",
+    "noteOfAnother": "给 {client} 的备注没有填入，因为此询价现在属于另一位客户。",
+    "useNote": "使用那条备注",
+    "more": "更多",
+    "vat": "增值税",
+    "vatIs": {
+      "before": "价格不含增值税",
+      "included": "价格已含增值税",
+      "none": "无增值税"
+    },
+    "sign": {
+      "both": "加上我的签名和公司印章",
+      "signature": "加上我的签名",
+      "stamp": "加上公司印章",
+      "none": "还没有你的签名图片。",
+      "add": "在设置中添加"
+    },
+    "company": {
+      "missing": "此页缺少贵公司的名称、地址或税号。",
+      "fill": "去填写",
+      "ask": "组织管理员可以在设置中填写。"
+    },
+    "totalWithVat": "含税总额",
+    "total": "总额",
+    "download": "下载 PDF",
+    "send": "标记为已发送",
+    "sending": "保存中…",
+    "see": "查看页面",
+    "hide": "收起页面",
+    "page": "客户收到的内容",
+    "draft": "草稿",
+    "sentOn": "{date} 已发送",
+    "replacedBy": "已由 {number} 取代，内容保留发送时的原样。",
+    "replaced": "已取代",
+    "kept": "此报价书保留发送时的原样。",
+    "changeSent": "更改报价书",
+    "changeSentHelp": "会生成一份新编号的报价书。新报价书标记为已发送后，这份会标记为已取代。",
+    "delete": "删除草稿",
+    "deleting": "删除中…",
+    "deleteHelp": "它的编号不会再次使用。",
+    "others": "其他报价书",
+    "details": {
+      "name": "法定名称",
+      "address": "地址",
+      "taxNumber": "税号",
+      "branch": "分支机构",
+      "help": "给此客户的每份报价书都会使用。",
+      "save": "保存",
+      "saving": "保存中…",
+      "saved": "已保存。"
+    },
+    "problem": {
+      "not_found": "无法更改此报价书，请返回客户询价。",
+      "changed": "打开此页面后内容已有变动，请重新查看。",
+      "already_sent": "此报价书已标记为已发送。",
+      "nothing_on_it": "还没有产品项有售价。",
+      "invalid_discount": "请填写金额，如 920 或 920.50。",
+      "discount_too_large": "折扣大于产品项的合计。",
+      "invalid_date": "请选择今天或之后的日期。",
+      "too_long": "文字太长。",
+      "failed": "保存失败，请重试。"
+    },
+    "file": {
+      "cannotDownload": "无法下载此报价书，请返回并刷新页面。",
+      "changed": "此报价书的内容已有变动，因此没有生成 PDF。请返回并刷新页面，重新查看。"
+    }
+  },
+  "papers": {
+    "title": "单据",
+    "description": "报价书上的贵公司信息。",
+    "details": "公司信息",
+    "nameTh": "泰文名称",
+    "nameEn": "英文名称",
+    "addressTh": "泰文地址",
+    "addressEn": "英文地址",
+    "taxNumber": "税号",
+    "branch": "分支机构",
+    "save": "保存",
+    "saving": "保存中…",
+    "status": {
+      "saved": "已保存。",
+      "not_admin": "只有组织管理员可以修改。",
+      "other_org": "打开此页面后，您已切换到其他公司，因此没有保存：请切换回原来的公司后重试，或刷新页面。",
+      "too_long": "其中一项文字太长。",
+      "save_failed": "保存失败，请重试。"
+    },
+    "picture": {
+      "logo": "公司标志",
+      "stamp": "公司印章",
+      "signature": "我的签名"
+    },
+    "pictureHelp": {
+      "logo": "显示在每份报价书上。",
+      "stamp": "只有组织管理员可以查看和使用。",
+      "signature": "只有你可以查看和使用。"
+    },
+    "choose": "选择图片",
+    "replace": "选择其他图片",
+    "uploading": "上传中…",
+    "added": "已保存。",
+    "none": "还没有图片",
+    "problem": {
+      "wrong_type": "请选择 PNG 或 JPEG 图片。",
+      "too_large": "请选择小于 5 MB 的图片。",
+      "unreadable": "无法读取此图片，请选择其他文件。",
+      "not_yours": "你不能更改此图片。",
+      "other_org": "打开此页面后，您已切换到其他公司，因此没有保存：请切换回原来的公司后重试，或刷新页面。",
+      "failed": "图片保存失败，请重试。"
+    }
   }
 }

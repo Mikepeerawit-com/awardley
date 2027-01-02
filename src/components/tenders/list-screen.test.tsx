@@ -160,10 +160,10 @@ describe("the next step in a row", () => {
     ],
     ["add", [asked({ finders: [mali.id] })], {}, "Add price", "/tenders/x/items/i1/quote"],
     ["choose", [asked({ priced: true })], {}, "Choose price", "/tenders/x?item=i1#item-i1"],
-    ["price sheet", [asked({ ...chosen, sold: true })], {}, "Make the price sheet", "/tenders/x"],
+    ["price sheet", [asked({ ...chosen, sold: true })], {}, "Make quotation", "/tenders/x"],
     [
-      "a selling price first, on the item without one",
-      [asked({ ...chosen, sold: true }), asked({ ...chosen, id: "i2" })],
+      "a selling price first, on the first item without one",
+      [asked({ ...chosen, id: "i2" }), asked({ ...chosen, id: "i3" })],
       {},
       "Fill in prices",
       "/tenders/x?item=i2#item-i2",

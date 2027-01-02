@@ -174,11 +174,18 @@ describe("what a client request asks of its Owner", () => {
     });
   });
 
-  it("asks for the price sheet when every price is chosen, and names what has no selling price", () => {
-    const unsold = chosen();
-    const state = read(request([chosen({ sold: true }), unsold]));
+  it("asks for the quotation when every price is chosen, and for a selling price first when there is none", () => {
+    const [one, other] = [chosen(), chosen()];
 
-    expect(state.step).toEqual({ kind: "price_sheet", unsold: ids(unsold) });
+    expect(read(request([one, other])).step).toEqual({
+      kind: "price_sheet",
+      unsold: ids(one, other),
+    });
+
+    // One is enough: the quotation leaves the other off, and says so.
+    const state = read(request([chosen({ sold: true }), other]));
+
+    expect(state.step).toEqual({ kind: "price_sheet", unsold: [] });
     expect(state.ring).toBe("chosen");
     expect(state.count).toEqual({ priced: 2, total: 2 });
     expect(state.due.kind).toBe("client");
@@ -219,15 +226,17 @@ describe("what a client request asks of its Owner", () => {
     for (const outcome of ["won", "lost"] as const) {
       const answered = chosen({ outcome });
 
-      expect(read(request([answered, chosen({ sold: true })])).step).toEqual({
+      expect(read(request([answered, chosen()])).step).toMatchObject({
         kind: "price_sheet",
-        unsold: ids(answered),
+        unsold: expect.arrayContaining(ids(answered)),
       });
     }
     for (const outcome of ["no_bid", "cancelled"] as const) {
-      expect(read(request([item({ outcome }), chosen({ sold: true })])).step).toEqual({
+      const open = chosen();
+
+      expect(read(request([item({ outcome }), open])).step).toEqual({
         kind: "price_sheet",
-        unsold: [],
+        unsold: ids(open),
       });
     }
   });

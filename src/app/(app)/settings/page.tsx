@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { PageOrg } from "@/components/frame/page-org";
 import { SettingsIndex } from "@/components/settings/settings-screen";
+import { SignatureRow } from "@/components/settings/signature-row";
 import { WechatSection } from "@/components/settings/wechat-section";
 import { currentUser } from "@/lib/auth/session";
 import { listHeldOrgs } from "@/lib/org/active-org";
@@ -48,6 +49,8 @@ export default async function SettingsPage() {
         moneyLayer={settings.plan.moneyLayer}
       >
         <WechatSection />
+        {/* An Org Admin's is on Papers, among the company's pages. */}
+        {user.isOrgAdmin ? null : <SignatureRow />}
       </SettingsIndex>
     </PageOrg>
   );

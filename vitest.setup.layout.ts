@@ -91,6 +91,18 @@ vi.mock("@/app/actions/tender-files", () => ({
   recordTenderFilesAction: async () => ({}),
   removeTenderFileAction: async () => ({}),
 }));
+vi.mock("@/app/actions/papers", () => ({
+  saveQuotationAction: async () => ({ id: "a-quotation" }),
+  sendQuotationAction: async () => ({}),
+  changeSentQuotationAction: async () => ({}),
+  deleteDraftQuotationAction: async () => ({}),
+  saveClientDetailsAction: async () => ({}),
+  setCompanyDetailsAction: async () => ({}),
+}));
+vi.mock("@/app/actions/paper-pictures", () => ({
+  signPaperPictureAction: async () => ({ ok: false, reason: "failed" }),
+  keepPaperPictureAction: async () => ({ ok: false, reason: "failed" }),
+}));
 vi.mock("@/app/actions/quotes", () => ({
   createQuoteAction: async () => ({}),
   updateQuoteAction: async () => ({}),

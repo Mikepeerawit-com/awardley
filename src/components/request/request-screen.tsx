@@ -69,6 +69,7 @@ export function RequestScreen({
                 isOwner
                   ? {
                       priceSheet,
+                      mayMakeQuotation: priceSheet && view.quotation === null,
                       isSent: tender.submittedAt !== null,
                       asking: {
                         finders: unpriced.map((item) => item.assignees.map(({ id }) => id)),
@@ -94,6 +95,9 @@ export function RequestScreen({
             step={state.step}
             items={items}
             names={names}
+            quotation={isOwner ? view.quotation : null}
+            today={today}
+            timezone={timezone}
           />
         </RequestHead>
         <RequestDetails

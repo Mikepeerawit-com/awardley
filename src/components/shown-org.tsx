@@ -26,9 +26,12 @@ export function ShownOrg({ orgId, children }: { orgId: string; children: ReactNo
   );
 }
 
+/** The same for what is saved without a form, as an upload is. */
+export const useShownOrg = () => useContext(ShownOrgContext);
+
 /** For a form that saves to the organisation itself. Its action refuses it without this. */
 export function ShownOrgField() {
-  return <input type="hidden" name={shownOrgField} value={useContext(ShownOrgContext)} />;
+  return <input type="hidden" name={shownOrgField} value={useShownOrg()} />;
 }
 
 /**

@@ -319,10 +319,16 @@ describe("the next step of the page", () => {
     expect(step(ownersView([out, chosen]))).toEqual({ kind: "all_ruled_out", items: ["out"] });
   });
 
-  it("names the Items with no selling price before the price sheet", () => {
-    expect(step(ownersView([chosen, { ...chosen, id: "two", sellingPricePerUnit: null }]))).toEqual({
+  it("names the Items with no selling price while none has one, and then asks for the quotation", () => {
+    const unsold = { ...chosen, sellingPricePerUnit: null };
+
+    expect(step(ownersView([unsold, { ...unsold, id: "two" }]))).toEqual({
       kind: "price_sheet",
-      unsold: ["two"],
+      unsold: [chosen.id, "two"],
+    });
+    expect(step(ownersView([chosen, { ...unsold, id: "two" }]))).toEqual({
+      kind: "price_sheet",
+      unsold: [],
     });
   });
 

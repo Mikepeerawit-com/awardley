@@ -66,6 +66,7 @@ vi.mock("@/components/screen", () => stand("Screen"));
 vi.mock("@/components/ui/screen-body", () => stand("Measure"));
 vi.mock("@/components/settings/settings-screen", () => stand("SettingsScreen", "SettingsIndex"));
 vi.mock("@/components/settings/wechat-section", () => stand("WechatSection"));
+vi.mock("@/components/settings/signature-row", () => stand("SignatureRow"));
 vi.mock("@/components/settings/settings-parts", () => stand("SettingsHead", "Ways"));
 vi.mock("@/components/admin/currency-conversion-form", () => stand("CurrencyConversionForm"));
 vi.mock("@/components/admin/membership-list", () => stand("MembershipList"));
@@ -100,6 +101,7 @@ vi.mock("next-intl/server", () => ({
 const admin = await import("./admin");
 const billing = await import("./billing");
 const comparison = await import("./comparison");
+const paperPictures = await import("./paper-pictures");
 const quotes = await import("./quotes");
 const quotePhotos = await import("./quote-photos");
 const referenceImages = await import("./reference-images");
@@ -393,6 +395,23 @@ describe.each(Object.keys(saves))("saved from another organisation: %s", (what) 
     await expect(save(what)).rejects.toThrow(/^redirect:\/out-of-date$/);
     expect(await asItStands()).toEqual(before);
     expect(outbound).toEqual([]);
+  });
+});
+
+describe("a picture for the company's papers, from another organisation", () => {
+  const picture = `logo/${crypto.randomUUID()}.png`;
+
+  it("gets nowhere to go, and is not kept", async () => {
+    await changeTo(orgs.active);
+
+    const refused = { ok: false, reason: "other_org" };
+    const from = { kind: "logo" as const, shownOrgId: orgs.shown };
+    const file = { type: "image/png", byteSize: 1000 };
+
+    await expect(paperPictures.signPaperPictureAction({ ...from, file })).resolves.toEqual(refused);
+    await expect(
+      paperPictures.keepPaperPictureAction({ ...from, storagePath: `${orgs.active}/${picture}` }),
+    ).resolves.toEqual(refused);
   });
 });
 

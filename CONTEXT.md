@@ -200,7 +200,7 @@ _Avoid_: status, stage, state
 
 **Next Step**:
 The one thing a Tender asks of the person reading it: ask somebody for prices, add a price,
-wait for a colleague, choose, make the price sheet, write down the client's answers. Derived
+wait for a colleague, choose, make the quotation, write down the client's answers. Derived
 on every read from what that reader may already know, never stored, and therefore different
 for two people looking at one Tender. The Owner's follows everybody's answers; an Item they
 find prices for themselves and have not answered is said under it, as **Not Yet Sourced** is
@@ -463,6 +463,28 @@ screen and no contact, and nothing fills in or shows the country column.
 _Label_: en "Supplier" · zh 供应商.
 _Avoid_: vendor, source, manufacturer — the last may be true and is not what the word
 means here
+
+**Quotation**:
+The document a client is given for one Tender: its Items with a selling price, the discount, the
+VAT, the last day it is good until and a note. Its Owner's alone. A **Draft** follows the Tender's
+prices; one marked as **Sent** is kept as it was, and changing it makes a new one with a new number,
+which marks the old one as **Replaced** once it is sent itself. Sent is the human's record; the app
+sends nothing. It says what was offered and is no sales order: the sale is the won Item (ADR-0042,
+ADR-0047). What a supplier told us is a **Quote**, and the two are never called by each other's name.
+_Label_: en "Quotation" · zh 报价书; the states en "Draft" / "Sent" / "Replaced" · zh 草稿 / 已发送 /
+已取代.
+_Avoid_: quote, offer, price sheet (that is the file with prices in it), 报价单
+
+**Client Details**:
+A client's legal name, address, tax number and branch as they stand on its papers. Typed once on a
+Quotation and used again for every Tender under the same client name.
+_Avoid_: customer, client record, contact
+
+**Company Details**:
+What the organisation's own papers say of it: its name, address, tax number, logo and stamp. An Org
+Admin's to change, in Settings. A member's signature is beside them and is that member's alone.
+_Label_: en "Papers" · zh 单据, in Settings.
+_Avoid_: seller, letterhead, company profile
 
 **Purchase Order**:
 One order to one Supplier, under one Tender, listing the won Tender Items whose Selected

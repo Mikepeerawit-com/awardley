@@ -17,6 +17,8 @@ import { trialRefusals } from "@/lib/billing/trial";
 import { fileProblems } from "@/lib/files/files";
 import { unopened } from "@/lib/invoices/po-words";
 import { unusable } from "@/lib/invoices/read-po";
+import { oldColumns, oldRowProblems } from "@/lib/accounting/old-list";
+import { accountingProblems } from "@/lib/accounting/save";
 import { invoiceProblems } from "@/lib/invoices/save";
 import { fxBufferStatuses } from "@/lib/org/fx-buffer";
 import { accountantStatuses } from "@/lib/org/accountant";
@@ -1106,8 +1108,8 @@ describe("keys written into the source", () => {
     });
   }
 
-  // The tax invoice pages are in Thai for everyone, and read one file of their own.
-  const isThai = (path: string) => /\/tax-invoices?\//.test(path);
+  // The accounting pages are in Thai for everyone, and read one file of their own.
+  const isThai = (path: string) => /\/(tax-invoices?|accounting)\//.test(path);
   const keysOf = (paths: string[]) =>
     [...new Set(paths.flatMap((path) => literalKeys(readFileSync(path, "utf8"))))].sort();
   const used = keysOf(sourceFiles(sourceRoot).filter((path) => !isThai(path)));
@@ -1146,6 +1148,10 @@ describe("keys written into the source", () => {
         ...thai,
         ...[...invoiceProblems, "unanswered"].map((problem) => `taxInvoices.problem.${problem}`),
         ...[...unopened, ...unusable].map((problem) => `taxInvoices.unread.${problem}`),
+        ...[...accountingProblems, "unanswered"].map((problem) => `accounting.problem.${problem}`),
+        ...oldRowProblems.map((problem) => `accounting.old.problem.${problem}`),
+        ...oldColumns.map((column) => `accounting.old.column.${column}`),
+        ...listProblems.map((problem) => `accounting.old.file.${problem}`),
       ].filter((key) => !flat.has(key)),
     ).toEqual([]);
   });

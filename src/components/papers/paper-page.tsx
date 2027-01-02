@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import {
+  acrossColor,
   paperWords,
   type Paper,
   type PaperPictures,
@@ -27,6 +28,8 @@ export function PaperPage({
   const { company, to, copies, payTo, signers } = paper;
   const words = paper.words ?? paperWords;
   const signing = signers[signers.length - 1];
+  const across = paper.across ?? (paper.sample ? words.sample : null);
+  const isOfInvoices = paper.lists === "invoices";
 
   return (
     <div className="@container">
@@ -35,13 +38,14 @@ export function PaperPage({
         lang={paper.title.en === "" ? "en" : "th"}
         className="relative flex min-h-[141.4cqw] flex-col overflow-hidden border border-[#dcdcdf] bg-white p-[5em] text-[1.52cqw] leading-[1.55] wrap-anywhere text-[#1d1d1f]"
       >
-        {paper.sample ? (
+        {across ? (
           <p
             aria-hidden
             className="absolute inset-0 flex rotate-[-28deg] flex-col items-center justify-center text-[9em] leading-tight font-bold text-[#ebecef]"
+            style={paper.across ? { color: acrossColor } : undefined}
           >
-            <span>{words.sample.th}</span>
-            <span>{words.sample.en}</span>
+            <span>{across.th}</span>
+            <span>{across.en}</span>
           </p>
         ) : null}
         <div className="relative flex flex-1 flex-col">
@@ -102,9 +106,9 @@ export function PaperPage({
                   <th className="w-[5%] py-[0.5em]">{words.line.th}</th>
                 )}
                 <Head words={words.item} />
-                <Head words={words.quantity} right />
-                <Head words={words.unit} className="pl-[1em]" />
-                <Head words={words.price} right />
+                {isOfInvoices ? null : <Head words={words.quantity} right />}
+                <Head words={words.unit} right={isOfInvoices} className="pl-[1em]" />
+                {isOfInvoices ? null : <Head words={words.price} right />}
                 <Head words={words.amount} right />
               </tr>
             </thead>
@@ -119,9 +123,15 @@ export function PaperPage({
                       <Small>{`${both(words.instead)}: ${line.instead}`}</Small>
                     )}
                   </td>
-                  <td className="py-[0.6em] text-right whitespace-nowrap">{line.quantity}</td>
-                  <td className="py-[0.6em] pl-[1em]">{line.unit}</td>
-                  <td className="py-[0.6em] pl-[1em] text-right whitespace-nowrap">{line.price}</td>
+                  {isOfInvoices ? null : (
+                    <td className="py-[0.6em] text-right whitespace-nowrap">{line.quantity}</td>
+                  )}
+                  <td className={`py-[0.6em] pl-[1em] ${isOfInvoices ? "text-right" : ""}`}>
+                    {line.unit}
+                  </td>
+                  {isOfInvoices ? null : (
+                    <td className="py-[0.6em] pl-[1em] text-right whitespace-nowrap">{line.price}</td>
+                  )}
                   <td className="py-[0.6em] pl-[1em] text-right whitespace-nowrap">{line.amount}</td>
                 </tr>
               ))}
@@ -148,6 +158,18 @@ export function PaperPage({
               <b className="font-semibold">{paper.total.amount}</b>
             </p>
           </div>
+          {paper.madeOf ? (
+            <div className="ml-auto w-[47%] tabular-nums">
+              {paper.madeOf.map(({ label, amount }) => (
+                <p key={label.th} className="flex justify-between gap-[1em] pt-[0.5em]">
+                  <span>
+                    {label.th} <span className="text-[#6b6b70]">{label.en}</span>
+                  </span>
+                  <span>{amount}</span>
+                </p>
+              ))}
+            </div>
+          ) : null}
 
           {payTo ? (
             <div className="mt-[2em]">
@@ -162,12 +184,14 @@ export function PaperPage({
             </div>
           )}
 
-          {signers.length === 3 ? (
+          {signers.length !== 2 ? (
             <div className="mt-auto pt-[4em]">
-              <p className="text-right">
-                {words.onBehalfOf.th} {signing.onBehalfOf}
-              </p>
-              <div className="grid grid-cols-3 gap-x-[4em]">
+              {signing.onBehalfOf === "" ? null : (
+                <p className="text-right">
+                  {words.onBehalfOf.th} {signing.onBehalfOf}
+                </p>
+              )}
+              <div className="grid grid-cols-3 gap-x-[4em] *:last:col-start-3">
                 {signers.map((signer) => (
                   <div key={signer.role.th}>
                     <Signed pictures={signer === signing ? pictures : null} />

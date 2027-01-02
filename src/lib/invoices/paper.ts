@@ -167,7 +167,7 @@ export function invoicePaper(
 }
 
 /** The company in one language. What is missing in Thai is said in English, and not the other way. */
-function companyIn(language: InvoiceLanguage, company: PaperCompany): PaperCompany {
+export function companyIn(language: InvoiceLanguage, company: PaperCompany): PaperCompany {
   const isEnglish = language === "en";
 
   return {
@@ -184,7 +184,7 @@ const headOffice = /^(สำนักงานใหญ่|สนญ\.?|head ?of
 const branchNumber = /^(?:สาขา(?:ที่)?|branch(?: no\.?)?)\s*(\d+)$/i;
 
 /** The two ways a branch is written, in the language of the paper. Any other stays as it is. */
-function branchIn(language: InvoiceLanguage, branch: string): string {
+export function branchIn(language: InvoiceLanguage, branch: string): string {
   const written = branch.trim();
   const number = branchNumber.exec(written)?.[1];
 

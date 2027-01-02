@@ -46,36 +46,35 @@ describe("a client's PO", () => {
     );
   });
 
-  it("says what it cannot take over: two tax rates, another currency, no lines", async () => {
-    const problemOf = async (words: typeof poTwo) => (await read(await jumbledPdf(words))).problem;
+  const inCurrency = (currency: string) => swapped("Currency THB", currency);
 
-    expect(await problemOf(swapped("7%", "0%"))).toBe("mixed_vat");
-    expect(await problemOf(swapped("7%", "13%", true))).toBe("other_rate");
-    for (const currency of ["Currency CNY", "Currency MYR", "Currency: Sample dollars"]) {
-      expect(await problemOf(swapped("Currency THB", currency)), currency).toBe("other_currency");
-    }
-    for (const currency of ["Currency Code: USD", "Currency: (USD)"]) {
-      expect(await problemOf(swapped("Currency THB", currency)), currency).toBe("other_currency");
-    }
-    for (const currency of ["币别: 美元", "Currency: THB/USD", "Unit Price usd"]) {
-      expect(await problemOf(swapped("Currency THB", currency)), currency).toBe("other_currency");
-    }
-    for (const currency of ["Currency: Thai baht", "Currency Code: (THB)", "Any currency risk is ours"]) {
-      expect(await problemOf(swapped("Currency THB", currency)), currency).toBeNull();
-    }
-    // Nothing says which, and the total does.
-    expect(
-      await problemOf(
-        swapped("Currency THB", "").map(([text, ...at]) => [text === "Grand total" ? "Grand total USD" : text, ...at]),
-      ),
-    ).toBe("other_currency");
-    // With no lines found it is still said, for those that a person puts in instead.
-    const noLines = async (currency: string) =>
-      read(await jumbledPdf([...poTwo.slice(0, 5), [currency, 300, 110]]));
+  it.each<[string, typeof poTwo, string | null]>([
+    ["two tax rates", swapped("7%", "0%"), "mixed_vat"],
+    ["a rate of another country", swapped("7%", "13%", true), "other_rate"],
+    ...[
+      "Currency CNY", "Currency MYR", "Currency: Sample dollars", "Currency Code: USD", "Currency: (USD)",
+      "币别: 美元", "Currency: THB/USD", "Unit Price usd",
+    ].map((says) => [says, inCurrency(says), "other_currency"] as [string, typeof poTwo, string]),
+    ...["Currency: Thai baht", "Currency Code: (THB)", "Any currency risk is ours"].map(
+      (says) => [says, inCurrency(says), null] as [string, typeof poTwo, null],
+    ),
+    [
+      "another currency that only the total names",
+      inCurrency("").map(([text, ...at]) => [text === "Grand total" ? "Grand total USD" : text, ...at]),
+      "other_currency",
+    ],
+  ])("says what it cannot take over, and nothing of what it can: %s", async (_, words, problem) => {
+    expect((await read(await jumbledPdf(words))).problem).toBe(problem);
+  });
 
-    for (const [currency, isInOtherMoney] of [["Currency: USD", true], ["Currency: THB", false]] as const) {
-      expect(await noLines(currency), currency).toMatchObject({ problem: "no_lines", isInOtherMoney });
-    }
+  // For the lines that a person puts in instead.
+  it.each([
+    ["Currency: USD", true],
+    ["Currency: THB", false],
+  ])("says what it cannot take over, also with no lines found: %s", async (currency, isInOtherMoney) => {
+    const words = [...poTwo.slice(0, 5), [currency, 300, 110]] as typeof poTwo;
+
+    expect(await read(await jumbledPdf(words))).toMatchObject({ problem: "no_lines", isInOtherMoney });
   });
 
   it("makes no line of a total or a VAT row, and leaves no goods out that only sound like one", async () => {

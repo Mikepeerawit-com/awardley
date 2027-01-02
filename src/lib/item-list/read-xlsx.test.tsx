@@ -147,13 +147,6 @@ describe("a workbook", () => {
 });
 
 describe("a file that cannot be read", () => {
-  it("is named for what it is when it is an old .xls, or locked", () => {
-    expect(readXlsx(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]))).toEqual({
-      ok: false,
-      problem: "old_file",
-    });
-  });
-
   it.each([
     ["a picture", new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
     ["nothing", new Uint8Array()],

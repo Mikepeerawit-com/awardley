@@ -13,6 +13,15 @@ import type { PaperCompany, PaperPictures } from "@/lib/papers/paper";
 /** The bands run to the edges, and the words stand in from them. */
 export const inset = "flex min-w-0 flex-col gap-5 px-4 lg:px-12";
 
+/** Whether its details are enough for a paper of it. */
+export const isCompanyKnown = ({
+  nameTh,
+  nameEn,
+  addressTh,
+  addressEn,
+  taxNumber,
+}: PaperCompany) => (nameTh || nameEn) !== "" && (addressTh || addressEn) !== "" && taxNumber !== "";
+
 /** What the company's own side of the page still lacks, and who can fill it in. */
 export function CompanyMissing({
   company,
@@ -26,14 +35,7 @@ export function CompanyMissing({
 }) {
   const t = useTranslations("quotation.company");
 
-  if (
-    (company.nameTh || company.nameEn) !== "" &&
-    (company.addressTh || company.addressEn) !== "" &&
-    company.taxNumber !== "" &&
-    (company.branch !== "" || !needsBranch)
-  ) {
-    return null;
-  }
+  if (isCompanyKnown(company) && (company.branch !== "" || !needsBranch)) return null;
 
   return (
     <p className="text-sm">

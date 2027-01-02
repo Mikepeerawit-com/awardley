@@ -6,6 +6,7 @@ import path from "node:path";
 import PDFDocument from "pdfkit";
 
 import {
+  acrossColor,
   paperWords,
   type Paper,
   type PaperPictures,
@@ -188,10 +189,14 @@ function draw(
     doc.addPage();
     y = edge;
 
-    if (paper.sample) {
+    const words = paper.across ?? (paper.sample ? named.sample : null);
+
+    if (words !== null) {
+      const look = { ...mark, color: paper.across ? acrossColor : mark.color };
+
       doc.save().rotate(-28, { origin: [sheet.width / 2, sheet.height / 2] });
-      put(named.sample.th, sheet.width / 2, sheet.height / 2 - 12 * em, mark, "center");
-      put(named.sample.en, sheet.width / 2, sheet.height / 2 - 1 * em, mark, "center");
+      put(words.th, sheet.width / 2, sheet.height / 2 - 12 * em, look, "center");
+      put(words.en, sheet.width / 2, sheet.height / 2 - 1 * em, look, "center");
       doc.restore();
     }
     if (again > 0) head();
@@ -286,6 +291,7 @@ function draw(
     return top;
   }
 
+  const isOfInvoices = paper.lists === "invoices";
   const columns = measure();
 
   function measure() {
@@ -300,15 +306,19 @@ function draw(
       0.16 * inner,
       widest((line) => line.amount, named.amount) + gap,
     );
-    const price = Math.max(0.15 * inner, widest((line) => line.price, named.price) + gap);
+    const price = isOfInvoices
+      ? 0
+      : Math.max(0.15 * inner, widest((line) => line.price, named.price) + gap);
     const unit = Math.min(
       0.16 * inner,
       Math.max(0.1 * inner, widest((line) => line.unit, named.unit) + gap),
     );
-    const quantity = Math.max(
-      0.08 * inner,
-      widest((line) => line.quantity, named.quantity),
-    );
+    const quantity = isOfInvoices
+      ? 0
+      : Math.max(
+          0.08 * inner,
+          widest((line) => line.quantity, named.quantity),
+        );
     const number = paper.words
       ? Math.min(0.15 * inner, widest((line) => String(line.number), named.line) + gap)
       : Math.max(0.05 * inner, widthOf(String(paper.lines.length)) + gap);
@@ -342,9 +352,10 @@ function draw(
     if (paper.words) one(named.line, edge);
     else put(named.line.th, edge, under - 0.1 * em, { bold: true });
     one(named.item, columns.name);
-    one(named.quantity, columns.quantityRight, "right");
-    one(named.unit, columns.unitLeft);
-    one(named.price, columns.priceRight, "right");
+    if (!isOfInvoices) one(named.quantity, columns.quantityRight, "right");
+    if (isOfInvoices) one(named.unit, columns.priceRight, "right");
+    else one(named.unit, columns.unitLeft);
+    if (!isOfInvoices) one(named.price, columns.priceRight, "right");
     one(named.amount, right, "right");
     y += headsHeight;
     rule(edge, right, y, "#b9b9bf");
@@ -380,8 +391,8 @@ function draw(
 
     putAll(number, edge, top);
     put(line.quantity, columns.quantityRight, top, {}, "right");
-    putAll(unit, columns.unitLeft, top);
-    put(line.price, columns.priceRight, top, {}, "right");
+    if (!isOfInvoices) putAll(unit, columns.unitLeft, top);
+    put(isOfInvoices ? line.unit : line.price, columns.priceRight, top, {}, "right");
     put(line.amount, right, top, {}, "right");
 
     // Longer than a whole page, and only then, a name goes on overleaf.
@@ -402,13 +413,14 @@ function draw(
   }
 
   // What stands under the lines, measured before any of it is drawn.
-  const isThree = paper.signers.length === 3;
+  const isThree = paper.signers.length !== 2;
+  const places = isThree ? 3 : 2;
   const between = isThree ? 3.5 * em : 8 * em;
   /** As wide as each signs. */
-  const each = (inner - between * (paper.signers.length - 1)) / paper.signers.length;
+  const each = (inner - between * (places - 1)) / places;
   const totalsWidth = Math.max(
     0.47 * inner,
-    ...paper.totals.map(
+    ...[...paper.totals, ...(paper.madeOf ?? [])].map(
       ({ label, amount }) => widthOf(`${label.th} ${label.en}`) + 2 * em + widthOf(amount),
     ),
   );
@@ -429,11 +441,13 @@ function draw(
       : wrapped(`${named.onBehalfOf.th} ${onBehalfOf}`, isThree ? inner / 2 : each),
   );
   const totalRow = (leading + 0.5) * em;
+  const madeOf = paper.madeOf ?? [];
   const totalsHeight =
     1.5 * em +
     paper.totals.length * totalRow +
     0.5 * em +
-    Math.max(1.1 * leading * em, heightOf(words));
+    Math.max(1.1 * leading * em, heightOf(words)) +
+    madeOf.length * totalRow;
   /** Under the line somebody signs on: who, and for three the day as well. */
   const underLine = (0.4 + (isThree ? 2 : 1) * 0.9 * leading) * em;
   const signersHeight = Math.max(...onBehalf.map(heightOf)) + 7 * em + underLine;
@@ -519,10 +533,17 @@ function draw(
     put(amount, right, y, { size: 1.1, bold: true }, "right");
     putAll(words, edge, y + 0.07 * em);
     y += Math.max(1.1 * leading * em, heightOf(words));
+
+    for (const { label, amount } of madeOf) {
+      y += totalRow - leading * em;
+      put(` ${label.en}`, put(label.th, totalsLeft, y), y, { color: quiet });
+      put(amount, right, y, {}, "right");
+      y += leading * em;
+    }
   }
 
   function signer({ role }: PaperSigner, index: number) {
-    const x = edge + index * (each + between);
+    const x = edge + (places - paper.signers.length + index) * (each + between);
     const line = foot - underLine;
     const signs = index === paper.signers.length - 1;
     const width = (each - 2 * em) / 2;

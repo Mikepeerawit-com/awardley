@@ -1,7 +1,18 @@
 import { unzipSync, strFromU8 } from "fflate";
 
-import { listLimits, type ListProblem } from "./lines";
-import { readGrid, type Grid, type GridRow, type ReadResult } from "./read";
+import { readGrid, type Grid, type ReadResult } from "./read";
+import {
+  columnLimit,
+  gridOf,
+  numberText,
+  orRefused,
+  Refused,
+  rowLimit,
+  startsWith,
+  type Area,
+  type GridResult,
+  type SheetRow,
+} from "./sheet";
 
 /**
  * An .xlsx file, read in the browser. **The file goes nowhere**: what is saved is the
@@ -15,34 +26,21 @@ import { readGrid, type Grid, type GridRow, type ReadResult } from "./read";
  */
 const unpackedLimit = 40 * 1024 * 1024;
 
-/** A sheet is 16,384 columns wide on paper. No list of goods is. */
-const columnLimit = 200;
-
-/** Past this many filled rows it is over the line limit however many are headings. */
-const rowLimit = listLimits.lines * 4;
-
-class Refused extends Error {
-  constructor(readonly problem: ListProblem) {
-    super(problem);
-  }
-}
-
 export function readXlsx(data: Uint8Array): ReadResult {
-  try {
-    return readGrid(firstSheetWithContent(data));
-  } catch (error) {
-    // Whatever a broken file throws, the answer is the same sentence and the same screen.
-    return {
-      ok: false,
-      problem: error instanceof Refused ? error.problem : "unreadable_file",
-    };
-  }
+  const sheet = orRefused(() => firstSheetWithContent(data));
+
+  return sheet.ok ? readGrid(sheet.grid) : sheet;
 }
 
-function firstSheetWithContent(data: Uint8Array): Grid {
-  // The container of the old .xls — and of an .xlsx locked with a password, which is why
-  // the sentence for this one mentions both.
-  if (startsWith(data, [0xd0, 0xcf, 0x11, 0xe0])) throw new Refused("old_file");
+/**
+ * Its first sheet with something on it, as rows of text. With the rows that have nothing but formulas
+ * without an answer, which a list of Items leaves out like any empty row.
+ */
+export function xlsxGrid(data: Uint8Array): GridResult {
+  return orRefused(() => firstSheetWithContent(data, true));
+}
+
+function firstSheetWithContent(data: Uint8Array, isWithUnsolved = false): Grid {
   if (!startsWith(data, [0x50, 0x4b])) throw new Refused("unreadable_file");
 
   const open = opener(data);
@@ -83,9 +81,9 @@ function firstSheetWithContent(data: Uint8Array): Grid {
 
     if (xml === null) continue;
 
-    const grid = sheetGrid(xml, { strings, formats, from1904 });
+    const grid = sheetGrid(xml, { strings, formats, from1904 }, isWithUnsolved);
 
-    if (grid.rows.length > 0) return grid;
+    if (grid.rows.some(({ cells }) => cells.length > 0)) return grid;
   }
 
   throw new Refused("nothing_found");
@@ -144,10 +142,6 @@ function decode(bytes: Uint8Array): string {
   if (startsWith(bytes, [0xfe, 0xff])) return new TextDecoder("utf-16be").decode(bytes);
 
   return strFromU8(bytes).replace(/^\uFEFF/, "");
-}
-
-function startsWith(bytes: Uint8Array, signature: number[]): boolean {
-  return signature.every((byte, index) => bytes[index] === byte);
 }
 
 // ── The workbook ─────────────────────────────────────────────────────────────────────
@@ -222,13 +216,7 @@ function builtInFormat(id: number): string {
 
 type Book = { strings: string[]; formats: string[]; from1904: boolean };
 
-type SheetRow = {
-  cells: Map<number, string>;
-  merged: Map<number, "down" | "across">;
-  hidden: boolean;
-};
-
-function sheetGrid(document: Document, book: Book): Grid {
+function sheetGrid(document: Document, book: Book, isWithUnsolved: boolean): Grid {
   const rows = new Map<number, SheetRow>();
   let previousRow = 0;
 
@@ -236,6 +224,7 @@ function sheetGrid(document: Document, book: Book): Grid {
     // Both positions are optional. Left out, a row or a cell follows the one before it.
     const at = Number(element.getAttribute("r") ?? previousRow + 1);
     const cells = new Map<number, string>();
+    const unsolved = new Set<number>();
     let previousColumn = -1;
 
     previousRow = at;
@@ -250,65 +239,41 @@ function sheetGrid(document: Document, book: Book): Grid {
       const text = cellText(cell, book);
 
       if (text.trim() !== "") cells.set(column, text);
+      else if (isUnsolved(cell)) unsolved.add(column);
     }
 
     // Sheets carry thousands of rows that were only ever coloured in.
-    if (cells.size === 0) continue;
+    if (cells.size === 0 && !(isWithUnsolved && unsolved.size > 0)) continue;
 
-    rows.set(at, { cells, merged: new Map(), hidden: isOn(element.getAttribute("hidden")) });
+    rows.set(at, {
+      cells,
+      merged: new Map(),
+      unsolved,
+      hidden: isOn(element.getAttribute("hidden")),
+    });
 
     if (rows.size > rowLimit) throw new Refused("too_many_lines");
   }
 
-  // Before the hidden rows go: a value merged down from a hidden row is still the value.
-  for (const merge of elements(document, "mergeCell")) {
-    spread(merge.getAttribute("ref") ?? "", rows);
-  }
-
-  const inOrder = [...rows].sort(([a], [b]) => a - b).map(([, row]) => row);
-  const visible = inOrder.filter((row) => !row.hidden);
-
-  return {
-    rows: visible.map(asGridRow),
-    hiddenRows: inOrder.length - visible.length,
-  };
+  return gridOf(
+    rows,
+    elements(document, "mergeCell").flatMap((merge) => areaOf(merge.getAttribute("ref") ?? "")),
+  );
 }
 
-function spread(reference: string, rows: Map<number, SheetRow>): void {
+function areaOf(reference: string): Area[] {
   const match = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(reference);
 
-  if (!match) return;
-
-  const [left, top] = [columnNumber(match[1]), Number(match[2])];
-  const [right, bottom] = [
-    Math.min(columnNumber(match[3]), columnLimit - 1),
-    Number(match[4]),
-  ];
-  const value = rows.get(top)?.cells.get(left);
-
-  if (value === undefined) return;
-
-  // Over the rows that exist rather than the rows the merge claims, which can be a
-  // million of them.
-  for (const [at, row] of rows) {
-    if (at < top || at > bottom) continue;
-
-    for (let column = left; column <= right; column += 1) {
-      if (at === top && column === left) continue;
-
-      row.cells.set(column, value);
-      row.merged.set(column, column === left ? "down" : "across");
-    }
-  }
-}
-
-function asGridRow({ cells, merged }: SheetRow): GridRow {
-  const width = Math.max(...cells.keys()) + 1;
-
-  return {
-    cells: Array.from({ length: width }, (_unused, column) => cells.get(column) ?? ""),
-    merged,
-  };
+  return match === null
+    ? []
+    : [
+        {
+          left: columnNumber(match[1]),
+          top: Number(match[2]),
+          right: columnNumber(match[3]),
+          bottom: Number(match[4]),
+        },
+      ];
 }
 
 function cellText(cell: Element, book: Book): string {
@@ -325,47 +290,21 @@ function cellText(cell: Element, book: Book): string {
   if (type === "b") return value === "1" ? "TRUE" : "FALSE";
   if (type !== "n") return value;
 
-  return numberText(value, book.formats[Number(cell.getAttribute("s") ?? 0)] ?? "General", book);
+  return numberText(
+    value,
+    book.formats[Number(cell.getAttribute("s") ?? 0)] ?? "General",
+    book.from1904,
+  );
 }
 
-/**
- * A number as the reader needs it: the figure itself, without the rounding a cell is
- * drawn with — except where the format changes what the figure *is*.
- */
-function numberText(value: string, format: string, book: Book): string {
-  const number = Number(value);
+/** A formula that kept no answer. One that came to an empty text says that it is text. */
+function isUnsolved(cell: Element): boolean {
+  const value = elements(cell, "v")[0];
 
-  if (!Number.isFinite(number)) return value;
-
-  // Colours, literal words and locale tags, none of which say what kind of number it is.
-  const code = format.replace(/"[^"]*"|\\.|\[[^\]]*\]|_./g, "").split(";")[0];
-
-  // 000042 is a code, and its zeros are part of it.
-  if (/^0{2,}$/.test(code) && Number.isInteger(number) && number >= 0) {
-    return String(number).padStart(code.length, "0");
-  }
-
-  // A size typed as 10-12 becomes a date in Excel. As a date it is plainly wrong on
-  // screen; as 46001 it would read as a quantity.
-  if (/[ymdhs]/i.test(code) && !/general/i.test(code)) return dateText(number, book.from1904);
-  if (code.includes("%")) return `${plainNumber(number * 100)}%`;
-
-  return plainNumber(number);
-}
-
-/** Fifteen figures, as Excel shows: 0.1 + 0.2 is stored as 0.30000000000000004. */
-function plainNumber(number: number): string {
-  return Number(number.toPrecision(15)).toLocaleString("en-US", {
-    useGrouping: false,
-    maximumFractionDigits: 15,
-  });
-}
-
-function dateText(serial: number, from1904: boolean): string {
-  const days = Math.floor(serial) + (from1904 ? 1462 : 0);
-  const date = new Date(Date.UTC(1899, 11, 30) + days * 24 * 60 * 60 * 1000);
-
-  return Number.isNaN(date.getTime()) ? String(serial) : date.toISOString().slice(0, 10);
+  return (
+    elements(cell, "f").length > 0 &&
+    (value === undefined || (value.textContent === "" && cell.getAttribute("t") !== "str"))
+  );
 }
 
 function columnOf(reference: string | null): number | null {

@@ -56,7 +56,7 @@ export default async function AppLayout({ children, panel }: LayoutProps<"/">) {
         isOrgAdmin: user.isOrgAdmin,
         theme,
         hasWechat: isOnFor(user.id) && !invoices?.isAccountant,
-        invoices: invoices && { label: thai("nav")("taxInvoices"), only: invoices.isAccountant },
+        invoices: invoices && { label: thai("nav")("accounting"), only: invoices.isAccountant },
       }}
     >
       {children}

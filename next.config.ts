@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
       "node_modules/pdfjs-dist/standard_fonts/*",
     ],
     "/tax-invoices/\\[invoiceId\\]/pdf": ["src/lib/papers/fonts/*"],
+    "/accounting/received/\\[paymentId\\]/receipt": ["src/lib/papers/fonts/*"],
     "/tenders/\\[id\\]/quotation/\\[quotationId\\]": ["src/lib/papers/fonts/*"],
     "/tenders/\\[id\\]/order/\\[orderId\\]": ["src/lib/papers/fonts/*"],
   },

@@ -70,7 +70,8 @@ describe("Journey 20: a client's PO, uploaded, becomes a tax invoice", () => {
 
     await withPhoneSession(browser, "20-po-to-tax-invoice", async (page) => {
       await signInInBrowser(page, journeyBaseUrl(), admin);
-      await page.getByRole("link", { name: th.nav.taxInvoices, exact: true }).click();
+      await page.getByRole("link", { name: th.nav.accounting, exact: true }).click();
+      await page.getByRole("link", { name: th.accounting.tab.taxInvoices, exact: true }).click();
       await waitVisible(page.getByText(t.start.noneOpen, { exact: true }));
 
       await upload(page);

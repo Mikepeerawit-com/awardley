@@ -11,7 +11,8 @@ import {
   type LineProblem,
   type ListProblem,
 } from "@/lib/item-list/lines";
-import { readText, type ReadList, type ReadResult } from "@/lib/item-list/read";
+import { isOldWorkbook, oldWorkbookGrid } from "@/lib/item-list/old-workbook";
+import { readGrid, readText, type ReadList, type ReadResult } from "@/lib/item-list/read";
 import { itemAsSubmitted, postedLine } from "@/lib/tenders/tender-form";
 
 /** A client's list between arriving and being confirmed: state, so no form reset empties it. */
@@ -113,7 +114,15 @@ export function useItemList({
         // Let go meanwhile: unpacking it would hold up the page for a list nobody will see.
         if (latest.current !== mine) return;
 
-        result = readXlsx(new Uint8Array(data));
+        const bytes = new Uint8Array(data);
+
+        if (isOldWorkbook(bytes)) {
+          const sheet = await oldWorkbookGrid(bytes);
+
+          result = sheet.ok ? readGrid(sheet.grid) : sheet;
+        } else {
+          result = readXlsx(bytes);
+        }
       }
     } catch {
       result = { ok: false, problem: "unreadable_file" };

@@ -24,9 +24,16 @@ export type Paper = {
   facts: { label: Words; value: string }[];
   company: PaperCompany;
   to: PaperParty & { label: Words };
+  /**
+   * A receipt lists the invoices it is for, and not goods: it has no quantity and no price, and
+   * the day of each invoice stands where the unit does.
+   */
+  lists?: "invoices";
   lines: PaperLine[];
   totals: { label: Words; amount: string }[];
   total: { label: Words; amount: string };
+  /** What the total is made of, under it. */
+  madeOf?: { label: Words; amount: string }[];
   /** The total in Thai words. Null for anything but baht. */
   inWords: string | null;
   note: string;
@@ -34,14 +41,22 @@ export type Paper = {
   payTo?: { label: Words; text: string };
   /**
    * From the left. The last signs for the company, and has the pictures where there are any. Two
-   * each sign on behalf of somebody. Of three, the last alone does.
+   * each sign on behalf of somebody. Of three, the last alone does, and one stands where it would.
    */
-  signers: [PaperSigner, PaperSigner] | [PaperSigner, PaperSigner, PaperSigner];
+  signers:
+    | [PaperSigner]
+    | [PaperSigner, PaperSigner]
+    | [PaperSigner, PaperSigner, PaperSigner];
+  /** Said across every page, of a paper that no longer holds. */
+  across?: Words;
   /** Made-up data, and said so across the page. Only a test asks for it. */
   sample: boolean;
 };
 
 /** Thai first, and the English small beside or under it. */
+/** Of the words across a paper that no longer holds. They are read, and what is under them too. */
+export const acrossColor = "#ee6c66";
+
 export type Words = { th: string; en: string };
 
 export type PaperParty = {

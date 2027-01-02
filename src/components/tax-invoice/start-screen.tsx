@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 
+import { AccountingTabs } from "@/components/accounting/accounting-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { InvoiceStart } from "@/lib/invoices/load";
 import { groupedMoney } from "@/lib/papers/figures";
@@ -22,8 +23,9 @@ export function StartScreen({ start }: { start: InvoiceStart }) {
     <InvoiceScreen top={{ kind: "title", title: t("title"), heading: false, mark: true }}>
       <div className="flex flex-col gap-5 py-4 wrap-anywhere lg:py-5">
         <div className={cn(column, "flex flex-col gap-4")}>
-          <header>
+          <header className="flex flex-col gap-3">
             <h1 className="type-display">{t("title")}</h1>
+            <AccountingTabs at="taxInvoices" />
             <p className="text-muted-foreground">{t("description")}</p>
           </header>
           <AddPo />

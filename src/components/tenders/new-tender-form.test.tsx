@@ -8,6 +8,7 @@ import { listLimits } from "@/lib/item-list/lines";
 import type { TenderFormState } from "@/lib/tenders/tender-form";
 import messages from "@/messages/en.json";
 import * as xlsx from "@/lib/item-list/read-xlsx";
+import { lockedWorkbook, oldWorkbook, WorkerHere } from "@/test/old-workbook";
 import zhHans from "@/messages/zh-Hans.json";
 import { row, workbook } from "@/test/workbook";
 
@@ -647,12 +648,22 @@ describe("a file", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("in the old format is asked for as .xlsx, and the typing stays", async () => {
+  it("in the old format is read like an .xlsx, whatever it is called", async () => {
+    vi.stubGlobal("Worker", WorkerHere);
+    drawNew();
+    pick(new File([oldWorkbook([["Item", "Qty", "Unit"], ["Cable ties", 5, "box"]])], "list.xlsx"));
+
+    expect((await screen.findByRole("listitem", { name: "Item 1" })).textContent).toContain("Cable ties");
+    expect(xlsx.readXlsx).not.toHaveBeenCalled();
+  });
+
+  it("that is locked is asked for without its password, and the typing stays", async () => {
+    vi.stubGlobal("Worker", WorkerHere);
     drawNew();
     fireEvent.change(box(), { target: { value: "Caps, 5 boxes" } });
-    pick(new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])], "list.xls"));
+    pick(new File([lockedWorkbook()], "list.xlsx"));
 
-    expect((await screen.findByRole("alert")).textContent).toContain(".xlsx");
+    expect((await screen.findByRole("alert")).textContent).toContain("password");
     expect(box().value).toBe("Caps, 5 boxes");
   });
 });

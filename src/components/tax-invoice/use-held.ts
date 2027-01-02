@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * **What is typed on a PO is not lost** by a reload, the way back or a dropped connection. It is
+ * **What is typed on a PO or a payment is not lost** by a reload, the way back or a dropped connection. It is
  * held in this tab, under a name that says whose it is and for what, until it is saved.
  */
 export function useHeld<T extends object>(name: string, begun: T) {
@@ -28,8 +28,10 @@ export function useHeld<T extends object>(name: string, begun: T) {
     typed,
     /** It is from before this page was opened. */
     isBack,
-    change(fields: Partial<T>) {
-      const next = { ...latest.current, ...fields };
+    /** Given a function, it is of what is typed by then: for an answer that took a while. */
+    change(fields: Partial<T> | ((now: T) => Partial<T>)) {
+      const changed = fields instanceof Function ? fields(latest.current) : fields;
+      const next = { ...latest.current, ...changed };
 
       latest.current = next;
       setTyped(next);

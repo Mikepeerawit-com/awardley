@@ -38,18 +38,22 @@ export const listProblems = [
   "too_many_lines",
   "list_too_long",
   "file_too_big",
-  "old_file",
+  "locked_file",
   "unreadable_file",
 ] as const;
 
 export type ListProblem = (typeof listProblems)[number];
+
+/** What the file picker offers. What a file is goes by what is in it. */
+export const workbookTypes =
+  ".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel";
 
 export const listLimits = {
   /** Items in one list. */
   lines: 500,
   /** Items on one Tender. The database answers a read of them with 1,000 rows at most. */
   onTender: 1000,
-  /** Bytes of one .xlsx file. */
+  /** Bytes of one workbook, old or new. */
   fileBytes: 5 * 1024 * 1024,
   /** Characters in the whole list. Next refuses a Server Action over 1 MB, before any of our code runs. */
   characters: 200_000,

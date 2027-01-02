@@ -79,7 +79,7 @@ function SideMenu({ at, account }: { at: At; account: Account }) {
       )}
       <nav aria-label={t("nav.destinations")} className="mt-4 flex flex-col gap-1">
         {invoices ? (
-          <SideLink at={at} place="invoices" href="/tax-invoices">
+          <SideLink at={at} place="accounting" href="/accounting">
             <span lang="th">{invoices.label}</span>
           </SideLink>
         ) : null}
@@ -153,7 +153,7 @@ function BottomBar({ at, account: { invoices } }: { at: At; account: Account }) 
   const t = useTranslations();
   const tabs: { place: Place; href: string; label: string; lang?: string }[] = [
     ...(invoices
-      ? [{ place: "invoices" as const, href: "/tax-invoices", label: invoices.label, lang: "th" }]
+      ? [{ place: "accounting" as const, href: "/accounting", label: invoices.label, lang: "th" }]
       : []),
     ...(invoices?.only
       ? []
@@ -181,7 +181,7 @@ function BottomBar({ at, account: { invoices } }: { at: At; account: Account }) 
             current(at, tab.place) ??
             (tab.place === "requests" && at?.place === "new" ? "true" : undefined)
           }
-          className="text-ink-faint aria-[current]:text-foreground flex h-12 min-w-0 items-center justify-center text-center text-xs leading-4 aria-[current]:font-medium aria-[current]:shadow-[inset_0_2px_0_var(--ink)]"
+          className="text-ink-faint aria-[current]:text-foreground flex h-12 min-w-11 items-center justify-center text-center text-xs leading-4 aria-[current]:font-medium aria-[current]:shadow-[inset_0_2px_0_var(--ink)]"
         >
           {tab.label}
         </Link>

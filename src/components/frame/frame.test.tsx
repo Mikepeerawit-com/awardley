@@ -93,17 +93,17 @@ describe.each([
     expect(links(bottom)).toEqual(links(side));
   });
 
-  it("has the tax invoices first for whoever may use them, and nothing else of the app for an accountant", () => {
-    const label = "ใบกำกับภาษี";
+  it("has the accounting first for whoever may use them, and nothing else of the app for an accountant", () => {
+    const label = "บัญชี";
     const first = draw(locale, messages, { account: { ...member, invoices: { label, only: false } } });
 
-    expect(links(first.side).map(([href]) => href)).toEqual(["/tax-invoices", "/tenders", "/my-work", "/suppliers", "/settings"]);
+    expect(links(first.side).map(([href]) => href)).toEqual(["/accounting", "/tenders", "/my-work", "/suppliers", "/settings"]);
     expect(links(first.bottom)).toEqual(links(first.side));
     cleanup();
 
     const { side, bottom } = draw(locale, messages, { account: { ...member, invoices: { label, only: true } } });
 
-    expect(links(side)).toEqual([["/tax-invoices", label], ["/settings", messages.nav.settings]]);
+    expect(links(side)).toEqual([["/accounting", label], ["/settings", messages.nav.settings]]);
     expect(links(bottom)).toEqual(links(side));
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href")!)).not.toContainEqual(
       expect.stringMatching(/tenders|my-work|suppliers/),

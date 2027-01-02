@@ -1592,6 +1592,7 @@ describe("the daily run as a whole", () => {
     expect(order[0]).toBe("rates");
     expect(order).toContain("robot");
     expect(report.rates).toMatchObject({ asOf: ratesAsOf });
+    expect(report.files).toEqual({ cleared: expect.any(Number) });
     expect(report.ranAt).toBe(runInstant.toISOString());
   });
 

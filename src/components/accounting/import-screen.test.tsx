@@ -95,6 +95,8 @@ it("sends a row that went in no second time, whatever is changed for the rest", 
   await prefixed("");
   await userEvent.click(await button(count(words.import, 1)));
 
+  // Nothing can be changed until the import has answered, and a press before that is lost.
+  await waitFor(async () => expect((await button(words.change)).matches(":disabled")).toBe(false));
   await userEvent.click(await button(words.change));
   await prefixed("INV-");
   await resolveThePaidOne();

@@ -1,4 +1,4 @@
-import { afterEach, afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { signIn } from "@/lib/auth/session";
 import { selectQuote, setSellingPrice } from "@/lib/comparison/sheet";
@@ -648,6 +648,54 @@ describe("listWorklist", () => {
     expect(await drawn({ ...landingFilter, text: "bangkok" })).toEqual([id]);
     expect(await drawn({ progress: ["new"] })).toEqual([]);
     expect(await drawn({ notYetSourced: true })).toEqual([]);
+  });
+
+  it("asks nothing about the prices of a finished Tender it does not draw", async () => {
+    const [open, finished] = [await aTender(), await aTender()];
+    const store = await signedInAs(owner.email);
+
+    await aQuote(open.itemIds[0]);
+    await setItemOutcome(
+      { itemId: finished.itemIds[0], outcome: "won", decidedAt: new Date("2026-08-09T09:00:00Z") },
+      store,
+    );
+
+    const askedAbout = async (filter: typeof everything, reader: typeof owner) => {
+      const sent = vi.spyOn(globalThis, "fetch");
+
+      try {
+        await listWorklist(today, orgId, await signedInAs(reader.email), {
+          filter,
+          viewerId: reader.id,
+        });
+
+        const calls = sent.mock.calls.map(
+          ([input, init]) => `${input instanceof Request ? input.url : input} ${init?.body ?? ""}`,
+        );
+
+        // The two questions about answers: who was Quoted, and who found no supplier.
+        return [/items_with_quotes|\/quotes\?/, /no_supplier_found/].map((question) =>
+          calls.filter((call) => question.test(call)).join("\n"),
+        );
+      } finally {
+        sent.mockRestore();
+      }
+    };
+
+    await addAssignee({ tenderItemId: open.itemIds[0], userId: colleague.id }, store);
+    await addAssignee({ tenderItemId: finished.itemIds[0], userId: colleague.id }, store);
+
+    for (const reader of [owner, colleague]) {
+      for (const calls of await askedAbout(landingFilter, reader)) {
+        expect(calls).toContain(open.itemIds[0]);
+        expect(calls).not.toContain(finished.itemIds[0]);
+      }
+
+      // Everything draws it, so there both are asked about it.
+      for (const calls of await askedAbout(everything, reader)) {
+        expect(calls).toContain(finished.itemIds[0]);
+      }
+    }
   });
 
   it("draws the latest finished Tenders, and says how many there are", async () => {

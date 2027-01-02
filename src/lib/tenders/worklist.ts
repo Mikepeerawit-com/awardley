@@ -20,6 +20,7 @@ import {
   type SourcedItem,
   type TenderProgress,
 } from "@/lib/tenders/progress";
+import { tenderOutcome } from "@/lib/tenders/outcome";
 import { decidedAt, listTenders, type TenderSummary } from "@/lib/tenders/tenders";
 import {
   everything,
@@ -163,15 +164,21 @@ export async function listWorklist(
   // An Item absent from the first map is one nobody has answered for, and it is asked about the
   // reader's own Tenders alone. The second is their own answers on what they hold and do not
   // own, which is all that any part of the list may turn on there (ADR-0020).
+  //
+  // Neither is asked about a finished Tender that is not drawn. Its Outcomes alone put it with
+  // the finished, and those are most of what an organisation has.
+  const asked = showsFinished(filter)
+    ? tenders
+    : tenders.filter(({ items }) => tenderOutcome(items) === null);
   const [sourcing, own] = await Promise.all([
     countItemSourcing(
-      tenders.filter(isOwner).flatMap((tender) => tender.items.map((item) => item.id)),
+      asked.filter(isOwner).flatMap((tender) => tender.items.map((item) => item.id)),
       store,
     ),
     answersBy(
       viewerId === null
         ? []
-        : tenders
+        : asked
             .filter((tender) => !isOwner(tender))
             .flatMap((tender) => tender.items)
             .filter((item) => item.assigneeUserIds.includes(viewerId))

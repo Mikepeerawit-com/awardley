@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
 import { signPoUploadAction } from "@/app/actions/tax-invoices";
+import { useUpload } from "@/components/papers/use-upload";
 import { useShownOrg } from "@/components/shown-org";
 import { poBucket, poFileProblem } from "@/lib/invoices/po-file";
 import type { InvoiceProblem } from "@/lib/invoices/save";
@@ -14,25 +13,8 @@ import { createStorageClient } from "@/lib/supabase/storage-client";
  */
 export function usePoUpload(onLanded: (fileId: string) => void) {
   const shownOrgId = useShownOrg();
-  const [isSending, setIsSending] = useState(false);
-  const [problem, setProblem] = useState<InvoiceProblem | null>(null);
 
-  // A file let go beside the box would otherwise open in place of the app.
-  useEffect(() => {
-    function hold(event: DragEvent) {
-      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
-    }
-
-    window.addEventListener("dragover", hold);
-    window.addEventListener("drop", hold);
-
-    return () => {
-      window.removeEventListener("dragover", hold);
-      window.removeEventListener("drop", hold);
-    };
-  }, []);
-
-  async function send(file: File): Promise<InvoiceProblem | null> {
+  return useUpload<InvoiceProblem>(async (file) => {
     const pending = { name: file.name, size: file.size };
     const wrong = poFileProblem(pending);
 
@@ -53,22 +35,5 @@ export function usePoUpload(onLanded: (fileId: string) => void) {
     onLanded(signed.fileId);
 
     return null;
-  }
-
-  return {
-    problem,
-    isSending,
-    upload(file: File | undefined) {
-      if (!file || isSending) return;
-
-      setProblem(null);
-      setIsSending(true);
-      send(file)
-        .catch(() => "failed" as const)
-        .then((wrong) => {
-          setProblem(wrong);
-          setIsSending(false);
-        });
-    },
-  };
+  });
 }

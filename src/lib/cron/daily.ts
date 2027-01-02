@@ -1,5 +1,6 @@
 import "server-only";
 
+import { clearUnlinkedFiles } from "@/lib/accounting/unlinked-files";
 import { lapseExpiredTrials } from "@/lib/billing/trial";
 import type { EmailBoundary } from "@/lib/email/send";
 import { fetchDailyRates, type DailyRateFetch, type FxBoundary } from "@/lib/fx/rates";
@@ -35,6 +36,8 @@ export type DailyCronReport = {
   /** Null when Frankfurter could not be reached — the rates are simply a day older. */
   rates: DailyRateFetch | null;
   posts: DailyPostReport;
+  /** How many files that no payment has were cleared (ADR-0051), or null like the trials. */
+  files: { cleared: number | null };
 };
 
 /**
@@ -52,6 +55,9 @@ export type DailyCronReport = {
  *
  * Trials are also the one job here with no outbound boundary to inject: there is nothing
  * in Stripe to cancel, because a card-less trial never created anything there.
+ *
+ * The files that no payment has come after all of it: nobody waits for them, and what could not be
+ * cleared is named again the next day.
  */
 export async function runDailyCron(
   at: Date,
@@ -64,5 +70,7 @@ export async function runDailyCron(
     email: boundary.email,
   });
 
-  return { ranAt: at.toISOString(), trials, rates, posts };
+  const files = await clearUnlinkedFiles();
+
+  return { ranAt: at.toISOString(), trials, rates, posts, files };
 }

@@ -15,6 +15,7 @@ import {
   parseQuantity,
   type LineFields,
   type LineProblem,
+  workbookTypes,
 } from "@/lib/item-list/lines";
 import { cn } from "@/lib/utils";
 
@@ -252,7 +253,7 @@ function Box({ list, domId, inPanel }: { list: ItemList; domId: string; inPanel:
           type="file"
           hidden
           aria-label={t("chooseFile")}
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          accept={workbookTypes}
           onChange={(event) => {
             const [file] = event.target.files ?? [];
 

@@ -100,7 +100,8 @@ Each is in one place, and is changed there:
 
 ## What comes later
 
-- Cancelling or replacing an invoice, credit notes and receipts.
+- Cancelling or replacing an invoice, and credit notes. Receipts are there since
+  [ADR-0051](0051-what-is-left-on-an-invoice-is-worked-out-from-its-payments.md).
 - A PO that changes after it was invoiced, and two VAT rates on one PO: one that has them is read, and
   refused in words when it should be saved.
 - Sending an invoice from the app.

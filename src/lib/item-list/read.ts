@@ -29,9 +29,13 @@ import {
 
 /** One row of a table, with the cells a merge filled in rather than somebody typing. */
 export type GridRow = {
+  /** Which row of its sheet it is, counted from 1. */
+  at?: number;
   cells: string[];
   /** Cells a merged cell reaches into, by column: from above, or from beside. */
   merged?: ReadonlyMap<number, "down" | "across">;
+  /** Empty cells, by column, that have a formula and not what it came to. */
+  unsolved?: ReadonlySet<number>;
 };
 
 export type Grid = {

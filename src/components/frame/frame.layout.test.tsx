@@ -83,9 +83,9 @@ describe.each(locales)("the frame, in %s", (locale, messages) => {
     window.scrollTo(0, 0);
   });
 
-  // The tax invoices are a fifth tab, and the longest name in the bar is two words.
+  // The accounting is a fifth tab, and the longest name in the bar is two words.
   it.each([360, 390])("keeps the words of five tabs on one line each at %ipx", async (width) => {
-    const invoices = { label: "ใบกำกับภาษี", only: false };
+    const invoices = { label: "บัญชี", only: false };
 
     await page.viewport(width, 844);
     render(

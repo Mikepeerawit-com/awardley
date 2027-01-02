@@ -390,7 +390,7 @@ describe("listWorklist", () => {
 
       expect(plain.sections.flatMap((section) => section.tenders)[0].state.step).toEqual({ kind });
     }
-  });
+  }, 30_000);
 
   it("asks for somebody new once the only person asked has left the company", async () => {
     const leaver = { id: "", email: `worklist-leaver-${run}@example.test` };

@@ -289,7 +289,7 @@ const figuresOf = ({ quantity, unitPrice }: Row) => ({
 });
 
 /** What is never required. Closed, with what is in it beside it. */
-export function More({ inside, children }: { inside: string; children: ReactNode }) {
+export function More({ inside, children }: { inside: ReactNode; children: ReactNode }) {
   const t = useTranslations("taxInvoices.po");
 
   return (

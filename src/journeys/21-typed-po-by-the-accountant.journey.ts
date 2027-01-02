@@ -91,7 +91,7 @@ describe("Journey 21: the accountant types a client's PO and issues its tax invo
       });
 
       expect(await menu.getByRole("link").allInnerTexts()).toEqual([
-        th.nav.taxInvoices,
+        th.nav.accounting,
         messagesFor("zh-Hans").nav.settings,
       ]);
 

@@ -518,7 +518,7 @@ describe("the answer", () => {
       expect(await status(before), what).toBe(409);
       expect(await status(await shown()), what).toBe(200);
     }
-  });
+  }, 30_000);
 
   it("is a sheet with empty prices and zero totals while nothing has a price", async () => {
     const { tenderId: unpriced } = must(

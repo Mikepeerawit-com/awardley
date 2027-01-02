@@ -412,7 +412,7 @@
     "list": {
       "label": "The client's list",
       "placeholder": "Nitrile gloves M, 50 boxes",
-      "hint": "Paste text or rows copied from Excel, or choose an .xlsx file of up to 5 MB.",
+      "hint": "Paste text or rows copied from Excel, or choose an .xlsx or .xls file of up to 5 MB.",
       "needsQuantity": "Item {number} needs a quantity.",
       "soFar": "{count, plural, =1 {# item so far} other {# items so far}}",
       "optional": "optional",
@@ -450,8 +450,8 @@
         "too_many_lines": "More than 500 lines. Add the list in parts.",
         "list_too_long": "This list is too long. Add it in parts.",
         "file_too_big": "This file is too big. The limit is 5 MB.",
-        "old_file": "This is an old .xls or a locked file. Save it as .xlsx without a password.",
-        "unreadable_file": "This file could not be read. Choose an .xlsx file."
+        "locked_file": "This file is locked. Save it without a password.",
+        "unreadable_file": "This file could not be read. Choose an .xlsx or .xls file."
       },
       "waiting": {
         "lines": "Fix or remove the marked lines first.",
@@ -963,13 +963,13 @@
       "label": "Accountant",
       "role": "Role",
       "member": "Member",
-      "roleHelp": "An accountant uses only the tax invoice pages, and never sees client requests, suppliers, supplier prices, costs or profit.",
+      "roleHelp": "An accountant uses only the accounting pages, and never sees client requests, suppliers, supplier prices, costs or profit.",
       "give": "Make accountant",
       "giving": "Saving…",
       "take": "Make a member again",
       "taking": "Saving…",
       "status": {
-        "given": "They are the accountant now, and see only the tax invoice pages.",
+        "given": "They are the accountant now, and see only the accounting pages.",
         "taken": "They are an ordinary member again.",
         "not_admin": "Only an Administrator can change this.",
         "other_org": "You have changed company since opening this page, so nothing was saved: change back and try again, or reload the page.",

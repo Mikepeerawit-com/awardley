@@ -9,6 +9,7 @@ import { createServiceClient } from "@/lib/supabase/service-client";
 import { createSessionClient } from "@/lib/supabase/session-client";
 import { outcomeAudience } from "@/lib/tenders/outcome-news";
 import { invoiceOrg, issue, lamps, lineIds, savePo, type InvoiceOrg } from "@/test/invoice-org";
+import { bringIn, invoiceOver, pay } from "@/test/money-in";
 
 /**
  * What the accountant's role opens, and that the database refuses it all the rest (ADR-0049).
@@ -19,11 +20,17 @@ import { invoiceOrg, issue, lamps, lineIds, savePo, type InvoiceOrg } from "@/te
 
 /** Everything in these is the accountant's to read, in their own Org. */
 const opens = {
-  tables: ["client_po_lines", "client_pos", "item_names", "org_bank_details", "tax_invoice_lines", "tax_invoices"],
+  tables: [
+    "client_po_lines", "client_pos", "import_batches", "import_columns", "imported_invoices", "item_names",
+    "org_bank_details", "payment_files", "payment_lines", "payments", "receipts", "tax_invoice_lines",
+    "tax_invoices", "tax_rates",
+  ],
   functions: [
-    "client_po_file_is_kept", "client_po_now", "invoice_clients", "invoice_org_id", "issue_tax_invoice",
-    "known_item_names", "next_invoice_number", "picture_is_on_an_invoice", "save_client_po",
-    "save_invoice_client", "save_tax_invoice", "tax_invoice_start",
+    "add_payment_file", "client_po_file_is_kept", "client_po_now", "import_invoices", "import_start",
+    "invoice_clients", "invoice_numbers_used", "invoice_org_id", "issue_tax_invoice", "known_item_names",
+    "money_in", "money_received", "next_invoice_number", "offered_receipt_number", "payment_file_is_kept",
+    "payment_form", "payment_now", "picture_is_on_an_invoice", "save_client_po", "save_invoice_client",
+    "save_payment", "save_tax_invoice", "tax_invoice_start", "undo_import", "undo_payment",
   ],
 };
 /** Of these, their own row and no other. */
@@ -33,7 +40,7 @@ const refused = {
     "chat_calls", "chat_link_codes", "chat_links", "clients", "document_counters", "fx_rates", "group_robots",
     "invite_sends", "invoice_series", "no_supplier_found", "notifications", "org_paper_details", "org_stamps",
     "orgs", "plans", "purchase_lines", "purchase_orders", "quotation_lines", "quotations", "quote_photos",
-    "quotes", "reference_images", "reminder_deliveries", "reminders", "sign_in_attempts", "signatures",
+    "quotes", "receipt_series", "reference_images", "reminder_deliveries", "reminders", "sign_in_attempts", "signatures",
     "signup_requests", "supplier_asks", "suppliers", "tender_files", "tender_item_assignees", "tender_items",
     "tender_reference_counters", "tenders",
   ],
@@ -47,8 +54,6 @@ const refused = {
     "tender_item_decisions",
   ],
 };
-/** Of these, the same rows are every Org's, and other tests put theirs there meanwhile. */
-const shared = ["fx_rates", "plans"];
 /** They read nothing, or are a trigger's. */
 const sayNothing = [
   "health_check", "pin_tender_immutables", "share_a_word", "supplier_key", "touch_updated_at", "words_of",
@@ -60,6 +65,22 @@ let its: InvoiceOrg;
 
 beforeAll(async () => {
   its = await invoiceOrg();
+
+  // A row in each table of money in.
+  const id = await invoiceOver(its, its.lampWorks, 100);
+  const path = `${its.orgId}/${randomUUID()}.pdf`;
+  const slips = service.storage.from("payment-files");
+
+  await slips.upload(path, new Blob(["%PDF-1.4 sample"], { type: "application/pdf" }));
+
+  const files = [{ kind: "slip", path }];
+  const paid = await pay(its.owner, its.lampWorks, [{ id, amount: "107.00" }], { amount: "107.00" }, { files });
+
+  await slips.remove([path]);
+
+  const old = await bringIn(its.owner, [{ client_id: its.lampWorks, number: "INV-2611001", total: "107.00" }]);
+
+  expect([paid.data, old.data]).toMatchObject([{ answer: "saved" }, { answer: "imported" }]);
 });
 afterAll(async () => {
   await sql.end();
@@ -73,11 +94,21 @@ const setRole = async (person: string, is = true, store = its.owner) =>
 const called = async (tender: string) =>
   (await service.from("tenders").select("reference").eq("id", tender).single()).data!.reference;
 
-/** How many rows of each table somebody signed in can read, asked in the database itself. */
-async function rowsReadBy(person: string, tables: string[]) {
-  return sql.begin(async (tx) => {
-    const found: Record<string, number> = {};
+/** Every company's own, so the other tests add to them and take away at any moment. */
+const shared = ["fx_rates", "plans"];
 
+/**
+ * How many rows of each table somebody signed in can read, asked in the database itself. `there` is
+ * how many the shared ones have at that same moment.
+ */
+async function rowsReadBy(person: string, tables: string[]) {
+  return sql.begin("isolation level repeatable read", async (tx) => {
+    const found: Record<string, number> = {};
+    const there: Record<string, number> = {};
+
+    for (const table of shared) {
+      there[table] = (await tx`select count(*)::integer as rows from ${tx(table)}`)[0].rows;
+    }
     await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: person, role: "authenticated" })}, true)`;
     await tx`set local role authenticated`;
 
@@ -90,7 +121,7 @@ async function rowsReadBy(person: string, tables: string[]) {
         }) as number;
     }
 
-    return found;
+    return { found, there };
   });
 }
 
@@ -120,7 +151,7 @@ describe("everything in the database is decided for the accountant", () => {
   it("every store of files", async () => {
     const found = await sql`select id from storage.buckets order by id`;
 
-    expect(found.map(({ id }) => id)).toEqual(["client-pos", "files", "images", "papers"]);
+    expect(found.map(({ id }) => id)).toEqual(["client-pos", "files", "images", "papers", "payment-files"]);
   });
 
   it("and every rule of a refused table asks whose Org it is", async () => {
@@ -144,7 +175,7 @@ describe("the accountant", () => {
       org_id: its.orgId, tender_item_id: item!.id, supplier_id: supplier!.id, asked_by_user_id: its.colleagueId,
     }).throwOnError();
 
-    const before = await rowsReadBy(its.colleagueId, tables);
+    const { found: before } = await rowsReadBy(its.colleagueId, tables);
 
     for (const table of ["tenders", "tender_items", "quotes", "suppliers", "supplier_asks", "clients", "orgs", "plans", "org_paper_details"]) {
       expect(before[table], table).toBeGreaterThan(0);
@@ -154,7 +185,7 @@ describe("the accountant", () => {
     expect((await setRole(its.colleagueId)).data).toEqual({ answer: "saved" });
 
     try {
-      const after = await rowsReadBy(its.colleagueId, tables);
+      const { found: after } = await rowsReadBy(its.colleagueId, tables);
 
       for (const table of refused.tables) expect(after[table], table).toBe(0);
       for (const table of opens.tables) expect(after[table], table).toBeGreaterThan(0);
@@ -165,10 +196,8 @@ describe("the accountant", () => {
 
     const again = await rowsReadBy(its.colleagueId, tables);
 
-    expect(again.plans).toBeGreaterThan(0);
-    for (const table of tables.filter((name) => !shared.includes(name))) {
-      expect(again[table], table).toBe(before[table]);
-    }
+    expect(again.found.plans).toBeGreaterThan(0);
+    expect(again.found).toEqual({ ...before, ...again.there });
   });
 
   it("is refused function by function", async () => {

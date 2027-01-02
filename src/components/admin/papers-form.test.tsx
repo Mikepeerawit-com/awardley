@@ -31,7 +31,8 @@ it("is saved over what its boxes began with, also where the page under them has 
     </NextIntlClientProvider>
   );
   const save = async () => {
-    await userEvent.click(screen.getByRole("button", { name: t.save }));
+    // The save before it may still be finishing, and then the button says so.
+    await userEvent.click(await screen.findByRole("button", { name: t.save }));
 
     const sent: FormData = server.save.mock.lastCall![1];
 

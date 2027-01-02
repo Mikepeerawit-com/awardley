@@ -525,7 +525,7 @@ const lineOf = (line: LineNow) => ({
   unitPrice: Number(line.unit_price),
 });
 
-const clientsOf = (data: unknown): InvoiceClient[] =>
+export const clientsOf = (data: unknown): InvoiceClient[] =>
   ((data ?? []) as ClientNow[]).map((client) => ({
     ...partyOf(client),
     id: client.id,

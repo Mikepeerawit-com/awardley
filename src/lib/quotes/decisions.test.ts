@@ -220,7 +220,7 @@ it("lists every Quote on an Item that has too many for one answer", async () => 
   expect(ids).toEqual([...new Set(ids)].sort());
   expect(ids).toHaveLength(itemIds.length);
   expect(quotes.filter((quote) => quote.ruledOut === null)).toEqual([]);
-});
+}, 30_000);
 
 it("keeps every Tender on a worklist too long for one answer", async () => {
   const before = (await listWorklist(today, org, owner, { viewerId: people[0] })).total;

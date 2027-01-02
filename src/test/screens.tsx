@@ -42,6 +42,12 @@ import { PriceSheetScreen } from "@/components/price-sheet/price-sheet-screen";
 import { PapersForm } from "@/components/admin/papers-form";
 import { OrderScreen } from "@/components/orders/order-screen";
 import { QuotationScreen } from "@/components/quotation/quotation-screen";
+import { ImportScreen, OldList } from "@/components/accounting/import-screen";
+import { MoneyInScreen } from "@/components/accounting/money-in-screen";
+import { PaymentScreen } from "@/components/accounting/payment-screen";
+import { ReceiveForm } from "@/components/accounting/receive-form";
+import { ReceivedScreen } from "@/components/accounting/received-screen";
+import type { OldListOnPage } from "@/components/accounting/use-old-list";
 import { DeliveryForm } from "@/components/tax-invoice/delivery-form";
 import { InThai } from "@/components/tax-invoice/invoice-parts";
 import { IssuedScreen } from "@/components/tax-invoice/issued-screen";
@@ -67,6 +73,16 @@ import { Bar, ScreenSkeleton } from "@/components/ui/screen-skeleton";
 import { instantDayFormat } from "@/lib/calendar-date";
 // A type only, and it has to stay one: the module is `server-only`, so a value
 // imported from it would throw the moment a browser test loaded this file.
+import type {
+  ImportView,
+  MoneyInView,
+  PaymentFormView,
+  PaymentView,
+  ReceivedPayment,
+  ReceivedView,
+} from "@/lib/accounting/load";
+import type { OpenInvoice } from "@/lib/accounting/money-in";
+import { checkedList, neededColumns, oldSheet } from "@/lib/accounting/old-list";
 import type { SheetItem } from "@/lib/comparison/sheet";
 import { rankQuotes } from "@/lib/comparison/ranking";
 import type { DeliveryView, InvoiceStart, IssuedView, PoFormView } from "@/lib/invoices/load";
@@ -80,6 +96,7 @@ import { shortNames } from "@/lib/org/short-names";
 import {
   offeredInstead,
   priceSheetSummary,
+  type Money,
   type PriceSheetSummary,
 } from "@/lib/price-sheet/price-sheet";
 import { blankQuote, quoteAsSubmitted } from "@/lib/quotes/quote-form";
@@ -609,6 +626,19 @@ export function screens(m: Messages) {
       body: lampLine(),
     },
     "tax invoices": inThai(<StartScreen start={invoiceStart} />),
+    "who has not paid": inThai(<MoneyInScreen view={moneyInView} />),
+    "money received": inThai(<ReceiveForm view={receiveView} />),
+    // With an old invoice, for which no receipt can be made here.
+    "money received for an old invoice": inThai(<ReceiveForm view={receiveOldView} />),
+    "payments received": inThai(<ReceivedScreen view={receivedView} />),
+    "a payment": inThai(<PaymentScreen view={paymentView} isOld={false} />),
+    "a payment, undone": inThai(<PaymentScreen view={undonePaymentView} isOld={false} />),
+    "an old sales list, not picked": inThai(<ImportScreen view={importView} />),
+    "an old sales list, checked": inThai(<OldList view={importView} on={oldListOnPage()} />),
+    // A heading that says nothing, so that somebody has to say which column it is.
+    "an old sales list, a column missing": inThai(
+      <OldList view={importView} on={oldListOnPage("?")} />,
+    ),
     "a client's PO, typed": inThai(<PoForm view={typedPoView} />),
     "a client's PO, read": inThai(<PoForm view={readPoView} />),
     // It does not come to the total that was typed, and its last unit and price are wider than any
@@ -3322,7 +3352,7 @@ const sentOrderView: OrderView = {
 
 /** In Thai in both, as its page draws it. */
 const inThai = (body: React.ReactNode) =>
-  ({ measure: null, flush: true, at: "invoices", body: <InThai orgId="an-org">{body}</InThai> }) as const;
+  ({ measure: null, flush: true, at: "accounting", body: <InThai orgId="an-org">{body}</InThai> }) as const;
 
 const invoiceStart: InvoiceStart = {
   open: [
@@ -3467,6 +3497,204 @@ const issuedView: IssuedView = {
   signMark: "a-signature",
   isLogoMissing: false,
   isSignatureOrStampMissing: false,
+};
+
+const openInvoice = (
+  number: string,
+  dueOn: string,
+  left: Money,
+  rest: Partial<OpenInvoice> = {},
+): OpenInvoice => ({
+  id: number,
+  isImported: false,
+  number,
+  clientId: "packaging",
+  client: packaging.name,
+  invoicedOn: "2026-12-07",
+  dueOn,
+  vatRate: 700,
+  beforeVat: "25000.00",
+  total: left,
+  left,
+  ...rest,
+});
+const moneyInView: MoneyInView = {
+  today: "2027-01-12",
+  open: [
+    openInvoice("INV-2612021", "2027-01-06", "26750.00"),
+    openInvoice(unbrokenProduct, "2027-01-08", "9999999999.99", {
+      isImported: true,
+      client: unbrokenProduct,
+      total: "99999999999.99",
+    }),
+    openInvoice("INV-2612024", "2027-01-13", "84530.00"),
+    openInvoice("INV-2701007", "2027-02-07", "64200.00"),
+  ],
+};
+
+const receiveView: PaymentFormView = {
+  client: { ...packaging, id: "packaging" },
+  company: quotationView.says.company,
+  today: "2027-01-20",
+  open: [
+    openInvoice("INV-2612041", "2027-01-14", "26750.00"),
+    openInvoice("INV-2701007", "2027-02-07", "42800.00", { beforeVat: "40000.00" }),
+  ],
+  chosen: "INV-2612041",
+  rates: [
+    { startsOn: "2000-01-01", rate: 100 },
+    { startsOn: "2000-01-01", rate: 300 },
+  ],
+  offeredNumber: "RC-2700012",
+  mark: "a-mark",
+  isAdmin: true,
+  pictures: { logo: null, signature: null, stamp: null },
+  request: "a-request",
+  heldAs: "a payment",
+};
+const receiveOldView: PaymentFormView = {
+  ...receiveView,
+  client: { ...receiveView.client, name: unbrokenProduct },
+  open: [openInvoice(unbrokenProduct, "2026-12-14", "9999999999.99", { isImported: true })],
+  chosen: unbrokenProduct,
+  heldAs: "an old payment",
+};
+const aPayment: ReceivedPayment = {
+  id: "a-payment",
+  client: packaging.name,
+  paidOn: "2027-01-20",
+  amount: "67600.00",
+  withheld: "1950.00",
+  isImported: false,
+  undone: null,
+  receipt: { id: "a-receipt", number: "RC-2700012" },
+  lines: [
+    { number: "INV-2612041", amount: "26750.00" },
+    { number: "INV-2701007", amount: "42800.00" },
+  ],
+  files: [
+    { id: "a-slip", kind: "slip" },
+    { id: "a-certificate", kind: "certificate" },
+  ],
+};
+const undonePayment: ReceivedPayment = {
+  ...aPayment,
+  id: "an-undone-payment",
+  client: unbrokenProduct,
+  amount: "9999999999.99",
+  undone: { on: "2027-01-21", why: unbrokenProduct },
+  lines: [{ number: unbrokenProduct, amount: "9999999999.99" }],
+};
+const receivedView: ReceivedView = {
+  payments: [
+    aPayment,
+    undonePayment,
+    { ...aPayment, id: "an-old-payment", paidOn: null, isImported: true, receipt: null },
+  ],
+  skipped: 50,
+  next: 100,
+};
+const paymentView: PaymentView = {
+  payment: aPayment,
+  receipt: {
+    number: "RC-2700012",
+    says: {
+      receivedOn: "2027-01-20",
+      amount: "69550.00",
+      withheld: "1950.00",
+      vat: { before: "65000.00", amount: "4550.00", rate: 700 },
+      lines: [
+        { number: "INV-2612041", invoicedOn: "2026-12-15", amount: "26750.00" },
+        { number: "INV-2701007", invoicedOn: "2027-01-08", amount: "42800.00" },
+      ],
+      client: packaging,
+      company: quotationView.says.company,
+    },
+    maySign: true,
+    pictures: quotationView.pictures,
+    signMark: "a-signature",
+    isLogoMissing: false,
+    isSignatureOrStampMissing: false,
+  },
+};
+
+const importView: ImportView = {
+  today: "2027-01-20",
+  remembered: {},
+  prefix: "INV-",
+  batches: [
+    {
+      id: "a-list", fileName: "Sales 2026.xlsx", rowsIn: 43, importedOn: "2027-01-12",
+      undone: null, canUndo: true,
+    },
+    {
+      id: "a-used-list", fileName: unbrokenProduct, rowsIn: 12, importedOn: "2027-01-11",
+      undone: null, canUndo: false,
+    },
+    {
+      id: "an-undone-list", fileName: "Sales 2025.xls", rowsIn: 20, importedOn: "2027-01-10",
+      undone: { on: "2027-01-11", why: unbrokenProduct }, canUndo: false,
+    },
+  ],
+  clients: [{ ...packaging, id: "packaging" }],
+};
+
+/** A list with a row for each thing that can be in the way, and the file's own total under it. */
+function oldListOnPage(invoicedOn = "Date"): OldListOnPage {
+  const nobody = () => {};
+  const grid = [
+    [invoicedOn, "PO", "Invoice no.", "Customer", "Amount", "Paid", "Paid on", "Due date"],
+    ["2026-08-07", "8800001801", "26080001", packaging.name, "13375", "13375", "2026-08-12", "2026-09-06"],
+    ["2026-08-21", "8800001802", "INV-26080002", packaging.name, "15247.50", "15000", "", "2026-09-20"],
+    ["2026-12-03", "8800001803", "INV-26120003", packaging.name, "28890", "", "", ""],
+    [unbrokenProduct, unbrokenProduct, unbrokenProduct, unbrokenProduct, unbrokenProduct, "", "", ""],
+    ["2026-12-04", "8800001804", "INV-26120004", packaging.name, "9999999999.99", "", "", ""],
+    ["31/11/2026", "8800001805", "INV-26120005", packaging.name, "4280", "", "", ""],
+    ["14/12/2569", "8800001806", "INV-26120006", packaging.name, "1070", "", "", ""],
+    ["2026-12-15", "8800001807", "INV-26120007", "", "2140", "", "", ""],
+    ["2026-12-16", "8800001808", "INV-26120008", packaging.name, "2140", "", "", ""],
+    ["2026-12-16", "8800001809", "INV-26120008", packaging.name, "3210", "", "", ""],
+    ["2026-12-17", "8800001810", "INV-26120010", packaging.name, "5350", "", "2026-12-20", ""],
+    ["", "", "Total", "", "10000075702.49", "", "", ""],
+  ];
+  const sheet = oldSheet({ rows: grid.map((cells) => ({ cells })) }, {});
+  const picked = {
+    request: "a-request",
+    file: 1,
+    name: "Sales 2026.xlsx",
+    sheet,
+    matched: sheet.matched,
+    prefix: null,
+    withVat: true,
+    fixes: {},
+    saved: [],
+    accepted: null,
+  };
+  const list = checkedList(sheet, { ...importView, ...picked, used: [] });
+
+  return {
+    picked,
+    list,
+    ready: list.rows.filter(({ state }) => state === "ready"),
+    missing: neededColumns.filter((column) => sheet.matched[column] === null),
+    problem: null,
+    isReading: false,
+    isChecking: false,
+    isImporting: false,
+    isHeld: false,
+    added: null,
+    refused: null,
+    pick: async () => {},
+    set: nobody,
+    match: nobody,
+    fix: nobody,
+    bringIn: nobody,
+  };
+}
+
+const undonePaymentView: PaymentView = {
+  payment: undonePayment,
+  receipt: { ...paymentView.receipt!, maySign: false },
 };
 
 function unbrokenName(index: number): string {

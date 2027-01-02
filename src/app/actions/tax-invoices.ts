@@ -103,7 +103,11 @@ export async function offeredNumberAction(day: string): Promise<string> {
   return offeredNumber(day, await cookies());
 }
 
-const drawAgain = () => revalidatePath("/tax-invoices", "layout");
+function drawAgain() {
+  revalidatePath("/tax-invoices", "layout");
+  // Who has not paid, and the clients that an old list can be for.
+  revalidatePath("/accounting", "layout");
+}
 
 function text(formData: FormData, name: string): string {
   return String(formData.get(name) ?? "").trim();

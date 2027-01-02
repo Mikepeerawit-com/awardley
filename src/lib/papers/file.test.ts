@@ -1,8 +1,12 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { quotationPaper } from "@/lib/quotation/paper";
 import { pdfPages } from "@/test/pdf-text";
 
+import nextConfig from "../../../next.config";
 import { paperFile } from "./file";
 import type { Paper } from "./paper";
 import { linesOf } from "./text-lines";
@@ -46,6 +50,22 @@ function paperOf(
 }
 
 describe("the file of a paper", () => {
+  it("has its fonts beside it on every road that makes one", async () => {
+    const app = join(process.cwd(), "src/app");
+    const roads = readdirSync(app, { recursive: true, encoding: "utf8" })
+      .filter((path) => path.endsWith("route.ts"))
+      .filter((path) => readFileSync(join(app, path), "utf8").includes("paperDownload("))
+      .map((path) => `/${path.replace(/\/route\.ts$/, "").replaceAll(/\([^)]*\)\//g, "")}`);
+    const { outputFileTracingIncludes = {} } = await nextConfig();
+
+    expect(roads.length).toBeGreaterThan(3);
+    for (const road of roads) {
+      expect(outputFileTracingIncludes[road.replaceAll(/[[\]]/g, "\\$&")], road).toContain(
+        "src/lib/papers/fonts/*",
+      );
+    }
+  });
+
   it.each<[string, Paper]>([
     ["forty lines", paperOf(40)],
     // Each of these would otherwise leave the signatures, or both, on a page of their own.

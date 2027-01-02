@@ -103,6 +103,7 @@ const billing = await import("./billing");
 const comparison = await import("./comparison");
 const paperPictures = await import("./paper-pictures");
 const invoices = await import("./tax-invoices");
+const accounting = await import("./accounting");
 const suppliers = await import("./suppliers");
 const quotes = await import("./quotes");
 const quotePhotos = await import("./quote-photos");
@@ -441,6 +442,40 @@ it("gives the file of a client's PO nowhere to go from another organisation", as
   await expect(
     invoices.signPoUploadAction({ file, shownOrgId: orgs.active }),
   ).resolves.toMatchObject({ path: expect.stringContaining(orgs.active) });
+});
+
+it("gives a paper of a payment nowhere to go from another organisation", async () => {
+  await changeTo(orgs.active);
+
+  const file = { ending: "pdf" as const, size: 1000 };
+
+  await expect(
+    accounting.signPaymentFileAction({ file, shownOrgId: orgs.shown }),
+  ).resolves.toEqual({ error: "other_org" });
+  await expect(
+    accounting.signPaymentFileAction({ file, shownOrgId: orgs.active }),
+  ).resolves.toMatchObject({ path: expect.stringContaining(orgs.active) });
+});
+
+it("brings no old sales list into another organisation", async () => {
+  await changeTo(orgs.active);
+
+  const asked = {
+    request: crypto.randomUUID(),
+    fileName: "Sales 2026.xlsx",
+    waiting: 0,
+    withVat: true,
+    columns: {},
+    prefix: "",
+    rows: [],
+  };
+
+  await expect(
+    accounting.importInvoicesAction({ asked, shownOrgId: orgs.shown }),
+  ).resolves.toEqual({ error: "other_org" });
+  await expect(
+    accounting.importInvoicesAction({ asked, shownOrgId: orgs.active }),
+  ).resolves.not.toEqual({ error: "other_org" });
 });
 
 describe("a page from an earlier version", () => {

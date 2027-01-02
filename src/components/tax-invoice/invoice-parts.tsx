@@ -81,7 +81,7 @@ export function Band({
 
 /** Words that do something, where a button would be too much. */
 export const wordKey =
-  "flex min-h-11 w-fit min-w-11 items-center underline underline-offset-4 aria-disabled:text-ink-faint lg:min-h-7";
+  "flex min-h-11 w-fit min-w-11 items-center underline underline-offset-4 disabled:text-ink-faint aria-disabled:text-ink-faint lg:min-h-7";
 
 /** A text that is shorter on a phone. */
 export function Either({ wide, narrow }: { wide: ReactNode; narrow: ReactNode }) {
@@ -93,7 +93,7 @@ export function Either({ wide, narrow }: { wide: ReactNode; narrow: ReactNode })
   );
 }
 
-/** One choice of two, in two halves of a strip, with what it is about over it. */
+/** One choice of two or a few, in equal parts of a strip, with what it is about over it. */
 export function Halves<T extends string>({
   id,
   label,
@@ -117,7 +117,7 @@ export function Halves<T extends string>({
       <div
         role="radiogroup"
         aria-labelledby={`${id}-label`}
-        className="bg-field rounded-control grid h-12 grid-cols-2 p-0.5 lg:h-8"
+        className="bg-field rounded-control grid h-12 auto-cols-fr grid-flow-col p-0.5 lg:h-8"
       >
         {choices.map((choice) => (
           <label
